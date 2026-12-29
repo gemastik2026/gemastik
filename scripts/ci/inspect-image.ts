@@ -250,7 +250,7 @@ export function inspectImage(
     return { ok: false, errors, fileCount: 0 };
   } finally {
     try {
-      docker(["rm", "-f", container], { stdio: "ignore" });
+      docker(["rm", "-f", "-v", container], { stdio: "ignore" });
     } catch {
       void 0;
     }

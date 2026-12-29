@@ -12,6 +12,6 @@
     "verbatimModuleSyntax": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.ts", "eslint.config.ts"],
+  "include": ["scripts/**/*.ts", "e2e/**/*.ts", "infra/**/*.ts", "eslint.config.ts"],
   "exclude": ["scripts/knowledge-verify-bplusd.ts"]
 }

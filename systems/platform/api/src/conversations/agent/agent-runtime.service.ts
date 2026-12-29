@@ -737,6 +737,7 @@ export class AgentRuntimeService {
             `- Instansi: ${active.institutionName}`,
             "- Instruksi dan tool di bawah hanya berlaku untuk layanan aktif ini.",
             "- Jika warga membutuhkan layanan lain, tampilkan kandidat melalui list_services atau search_services lalu gunakan offer_service. Perpindahan hanya terjadi setelah warga menyetujui kartu; jangan menjalankan tool layanan tujuan sebelum aktivasi.",
+            "- Bila warga menyatakan niat memakai layanan lain (mengajukan, mengecek status, atau melacak tiket) dan search_services mengembalikan kandidat teratas yang cocok dengan maksud warga, WAJIB panggil offer_service untuk kandidat teratas pada giliran yang sama. Jangan hanya menanyakan di chat apakah warga ingin beralih; kartu tawaran sendiri yang meminta persetujuan warga.",
             "- Panggil end_service hanya setelah warga secara jelas meminta mengakhiri, menutup, atau menghentikan layanan aktif ini untuk dirinya (misalnya “Tolong akhiri layanan ini” atau “Akhiri layanan saya”).",
             "- Jika maksud warga ambigu, tanyakan lebih dahulu apakah warga ingin mengakhiri layanan aktif tanpa memanggil end_service.",
             "- Pertanyaan seperti “Bagaimana cara mengakhiri layanan?” atau larangan seperti “Jangan akhiri dulu” bukan permintaan penutupan; jangan panggil end_service dan pertahankan layanan aktif.",

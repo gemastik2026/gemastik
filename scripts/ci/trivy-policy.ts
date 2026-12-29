@@ -1,10 +1,14 @@
 import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
+  chownSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -614,20 +618,61 @@ export function evaluateTrivyReport(
   return { ok: errors.length === 0 && summary.blockers === 0, errors, summary };
 }
 
+export function resolveDockerSocketPath(env: NodeJS.ProcessEnv = process.env): string {
+  const dockerHost = env["DOCKER_HOST"];
+  if (dockerHost === undefined || dockerHost === "") return "/var/run/docker.sock";
+  if (!dockerHost.startsWith("unix:///")) {
+    throw new TrivyPolicyError(
+      "DOCKER_HOST untuk pemindaian Trivy wajib berupa socket Unix absolut",
+    );
+  }
+  const socketPath = dockerHost.slice("unix://".length);
+  if (!path.isAbsolute(socketPath) || /[\0\r\n]/.test(socketPath)) {
+    throw new TrivyPolicyError("Path socket Docker untuk Trivy tidak valid");
+  }
+  return socketPath;
+}
+
 export function runTrivyScan(options: { image: string; imageSrc?: string | undefined }): {
   reportPath: string;
   cleanup: () => void;
 } {
+  const socketPath = resolveDockerSocketPath();
+  let socketOwner: { uid: number; gid: number };
+  try {
+    const socketStat = statSync(socketPath);
+    if (!socketStat.isSocket()) {
+      throw new TrivyPolicyError(`Path DOCKER_HOST bukan socket Unix: ${socketPath}`);
+    }
+    socketOwner = { uid: socketStat.uid, gid: socketStat.gid };
+  } catch (error) {
+    if (error instanceof TrivyPolicyError) throw error;
+    throw new TrivyPolicyError(
+      `Socket Docker untuk Trivy tidak tersedia: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
   const reportDir = mkdtempSync(path.join(tmpdir(), "trivy-policy-"));
+  chownSync(reportDir, socketOwner.uid, socketOwner.gid);
+  chmodSync(reportDir, 0o700);
   const reportPath = path.join(reportDir, "report.json");
   const containerReport = "/work/report.json";
+  const cacheDirRaw = process.env["TRIVY_CACHE_DIR"];
+  const cacheMountArgs: string[] = [];
+  if (typeof cacheDirRaw === "string" && path.isAbsolute(cacheDirRaw)) {
+    const cacheDir = path.resolve(cacheDirRaw);
+    mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+    chownSync(cacheDir, socketOwner.uid, socketOwner.gid);
+    chmodSync(cacheDir, 0o700);
+    cacheMountArgs.push("-e", "TRIVY_CACHE_DIR=/trivy-cache", "-v", `${cacheDir}:/trivy-cache`);
+  }
   const args = [
     "run",
     "--rm",
     "-v",
-    "/var/run/docker.sock:/var/run/docker.sock",
+    `${socketPath}:/var/run/docker.sock`,
     "-v",
     `${reportDir}:/work`,
+    ...cacheMountArgs,
     TRIVY_IMAGE,
     "image",
     "--format",

@@ -1,12 +1,24 @@
 name: Security
 on:
   workflow_call:
+    inputs:
+      candidate_sha:
+        description: SHA commit kandidat yang diverifikasi
+        required: true
+        type: string
+      base_sha:
+        description: SHA dasar pembanding untuk pemindaian incremental
+        required: false
+        type: string
+        default: ""
 permissions:
   contents: read
   pull-requests: read # izin: metadata-pr
   actions: read # izin: metadata-pr
 env:
-  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  BASE_SHA: ${{ inputs.base_sha }}
+  CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+  CANDIDATE_REVISION: ${{ inputs.candidate_sha }}
 jobs:
   plan:
     name: plan
@@ -17,8 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ env.CANDIDATE_REVISION }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Validasi checkout kandidat
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
@@ -43,8 +60,22 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ env.CANDIDATE_REVISION }}
           fetch-depth: ${{ (matrix.tool == 'secrets' || matrix.tool == 'semgrep') && '0' || '1' }}
           persist-credentials: false
+      - name: Validasi checkout kandidat
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - if: matrix.tool == 'secrets' || matrix.tool == 'semgrep'
+        env:
+          BASE_SHA: ${{ inputs.base_sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$BASE_SHA" ]]; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASE_SHA"
+          fi
       - if: matrix.tool == 'secrets'
         run: bash .github/ci/gitleaks.sh
       - if: matrix.tool == 'audit'
@@ -56,7 +87,7 @@ jobs:
         run: |
           python -m pip install --require-hashes -r scripts/requirements-quality.lock
           node scripts/ci/strict.ts python -I scripts/ci/dependencies.py --audit --review-output "$GITHUB_OUTPUT"
-      - if: ${{ !cancelled() && matrix.tool == 'audit' }}
+      - if: ${{ !cancelled() && matrix.tool == 'audit' && github.event_name == 'pull_request' }}
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
         with:
           fail-on-severity: low

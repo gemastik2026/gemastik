@@ -444,6 +444,13 @@ function scan(
     queue(ext);
     return;
   }
+  if (["service", "slice"].includes(ext)) {
+    for (const match of source.matchAll(/^[ \t]*[#;]/gm)) {
+      const start = match.index;
+      issue(start + match[0].search(/[^ \t\n]/), source.slice(start).split("\n")[0] ?? "");
+    }
+    return;
+  }
   const patterns: Record<string, RegExp> = {
     ".gitignore": /^\s*#/gm,
     ".dockerignore": /^\s*#/gm,

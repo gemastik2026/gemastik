@@ -11,6 +11,7 @@ import {
   evaluateTrivyReport,
   parseBaseImageReference,
   resolveBaseImageReference,
+  resolveDockerSocketPath,
   validateBaseImageReference,
   validateReportShape,
   type ReportedFinding,
@@ -181,6 +182,22 @@ function options(overrides: Partial<TrivyOptions> = {}): TrivyOptions {
 function baseOptions(overrides: Partial<TrivyOptions> = {}): TrivyOptions {
   return options({ baseImage: BASE_REF, baseReport: baseReportWith(), ...overrides });
 }
+
+void test("Socket Docker Trivy mengikuti DOCKER_HOST Unix tanpa membuka TCP", () => {
+  assert.equal(resolveDockerSocketPath({}), "/var/run/docker.sock");
+  assert.equal(
+    resolveDockerSocketPath({ DOCKER_HOST: "unix:///run/user/1007/docker.sock" }),
+    "/run/user/1007/docker.sock",
+  );
+  assert.throws(
+    () => resolveDockerSocketPath({ DOCKER_HOST: "tcp://127.0.0.1:2375" }),
+    /socket Unix/,
+  );
+  assert.throws(
+    () => resolveDockerSocketPath({ DOCKER_HOST: "unix:///run/user/1007/docker.sock\n" }),
+    /Path socket Docker/,
+  );
+});
 
 for (const status of ["affected", "will_not_fix", "fix_deferred"]) {
   void test("kerentanan tanpa perbaikan dilaporkan untuk " + status, () => {

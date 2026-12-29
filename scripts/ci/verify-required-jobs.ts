@@ -43,25 +43,62 @@ export function verifyRequiredJobs({
   selection,
   needs,
   jobResults,
+  mode = "pr",
+  requireSecurity = false,
+  expectedJobs,
 }: {
   selection?: unknown;
   needs?: unknown;
   jobResults?: unknown;
+  mode?: string;
+  requireSecurity?: boolean;
+  expectedJobs?: unknown;
 }): VerifyRequiredJobsResult {
   const errors: string[] = [];
+  const expected = new Set<string>();
+  let prJobs: string[] = [];
   const selectionRecord = isRecord(selection) ? selection : null;
   const jobsRecord =
     selectionRecord && isRecord(selectionRecord["jobs"]) ? selectionRecord["jobs"] : null;
-  const prJobsRaw = jobsRecord ? jobsRecord["pr"] : undefined;
-  const prJobs = isUnknownArray(prJobsRaw)
-    ? prJobsRaw.filter((item): item is string => typeof item === "string")
-    : [];
-  const expected = new Set<string>(["changes", ...prJobs]);
-  if (!selection || !isUnknownArray(jobsRecord?.["pr"])) {
-    errors.push("Seleksi dampak tidak tersedia; daftar pekerjaan wajib tidak dapat dibuat");
-  }
-  if (selectionRecord?.["fullCoverage"]) {
-    for (const job of prJobs) expected.add(job);
+  if (expectedJobs !== undefined) {
+    const list =
+      isRecord(expectedJobs) && isUnknownArray(expectedJobs["jobs"])
+        ? expectedJobs["jobs"]
+        : isUnknownArray(expectedJobs)
+          ? expectedJobs
+          : null;
+    if (!list) {
+      errors.push("Daftar pekerjaan wajib yang diharapkan tidak valid");
+    } else {
+      for (const entry of list) {
+        if (typeof entry !== "string" || entry.length === 0) {
+          errors.push("Entri pekerjaan wajib tidak valid");
+          continue;
+        }
+        if (expected.has(entry)) {
+          errors.push(`Pekerjaan wajib duplikat: ${entry}`);
+          continue;
+        }
+        expected.add(entry);
+      }
+    }
+    if (expected.size === 0) {
+      errors.push("Daftar pekerjaan wajib yang diharapkan kosong");
+    }
+  } else {
+    const prJobsRaw = jobsRecord ? jobsRecord[mode] : undefined;
+    prJobs = isUnknownArray(prJobsRaw)
+      ? prJobsRaw.filter((item): item is string => typeof item === "string")
+      : [];
+    for (const job of ["changes", ...prJobs]) expected.add(job);
+    if (mode === "main") expected.add("prepare");
+    if (requireSecurity) expected.add("security");
+    if (!selection || !isUnknownArray(jobsRecord?.[mode])) {
+      errors.push("Seleksi dampak tidak tersedia; daftar pekerjaan wajib tidak dapat dibuat");
+    }
+    if (selectionRecord?.["fullCoverage"]) {
+      for (const job of prJobs) expected.add(job);
+    }
   }
   const actual = new Map<string, unknown>();
   if (isUnknownArray(jobResults)) {
@@ -103,7 +140,11 @@ export function verifyRequiredJobs({
     }
   }
   for (const name of expected) {
-    if (!["changes"].includes(name) && prJobs.length > 0 && !prJobs.includes(name)) {
+    if (
+      !["changes", "prepare", "security"].includes(name) &&
+      prJobs.length > 0 &&
+      !prJobs.includes(name)
+    ) {
       errors.push(`Nama pekerjaan tidak dikenal pada seleksi: ${name}`);
     }
   }
@@ -131,26 +172,32 @@ function main(): void {
   let needsFile: string | null = null;
   let selectionFile: string | null = null;
   let resultsFile: string | null = null;
+  let expectedJobsFile: string | null = null;
+  let mode = "pr";
+  let requireSecurity = false;
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--needs") needsFile = args[++index] ?? null;
     else if (args[index] === "--selection") selectionFile = args[++index] ?? null;
     else if (args[index] === "--results") resultsFile = args[++index] ?? null;
-    else if (args[index] === "--require-security") continue;
+    else if (args[index] === "--expected-jobs") expectedJobsFile = args[++index] ?? null;
+    else if (args[index] === "--mode") mode = args[++index] ?? "pr";
+    else if (args[index] === "--require-security") requireSecurity = true;
     else throw new Error(`Argumen tidak dikenal: ${String(args[index])}`);
   }
   const selection = readJson(process.env["CI_SELECTION"], selectionFile, null);
   const needs = readJson(process.env["NEEDS_JSON"], needsFile, null);
-  if (args.includes("--require-security")) {
-    const securityResult =
-      isRecord(needs) && isRecord(needs["security"]) ? needs["security"]["result"] : undefined;
-    if (securityResult !== "success") throw new Error("Pemeriksaan keamanan PR belum lolos");
-    if (isRecord(needs)) delete needs["security"];
-  }
   const jobResults = readJson(process.env["JOB_RESULTS_JSON"], resultsFile, null);
+  if (expectedJobsFile && !existsSync(expectedJobsFile)) {
+    throw new Error(`Berkas inventaris pekerjaan wajib tidak ditemukan: ${expectedJobsFile}`);
+  }
+  const expectedJobs = readJson(process.env["EXPECTED_JOBS_JSON"], expectedJobsFile, undefined);
   const result = verifyRequiredJobs({
     selection: selection ?? readJson(process.env["SELECTION_JSON"], null, null),
     needs,
     jobResults,
+    mode,
+    requireSecurity,
+    expectedJobs: expectedJobs === undefined ? undefined : expectedJobs,
   });
   process.stdout.write(`${result.summary}\n`);
   const summaryFile = process.env["GITHUB_STEP_SUMMARY"];

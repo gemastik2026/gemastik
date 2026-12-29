@@ -1,0 +1,23 @@
+{
+  "jobs": [
+    "prepare",
+    "security",
+    "changes",
+    "policy",
+    "generated-ui",
+    "docs",
+    "contract-checks",
+    "lint",
+    "typecheck",
+    "ts-no-any",
+    "ts-coverage",
+    "knip",
+    "format",
+    "unit-tests",
+    "integration-tests",
+    "sql-lint",
+    "docker-lint",
+    "build-definition",
+    "ai-plane"
+  ]
+}

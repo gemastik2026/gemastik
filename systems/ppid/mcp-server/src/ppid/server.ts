@@ -76,16 +76,47 @@ const objectionDocumentPolicy = {
   },
 } as const;
 
+const lookupTicketNumberSchema = z.string().min(1).max(50);
+const lookupNikSchema = z.string().regex(/^\d{16}$/);
 const lookupInputSchema = z.union([
-  z.object({ ticket_number: z.string().min(1).max(50) }).strict(),
+  z.object({ ticket_number: lookupTicketNumberSchema }).strict(),
   z
     .object({
-      nik: z.string().regex(/^\d{16}$/),
+      nik: lookupNikSchema,
       page: z.number().int().min(1).default(1),
       page_size: z.number().int().min(1).max(10).default(5),
     })
     .strict(),
 ]);
+const lookupToolInputSchema = z
+  .object({
+    ticket_number: lookupTicketNumberSchema
+      .optional()
+      .describe(
+        "Nomor tiket PPID, misalnya 001/PPID/XI/2026. Isi salah satu dari ticket_number atau nik.",
+      ),
+    nik: lookupNikSchema
+      .optional()
+      .describe(
+        "NIK 16 digit untuk mencari permohonan tanpa nomor tiket. Isi salah satu dari ticket_number atau nik.",
+      ),
+    page: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe("Halaman hasil pencarian NIK, minimal 1 (default 1). Hanya untuk pencarian NIK."),
+    page_size: z
+      .number()
+      .int()
+      .min(1)
+      .max(10)
+      .optional()
+      .describe(
+        "Jumlah hasil per halaman NIK, 1 sampai 10 (default 5). Hanya untuk pencarian NIK.",
+      ),
+  })
+  .strict();
 
 const objectionDraftSchema = z.object({
   nomor_permohonan: z.string().min(1).max(50),
@@ -507,7 +538,7 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
       title: "Look Up Status",
       description:
         "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket. Satu panggilan cukup untuk satu nomor tiket; ulangi hanya jika warga meminta halaman berikutnya.",
-      inputSchema: lookupInputSchema,
+      inputSchema: lookupToolInputSchema,
       outputSchema: statusOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -524,7 +555,13 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
     async (input, ctx) => {
       const signal = ctx.mcpReq.signal;
       try {
-        const data = await client.lookup(input, signal);
+        const parsedInput = lookupInputSchema.safeParse(input);
+        if (!parsedInput.success) {
+          return errorResult(
+            new PpidError("INVALID_INPUT", SAFE_ERROR_MESSAGES.INVALID_INPUT, false),
+          );
+        }
+        const data = await client.lookup(parsedInput.data, signal);
         const safe = projectSafeStatusPage(data);
         return result(statusOutputSchema, {
           success: true,

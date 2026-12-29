@@ -526,7 +526,7 @@ const rootConfig: Linter.Config[] = [
     __VU: "readonly",
   }),
   ...rootTypeScript(
-    ["scripts/**/*.ts", "eslint.config.ts"],
+    ["scripts/**/*.ts", "e2e/**/*.ts", "infra/**/*.ts", "eslint.config.ts"],
     ["./tsconfig.check.json", "./tsconfig.knowledge.json"],
     globals.node,
   ),
@@ -542,7 +542,12 @@ const rootConfig: Linter.Config[] = [
   ),
   {
     ...tests(globals.node),
-    files: ["scripts/**/*.{test,spec}.{js,mjs,cjs,ts}", "scripts/**/test_*.{js,mjs,cjs,ts}"],
+    files: [
+      "scripts/**/*.{test,spec}.{js,mjs,cjs,ts}",
+      "scripts/**/test_*.{js,mjs,cjs,ts}",
+      "infra/**/*.{test,spec}.ts",
+      "infra/**/tests/**/*.ts",
+    ],
   },
 ];
 

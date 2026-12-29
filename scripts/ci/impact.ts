@@ -934,7 +934,6 @@ function jobsForMain(): string[] {
     "sql-lint",
     "docker-lint",
     "build-definition",
-    "images",
   ];
 }
 
@@ -972,13 +971,14 @@ export function analyzeImpact({
       compareHeadTree = headCommit;
       changes = diffFiles(root, parent, headCommit);
     } else {
+      if (headCommit) compareHeadTree = headCommit;
       changes = [];
     }
   } else {
     if (mode === "fast" && !base) {
-      const mergeBase = tryGit(root, ["merge-base", "origin/main", head]);
+      const mergeBase = tryGit(root, ["merge-base", "origin/staging", head]);
       if (!mergeBase) {
-        fallbackReasons.push("merge-base dengan origin/main tidak tersedia");
+        fallbackReasons.push("merge-base dengan origin/staging tidak tersedia");
       } else {
         baseCommit = mergeBase.trim();
       }

@@ -868,6 +868,11 @@ export function compareEslintSourceStatic(
 
 export function verifyWorkflowSafety(workflows: Record<string, string>): string[] {
   const errors: string[] = [];
+  const hasInput = (content: string, input: string): boolean =>
+    content.split(/\r?\n/).some((line) => {
+      const trimmed = line.trim();
+      return line.startsWith("      ") && !line.startsWith("       ") && trimmed === input + ":";
+    });
   const pr = workflows[".github/workflows/pr.yml"];
   if (
     pr &&
@@ -876,15 +881,274 @@ export function verifyWorkflowSafety(workflows: Record<string, string>): string[
       !/^ {6}- security\r?$/m.test(pr))
   )
     errors.push("Pemeriksaan keamanan wajib pada PR");
+  if (
+    pr &&
+    !/^ {2}pull_request:\s*\r?\n {4}branches:\s*\r?\n {6}- staging\s*\r?\n {6}- main\s*$/m.test(pr)
+  ) {
+    errors.push("PR validation wajib menargetkan staging dan main untuk pemasangan");
+  }
+  const fast = workflows[".github/workflows/fast.yml"];
+  if (fast && !/^ {4}branches-ignore:\s*\r?\n {6}- main\s*\r?\n {6}- staging\s*$/m.test(fast)) {
+    errors.push("Fast feedback wajib mengecualikan push ke main dan staging");
+  }
+  const security = workflows[".github/workflows/security.yml"];
+  if (security) {
+    if (
+      !/^ {6}candidate_sha:\s*\r?\n {8}description:[^\n]+\r?\n {8}required: true\s*$/m.test(
+        security,
+      )
+    ) {
+      errors.push("Security wajib menerima input candidate_sha");
+    }
+    if (
+      !/CANDIDATE_REVISION:\s*\$\{\{\s*inputs\.candidate_sha\s*\}\}/.test(security) ||
+      !/ref:\s*\$\{\{\s*env\.CANDIDATE_REVISION\s*\}\}/.test(security) ||
+      /ref:\s*\$\{\{\s*inputs\.candidate_sha\s*\}\}/.test(security)
+    ) {
+      errors.push("Checkout Security wajib memakai candidate_sha melalui CANDIDATE_REVISION");
+    }
+  }
+  const hasTopLevelKey = (content: string, key: string): boolean =>
+    content.split(/\r?\n/).some((line) => line.trimEnd() === `  ${key}:`);
+  const jobBlock = (content: string, jobId: string): string | null => {
+    const lines = content.split(/\r?\n/);
+    const start = lines.findIndex((line) => line.trimEnd() === `  ${jobId}:`);
+    if (start < 0) return null;
+    const block: string[] = [lines[start] ?? ""];
+    for (let index = start + 1; index < lines.length; index += 1) {
+      const line = lines[index] ?? "";
+      if (/^ {2}[A-Za-z0-9_-]+:\s*$/.test(line)) break;
+      block.push(line);
+    }
+    return block.join("\n");
+  };
+  const fullValidation = workflows[".github/workflows/full-validation.yml"];
+  if (fullValidation) {
+    if (!/^on:\s*\r?\n {2}workflow_call:\s*$/m.test(fullValidation)) {
+      errors.push("Full validation wajib dipicu workflow_call");
+    }
+    for (const trigger of [
+      "workflow_dispatch",
+      "push",
+      "schedule",
+      "pull_request",
+      "pull_request_target",
+    ]) {
+      if (hasTopLevelKey(fullValidation, trigger)) {
+        errors.push(`Full validation tidak boleh dipicu ${trigger}`);
+      }
+    }
+    for (const input of ["candidate_sha", "expected_main_sha", "correlation_id"]) {
+      if (!hasInput(fullValidation, input)) {
+        errors.push(`Input workflow_call full validation wajib tersedia: ${input}`);
+      }
+    }
+    if (
+      !/CANDIDATE_REVISION:\s*\$\{\{\s*inputs\.candidate_sha\s*\}\}/.test(fullValidation) ||
+      !/ref:\s*\$\{\{\s*env\.CANDIDATE_REVISION\s*\}\}/.test(fullValidation) ||
+      /ref:\s*\$\{\{\s*inputs\.candidate_sha\s*\}\}/.test(fullValidation)
+    ) {
+      errors.push("Full validation wajib checkout candidate_sha melalui CANDIDATE_REVISION");
+    }
+    if (
+      !fullValidation.includes("uses: ./.github/workflows/security.yml") ||
+      !/candidate_sha:\s*\$\{\{\s*inputs\.candidate_sha\s*\}\}/.test(fullValidation)
+    ) {
+      errors.push("Full validation wajib meneruskan candidate_sha ke security");
+    }
+    if (!fullValidation.includes('test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"')) {
+      errors.push("Full validation wajib memvalidasi HEAD kandidat setelah checkout");
+    }
+    const checkouts = fullValidation.match(/uses: actions\/checkout@[0-9a-f]{40}/g) ?? [];
+    const allCheckouts = fullValidation.match(/uses: actions\/checkout@/g) ?? [];
+    if (checkouts.length !== allCheckouts.length || allCheckouts.length === 0) {
+      errors.push("Semua checkout full validation wajib dipatok ke SHA penuh");
+    }
+    const candidateCheckouts =
+      fullValidation.match(/ref:\s*\$\{\{\s*env\.CANDIDATE_REVISION\s*\}\}/g) ?? [];
+    const trustedCheckouts = fullValidation.match(/ref:\s*\$\{\{\s*github\.sha\s*\}\}/g) ?? [];
+    if (candidateCheckouts.length + trustedCheckouts.length !== allCheckouts.length) {
+      errors.push("Setiap checkout full validation wajib berupa kandidat S atau trusted M");
+    }
+    if (
+      (fullValidation.match(/Validasi checkout kandidat/g) ?? []).length !==
+      candidateCheckouts.length
+    ) {
+      errors.push("Setiap checkout kandidat wajib memvalidasi HEAD == S");
+    }
+    if (
+      (fullValidation.match(/Validasi checkout trusted M/g) ?? []).length !==
+      trustedCheckouts.length
+    ) {
+      errors.push("Setiap checkout trusted wajib memvalidasi HEAD == M");
+    }
+    for (const jobId of ["prepare", "release-validation"]) {
+      const block = jobBlock(fullValidation, jobId);
+      if (
+        !block ||
+        !/ref:\s*\$\{\{\s*github\.sha\s*\}\}/.test(block) ||
+        !block.includes("Validasi checkout trusted M") ||
+        /ref:\s*\$\{\{\s*(?:env\.CANDIDATE_REVISION|inputs\.candidate_sha)/.test(block) ||
+        block.includes('test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"')
+      ) {
+        errors.push(
+          `Job ${jobId} full validation wajib checkout dan memvalidasi kode tepercaya dari M`,
+        );
+      }
+    }
+    const release = jobBlock(fullValidation, "release-validation");
+    if (
+      !release ||
+      !release.includes("verify-required-jobs.ts --mode main --require-security --expected-jobs") ||
+      !release.includes("required-validation-jobs.json")
+    ) {
+      errors.push("release-validation wajib memeriksa inventaris wajib dari kode M");
+    }
+    if (
+      /scripts\/ci\/(?:build-image|inspect-image)\.ts|--postgres-image|trivy-policy\.ts[^\n]*--image/.test(
+        fullValidation,
+      )
+    ) {
+      errors.push("Build, inspeksi, Trivy image, dan integrasi database wajib di job privat");
+    }
+  }
+  const nightly = workflows[".github/workflows/nightly.yml"];
+  if (nightly) {
+    if (!/cron:\s*"17 18 \* \* \*"/.test(nightly)) {
+      errors.push("Nightly wajib memakai jadwal 17 18 UTC");
+    }
+    if (!/^ {2}workflow_dispatch:\s*$/m.test(nightly)) {
+      errors.push("Nightly wajib menerima workflow_dispatch manual");
+    }
+    if (
+      !/group:\s*nightly-ephemeral-staging/.test(nightly) ||
+      !/cancel-in-progress:\s*false/.test(nightly)
+    ) {
+      errors.push("Nightly wajib memakai satu grup concurrency tanpa cancel");
+    }
+    for (const reusable of [
+      ".github/workflows/full-validation.yml",
+      ".github/workflows/ephemeral-staging.yml",
+      ".github/workflows/promote.yml",
+    ]) {
+      if (!nightly.includes(`uses: ./${reusable}`)) {
+        errors.push(`Nightly wajib memanggil ${reusable} melalui workflow_call`);
+      }
+    }
+    if (!nightly.includes("needs.full_validation.result == 'success'")) {
+      errors.push("Nightly wajib merangkai full validation dengan needs");
+    }
+    if (!nightly.includes("needs.ephemeral_staging.result == 'success'")) {
+      errors.push("Nightly wajib merangkai ephemeral staging dengan needs");
+    }
+    if (
+      /dispatch-public|await_public|public_workflow_run_id|public_run_attempt|private_run_id|private_run_attempt|dispatch_public/.test(
+        nightly,
+      )
+    ) {
+      errors.push("Nightly tidak boleh memakai kontrak dispatch dua run");
+    }
+    if (/gemastik-infra/.test(nightly)) {
+      errors.push("Nightly tidak boleh merujuk repo infra terpisah");
+    }
+  }
   for (const [file, content] of Object.entries(workflows)) {
     if (
-      /^\.github\/workflows\/main\.yml$/.test(file) &&
+      /\.github\/workflows\/(?:full-validation|nightly|ephemeral-staging|promote)\.yml$/.test(file)
+    ) {
+      if (
+        /public_workflow_run_id|public_run_attempt|private_run_id|private_run_attempt|publicWorkflowRunId|publicRunAttempt|privateRunId/.test(
+          content,
+        )
+      ) {
+        errors.push(`Kontrak dua run lama dilarang: ${file}`);
+      }
+      if (/secrets:\s*inherit/.test(content)) {
+        errors.push(`Secrets wajib dideklarasikan eksplisit tanpa inherit: ${file}`);
+      }
+      if (/gemastik-infra/.test(content)) {
+        errors.push(`Referensi repo lama dilarang: ${file}`);
+      }
+      if (
+        !content.includes("github.ref == 'refs/heads/main'") ||
+        !content.includes("github.ref_protected == true") ||
+        !content.includes("github.workflow_ref") ||
+        !content.includes("github.event_name == 'schedule'") ||
+        !content.includes("github.event_name == 'workflow_dispatch'") ||
+        !content.includes("github.sha") ||
+        !/validate-inputs\.(?:mjs|ts)/.test(content)
+      ) {
+        errors.push(`Konteks workflow tepercaya wajib divalidasi fail-closed: ${file}`);
+      }
+      for (const line of content.split(/\r?\n/)) {
+        const match = line.match(/^\s*uses:\s+([^#\s]+)/);
+        if (!match) continue;
+        const action = match[1] ?? "";
+        if (action.startsWith("./")) continue;
+        if (!/^[^@\s]+@[0-9a-f]{40}$/.test(action)) {
+          errors.push(`Action wajib dipatok ke SHA penuh di ${file}: ${action}`);
+        }
+      }
+    }
+  }
+  for (const file of [".github/workflows/ephemeral-staging.yml", ".github/workflows/promote.yml"]) {
+    const content = workflows[file];
+    if (!content) continue;
+    if (!/^on:\s*\r?\n {2}workflow_call:\s*$/m.test(content)) {
+      errors.push(`Workflow ${file} wajib hanya workflow_call`);
+    }
+    for (const trigger of [
+      "schedule",
+      "workflow_dispatch",
+      "push",
+      "pull_request",
+      "pull_request_target",
+    ]) {
+      if (hasTopLevelKey(content, trigger)) {
+        errors.push(`Workflow ${file} tidak boleh memiliki pemicu ${trigger}`);
+      }
+    }
+    const checkouts = content.match(/uses: actions\/checkout@/g) ?? [];
+    const trusted = content.match(/ref:\s*\$\{\{\s*github\.sha\s*\}\}/g) ?? [];
+    if (checkouts.length === 0 || trusted.length !== checkouts.length) {
+      errors.push(`Workflow ${file} wajib checkout M untuk semua job berhak istimewa`);
+    }
+    if (
+      (content.match(/Validasi checkout trusted M/g) ?? []).length !== checkouts.length ||
+      content.includes("env.CANDIDATE_REVISION")
+    ) {
+      errors.push(`Workflow ${file} wajib memvalidasi checkout trusted M tanpa kode kandidat`);
+    }
+  }
+  const trusted = workflows[".github/workflows/trusted-quality.yml"];
+  if (trusted) {
+    if (
+      !trusted.includes("TRUSTED_SHA: ${{ github.sha }}") ||
+      !trusted.includes("ref: ${{ github.sha }}")
+    ) {
+      errors.push("Trusted quality wajib menjalankan verifier dari main");
+    }
+    if (trusted.split('.base.ref == "staging"').length - 1 < 2) {
+      errors.push("Trusted quality wajib memvalidasi base PR staging melalui API");
+    }
+    if (!trusted.includes(".base.sha == $base") || !trusted.includes(".head.sha == $candidate")) {
+      errors.push("Trusted quality wajib memvalidasi pasangan SHA PR");
+    }
+    const reread = trusted.indexOf('fresh_json="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"');
+    const status = trusted.indexOf('--method POST "repos/$REPOSITORY/statuses/$CANDIDATE"');
+    if (reread < 0 || status < 0 || reread > status) {
+      errors.push("Trusted quality wajib membaca ulang pasangan SHA sebelum mengirim status");
+    }
+  }
+  for (const [file, content] of Object.entries(workflows)) {
+    if (
+      /^\.github\/workflows\/full-validation\.yml$/.test(file) &&
       !/^ {8}run: node scripts\/ci\/strict\.(?:mjs|ts) node scripts\/ci\/run-check\.(?:mjs|ts) --check policy\r?\n {6}- name: [^\n]+\n {8}if: \$\{\{ !cancelled\(\) \}\}\r?\n {8}run: node scripts\/ci\/strict\.(?:mjs|ts) npm run audit:dependencies\r?$/m.test(
         content,
       )
     )
       errors.push(`Audit dependensi wajib sesudah pemeriksaan kebijakan: ${file}`);
-    if (/^\.github\/workflows\/(?:fast|pr|main)\.yml$/.test(file)) {
+    if (/^\.github\/workflows\/(?:fast|pr|full-validation)\.yml$/.test(file)) {
       for (const line of content.split(/\r?\n/)) {
         if (
           /(?:npm ci |npm run |python -m pip install |node scripts\/ci\/run-)/.test(line) &&

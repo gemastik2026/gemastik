@@ -1,0 +1,136 @@
+{
+  "organization": "gemastik2026",
+  "homepageUrl": "https://github.com/gemastik2026",
+  "profiles": {
+    "acceptance": {
+      "settingsRepository": "gemastik2026/gemastik-ci-acceptance-public",
+      "target": {
+        "name": "gemastik-ci-acceptance-public",
+        "fullName": "gemastik2026/gemastik-ci-acceptance-public",
+        "private": false
+      },
+      "apps": [
+        {
+          "id": "public-verifier",
+          "name": "gemastik-ci-acceptance-public-v1",
+          "description": "Verifikator bukti baca-saja khusus host supervisor untuk uji penerimaan staging sementara GEMASTIK.",
+          "repository": "gemastik-ci-acceptance-public",
+          "permissions": {
+            "actions": "read",
+            "contents": "read",
+            "metadata": "read"
+          },
+          "variablePrefix": "PUBLIC_VERIFIER",
+          "secretName": "PUBLIC_VERIFIER_APP_PRIVATE_KEY",
+          "environments": [],
+          "hostOnly": true
+        },
+        {
+          "id": "jit-registrar",
+          "name": "gemastik-ci-acceptance-public-jit",
+          "description": "Pendaftar dan pencabut runner JIT satu job untuk uji penerimaan staging sementara GEMASTIK.",
+          "repository": "gemastik-ci-acceptance-public",
+          "permissions": {
+            "administration": "write",
+            "metadata": "read"
+          },
+          "variablePrefix": "JIT_REGISTRAR",
+          "secretName": "JIT_REGISTRAR_APP_PRIVATE_KEY",
+          "environments": ["staging-supervisor"]
+        },
+        {
+          "id": "status-publisher",
+          "name": "gemastik-ci-acceptance-public-s1",
+          "description": "Penerbit status kandidat repo publik untuk uji penerimaan staging sementara GEMASTIK.",
+          "repository": "gemastik-ci-acceptance-public",
+          "permissions": {
+            "metadata": "read",
+            "statuses": "write"
+          },
+          "variablePrefix": "STATUS_PUBLISHER",
+          "secretName": "STATUS_PUBLISHER_APP_PRIVATE_KEY",
+          "environments": ["nightly-status"]
+        },
+        {
+          "id": "promotion",
+          "name": "gemastik-ci-acceptance-public-p1",
+          "description": "Promosi fast-forward main repo publik untuk uji penerimaan staging sementara GEMASTIK.",
+          "repository": "gemastik-ci-acceptance-public",
+          "permissions": {
+            "contents": "write",
+            "metadata": "read",
+            "workflows": "write"
+          },
+          "variablePrefix": "PROMOTION",
+          "secretName": "PROMOTION_APP_PRIVATE_KEY",
+          "environments": ["promotion"]
+        }
+      ]
+    },
+    "release": {
+      "settingsRepository": "gemastik2026/gemastik",
+      "target": {
+        "name": "gemastik",
+        "fullName": "gemastik2026/gemastik",
+        "private": false
+      },
+      "apps": [
+        {
+          "id": "public-verifier",
+          "name": "gemastik-release-v1",
+          "description": "Verifikator bukti baca-saja khusus host supervisor untuk staging sementara GEMASTIK.",
+          "repository": "gemastik",
+          "permissions": {
+            "actions": "read",
+            "contents": "read",
+            "metadata": "read"
+          },
+          "variablePrefix": "PUBLIC_VERIFIER",
+          "secretName": "PUBLIC_VERIFIER_APP_PRIVATE_KEY",
+          "environments": [],
+          "hostOnly": true
+        },
+        {
+          "id": "jit-registrar",
+          "name": "gemastik-release-jit",
+          "description": "Pendaftar dan pencabut runner JIT satu job untuk staging sementara GEMASTIK.",
+          "repository": "gemastik",
+          "permissions": {
+            "administration": "write",
+            "metadata": "read"
+          },
+          "variablePrefix": "JIT_REGISTRAR",
+          "secretName": "JIT_REGISTRAR_APP_PRIVATE_KEY",
+          "environments": ["staging-supervisor"]
+        },
+        {
+          "id": "status-publisher",
+          "name": "gemastik-release-s1",
+          "description": "Penerbit status kandidat repo publik untuk staging sementara GEMASTIK.",
+          "repository": "gemastik",
+          "permissions": {
+            "metadata": "read",
+            "statuses": "write"
+          },
+          "variablePrefix": "STATUS_PUBLISHER",
+          "secretName": "STATUS_PUBLISHER_APP_PRIVATE_KEY",
+          "environments": ["nightly-status"]
+        },
+        {
+          "id": "promotion",
+          "name": "gemastik-release-p1",
+          "description": "Promosi fast-forward main repo publik untuk staging sementara GEMASTIK.",
+          "repository": "gemastik",
+          "permissions": {
+            "contents": "write",
+            "metadata": "read",
+            "workflows": "write"
+          },
+          "variablePrefix": "PROMOTION",
+          "secretName": "PROMOTION_APP_PRIVATE_KEY",
+          "environments": ["promotion"]
+        }
+      ]
+    }
+  }
+}

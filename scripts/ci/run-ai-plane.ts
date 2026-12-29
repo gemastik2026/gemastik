@@ -250,11 +250,16 @@ async function main(): Promise<void> {
       }
       const containerName = `quality-ai-${String(process.env["GITHUB_RUN_ID"] ?? process.pid)}-${process.env["GITHUB_RUN_ATTEMPT"] ?? "0"}`;
       container = containerName;
+      const runId = process.env["GITHUB_RUN_ID"];
+      const runAttempt = process.env["GITHUB_RUN_ATTEMPT"];
       const start = run("mulai PostgreSQL AI sementara", "docker", [
         "run",
         "-d",
         "--name",
         containerName,
+        ...(runId && runAttempt
+          ? ["--label", `gemastik.ephemeral.run=${runId}-${runAttempt}`]
+          : []),
         "-e",
         "POSTGRES_USER=qa",
         "-e",
@@ -280,12 +285,15 @@ async function main(): Promise<void> {
       const dbEnv: Record<string, string> = {
         AI_PLANE_TEST_DATABASE_CONTAINER: containerName,
         AI_PLANE_TEST_DATABASE_URL: `postgresql://qa:quality-isolated-password@127.0.0.1:${port}/qa`,
+        TMPDIR: "/tmp",
+        TMP: "/tmp",
+        TEMP: "/tmp",
       };
       runSuite("pytest integrasi database", databaseTests, dbEnv);
     }
   } finally {
     if (container) {
-      spawnSync("docker", ["rm", "-f", container], { encoding: "utf8" });
+      spawnSync("docker", ["rm", "-fv", container], { encoding: "utf8" });
     }
     if (builtPostgres && postgresImage) {
       spawnSync("docker", ["rmi", "-f", postgresImage], { encoding: "utf8" });

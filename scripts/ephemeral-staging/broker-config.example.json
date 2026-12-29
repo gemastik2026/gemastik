@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "repository": "gemastik2026/gemastik",
+    "repositoryId": 1279226035
+  },
+  "stateRoot": "/var/lib/gemastik-ephemeral",
+  "workRoot": "/srv/ephemeral-staging/runs",
+  "controllerRoot": "/opt/gemastik-ephemeral/controller",
+  "cacheRoot": "/mnt/model-storage/ci-cache",
+  "modelStorageRoot": "/mnt/model-storage",
+  "adapterModule": "/opt/gemastik-ephemeral/lib/broker-host-adapter.mjs",
+  "workflowPath": ".github/workflows/nightly.yml",
+  "stagingJobName": "staging",
+  "gpuDevices": ["1"],
+  "signingKeyEnv": "GEMASTIK_BROKER_SIGNING_KEY",
+  "assignmentTimeoutMs": 300000,
+  "leaseTtlMs": 21600000,
+  "hostLockTtlMs": 21600000,
+  "maxRequestBytes": 2097152,
+  "protectedPaths": ["/mnt/model-storage"]
+}

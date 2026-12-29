@@ -1,0 +1,31 @@
+{
+  "stateRoot": "/var/lib/ephemeral-staging",
+  "runRoot": "/srv/ephemeral-staging/runs",
+  "controllerRoot": "/opt/gemastik-ci/controller",
+  "cacheRoot": "/mnt/model-storage/ci-cache",
+  "allowedReadOnlyCacheRoots": [
+    "/mnt/model-storage/ci-cache/models",
+    "/mnt/model-storage/ci-cache/oci",
+    "/mnt/model-storage/ci-cache/pip",
+    "/mnt/model-storage/ci-cache/npm",
+    "/mnt/model-storage/ci-cache/playwright",
+    "/mnt/model-storage/ci-cache/trivy"
+  ],
+  "forbiddenBindRoots": [
+    "/root/.ssh",
+    "/home",
+    "/etc",
+    "/var/run",
+    "/run",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/srv/production",
+    "/opt/gemastik-production",
+    "/mnt/model-storage/production"
+  ],
+  "gpuDeviceIds": [0, 1],
+  "maxConcurrentRuns": 1,
+  "maxParallelHeavyBuilds": 1,
+  "minimumFreeModelDiskGiB": 120
+}

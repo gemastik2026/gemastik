@@ -1,0 +1,24 @@
+[Unit]
+Description=Gemastik ephemeral staging egress relay (QEMU stream to filtered TAP)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/gemastik-ephemeral/relays/egress-relay.py --socket-path /run/gemastik-ephemeral/egress.sock --tap-name gemjittap0 --dns 1.1.1.1,8.8.8.8
+Restart=always
+RestartSec=1
+RuntimeDirectory=gemastik-ephemeral
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=no
+ReadWritePaths=/run/gemastik-ephemeral
+
+[Install]
+WantedBy=multi-user.target

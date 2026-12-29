@@ -1,0 +1,16 @@
+[Unit]
+Description=Gemastik ephemeral staging guest bootstrap
+Wants=local-fs.target
+After=local-fs.target systemd-udevd.service systemd-udev-trigger.service
+ConditionPathExists=/opt/gemastik-jit/bin/guest-init.sh
+
+[Service]
+Type=simple
+ExecStart=/opt/gemastik-jit/bin/guest-init.sh
+StandardInput=null
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

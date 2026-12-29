@@ -95,7 +95,7 @@ STUB
 
 setup_models() {
   local root="$HOME/gemastik-ai-plane"
-  local lock="$BATS_TEST_DIRNAME/../models.lock.json"
+  local lock="$BATS_TEST_DIRNAME/../../models.lock.json"
   local snapshot="$root/data/models/mineru-pipeline/snapshots/27bffb795f8e3f15c320c6fc6e52f3f48f91a526"
   mkdir -p "$snapshot" "$root/data/models/bge-reranker-v2-m3"
   python3 -c 'import json,sys; lock=json.load(open(sys.argv[1])); [print(info["bytes"], name) for name,info in lock["mineru"]["files"].items()]' "$lock" |
@@ -149,7 +149,7 @@ make_prior_release() {
   skip_unless_git
   git clone --quiet --no-local --depth=1 "$(git rev-parse --show-toplevel)" "$BATS_TEST_TMPDIR/repo"
   cd "$BATS_TEST_TMPDIR/repo"
-  run scripts/ai-plane-release package \
+  run bash scripts/ai-plane-release package \
     "--output" "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run tar -tf "$BATS_TEST_TMPDIR/release.tar"
@@ -171,7 +171,7 @@ make_prior_release() {
   export FIRECRAWL_BULL_AUTH_KEY="replace-with-a-different-32-character-random-secret"
   make_archive "$BATS_TEST_TMPDIR/release.tar"
 
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy \
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy \
     "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -ne 0 ]
   [ ! -L "$HOME/gemastik-ai-plane/current" ]
@@ -198,7 +198,7 @@ make_prior_release() {
   > "$BATS_DOCKER_LOG"
   make_archive "$BATS_TEST_TMPDIR/release.tar" \
     "cccccccccccccccccccccccccccccccccccccccc"
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy \
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy \
     "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 66 ]
 
@@ -218,7 +218,7 @@ make_prior_release() {
   > "$BATS_DOCKER_LOG"
   make_archive "$BATS_TEST_TMPDIR/release.tar" \
     "dddddddddddddddddddddddddddddddddddddddd"
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy \
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy \
     "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ]
 
@@ -264,7 +264,7 @@ STUB
   ( cd "$retry_dir" && find systems/ai-plane -type f -print0 | sort -z | xargs -0 sha256sum > RELEASE_MANIFEST.sha256 )
 
   > "$BATS_DOCKER_LOG"
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" retry "$commit"
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" retry "$commit"
   [ "$status" -eq 0 ]
 
   [[ "$(readlink "$root/current")" == "releases/$commit" ]]
@@ -286,7 +286,7 @@ STUB
   mkdir -p "$root/releases/$stale2"
   ln -sf "releases/$active" "$root/current"
 
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" cleanup
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" cleanup
   [ "$status" -eq 0 ]
 
   [ -d "$root/releases/$active" ]
@@ -300,7 +300,7 @@ STUB
   mkdir -p "$root/releases"/{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
   ln -sf "releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$root/current"
 
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   [ "$status" -eq 0 ]
 
@@ -314,14 +314,14 @@ STUB
   mkdir -p "$root/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   ln -sf "releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$root/current"
 
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   [ "$status" -ne 0 ]
 
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon "not-a-hex"
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon "not-a-hex"
   [ "$status" -ne 0 ]
 
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
     "cccccccccccccccccccccccccccccccccccccccc"
   [ "$status" -ne 0 ]
 }
@@ -339,7 +339,7 @@ STUB
   make_archive "$BATS_TEST_TMPDIR/release.tar" "$candidate"
   > "$BATS_DOCKER_LOG"
   BATS_FAIL_UP_COMMIT="$candidate" run \
-    "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
+    bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 17 ]
   [[ "$(readlink "$root/current")" == "releases/$prior" ]]
   [[ "$(cat "$BATS_DOCKER_LOG")" == *"$prior/systems/ai-plane/compose.yml"*"up -d"* ]]
@@ -353,7 +353,7 @@ STUB
   make_archive "$BATS_TEST_TMPDIR/release.tar" "efefefefefefefefefefefefefefefefefefefef"
   > "$BATS_DOCKER_LOG"
   BATS_FAIL_BUILD=1 run \
-    "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
+    bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -ne 0 ]
   [ ! -L "$root/current" ]
   ! grep -qE "compose.*( up | start )" "$BATS_DOCKER_LOG"
@@ -366,7 +366,7 @@ STUB
   make_archive "$BATS_TEST_TMPDIR/release.tar" "1212121212121212121212121212121212121212"
   exec 9>"$root/state/release.lock"
   flock 9
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
   exec 9>&-
   [ "$status" -ne 0 ]
   [ ! -L "$root/current" ]
@@ -382,12 +382,12 @@ skip_unless_git() {
 }
 
 @test "start-candidate rejects non-hex slot" {
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" start-candidate "not-a-hex-string"
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" start-candidate "not-a-hex-string"
   [ "$status" -ne 0 ]
 }
 
 @test "start-candidate rejects short slot" {
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" start-candidate "abc123"
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" start-candidate "abc123"
   [ "$status" -ne 0 ]
 }
 
@@ -399,7 +399,7 @@ skip_unless_git() {
   setup_models
   make_archive "$BATS_TEST_TMPDIR/release.tar" "1313131313131313131313131313131313131313"
   > "$BATS_DOCKER_LOG"
-  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
+  run bash "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ]
   grep -q -- " -p isolated-project " "$BATS_DOCKER_LOG"
   grep -q -- "label=com.docker.compose.project=isolated-project" "$BATS_DOCKER_LOG"
@@ -416,7 +416,7 @@ skip_unless_git() {
   unset AI_PLANE_RELEASE_SHA
   unset AI_PLANE_ENV_FILE
   > "$BATS_DOCKER_LOG"
-  run "$BATS_TEST_DIRNAME/../../release/verify-release.sh"
+  run bash "$BATS_TEST_DIRNAME/../../release/verify-release.sh"
   [ "$status" -eq 0 ]
   grep -q -- " -p isolated-proof " "$BATS_DOCKER_LOG"
   grep -q -- "curl .*http://127.0.0.1:59621/health" "$BATS_DOCKER_LOG"

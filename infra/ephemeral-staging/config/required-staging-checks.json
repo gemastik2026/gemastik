@@ -1,0 +1,15 @@
+{
+  "requiredChecks": [
+    "platform-admin-mcp-discovery-publish",
+    "ppid-chat-request-officer-status",
+    "dukcapil-form-submit-status-attachment",
+    "dpmptsp-form-submit-status-attachment",
+    "knowledge-pdf-mineru-lightrag-chat-gpu",
+    "firecrawl-controlled-page-knowledge",
+    "access-denied-cross-tenant-no-production-mutation",
+    "test:ppid-cross-plane",
+    "test:instansi-cross-plane"
+  ],
+  "requireImageIdentity": true,
+  "requireSanitized": true
+}

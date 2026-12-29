@@ -15,10 +15,21 @@
         "scripts/audit-*.ts",
         "scripts/knowledge-*.ts",
         "scripts/test-browser-*.ts",
-        "scripts/mcp-ownership-fixtures.ts"
+        "scripts/mcp-ownership-fixtures.ts",
+        "scripts/ephemeral-staging/broker-entry.ts",
+        "e2e/synthetic/playwright.config.ts",
+        "e2e/synthetic/tests/*.ts"
       ],
-      "project": ["scripts/**/*.ts"],
-      "ignoreBinaries": ["sqlfluff"]
+      "project": ["scripts/**/*.ts", "e2e/**/*.ts"],
+      "ignoreBinaries": ["sqlfluff", "nvidia-smi"]
+    },
+    "infra/ephemeral-staging": {
+      "entry": [
+        "scripts/public-rulesets.ts",
+        "provisioning/install-verifier-app.ts",
+        "tests/*.test.ts"
+      ],
+      "project": ["**/*.ts"]
     },
     "packages/mcp-apps": {
       "entry": ["src/browser/form.ts!", "src/browser/read.tsx!"],

@@ -1,0 +1,1010 @@
+name: Ephemeral staging
+on:
+  workflow_call:
+    inputs:
+      candidate_sha:
+        description: SHA kandidat yang diuji
+        required: true
+        type: string
+      expected_main_sha:
+        description: SHA main yang diharapkan
+        required: true
+        type: string
+      correlation_id:
+        description: ID korelasi percobaan
+        required: true
+        type: string
+      mode:
+        description: Mode cache
+        required: true
+        type: string
+      promotion_enabled:
+        description: Apakah promosi diizinkan
+        required: true
+        type: boolean
+    secrets:
+      JIT_REGISTRAR_APP_PRIVATE_KEY:
+        required: true
+      SUPERVISOR_SSH_KEY:
+        required: true
+      SUPERVISOR_KNOWN_HOSTS:
+        required: true
+      SUPERVISOR_SIGNING_KEY:
+        required: true
+permissions:
+  contents: read
+jobs:
+  provision:
+    name: provision
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.ref_protected == true &&
+      (github.repository == 'gemastik2026/gemastik' ||
+      github.repository == 'gemastik2026/gemastik-ci-acceptance-public') &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: staging-supervisor
+    permissions:
+      actions: read # izin: metadata-job
+      contents: read
+    outputs:
+      runner_label: ${{ steps.label.outputs.runner_label }}
+      run_key: ${{ steps.label.outputs.run_key }}
+      staging_job_id: ${{ steps.staging_job.outputs.job_id }}
+      runner_id: ${{ steps.jit.outputs.runner_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Validasi checkout trusted M
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.24.0"
+      - name: Wajibkan bukti penerimaan isolasi host
+        env:
+          STAGING_ISOLATION_VERIFIED: ${{ vars.STAGING_ISOLATION_VERIFIED }}
+        run: |
+          if [[ "$STAGING_ISOLATION_VERIFIED" != "true" ]]; then
+            echo '::error::Provisioning diblokir sampai isolasi GPU dan runner lulus uji penerimaan.' >&2
+            exit 1
+          fi
+      - name: Ambil identitas triggering actor dari metadata run
+        id: triggering_actor
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EXPECTED_TRIGGERING_ACTOR_LOGIN: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/resolve-triggering-actor.ts \
+            --repository "$REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-login "$EXPECTED_TRIGGERING_ACTOR_LOGIN" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Validasi konteks dan input workflow
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          MODE: ${{ inputs.mode }}
+          PROMOTION_ENABLED: ${{ inputs.promotion_enabled }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EXPECTED_REPOSITORY: ${{ vars.CI_REPOSITORY }}
+          EXPECTED_REPOSITORY_ID: ${{ vars.CI_REPOSITORY_ID }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          REF: ${{ github.ref }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          REF_TYPE: ${{ github.ref_type }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPOSITORY: ${{ github.event.repository.full_name }}
+          ACTOR_ID: ${{ github.actor_id }}
+          ACTOR_LOGIN: ${{ github.actor }}
+          TRIGGERING_ACTOR_ID: ${{ steps.triggering_actor.outputs.triggering_actor_id }}
+          TRIGGERING_ACTOR_LOGIN: ${{ steps.triggering_actor.outputs.triggering_actor_login }}
+          ALLOWED_ACTOR_IDS: ${{ vars.CI_ALLOWED_ACTOR_IDS }}
+          ALLOWED_ACTOR_LOGINS: ${{ vars.CI_ALLOWED_ACTOR_LOGINS }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/validate-inputs.ts \
+            --candidate-sha "$CANDIDATE_SHA" \
+            --expected-main-sha "$EXPECTED_MAIN_SHA" \
+            --correlation-id "$CORRELATION_ID" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --mode "$MODE" \
+            --promotion-enabled "$PROMOTION_ENABLED" \
+            --repository "$REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --expected-repository "$EXPECTED_REPOSITORY" \
+            --expected-repository-id "$EXPECTED_REPOSITORY_ID" \
+            --workflow-ref "$WORKFLOW_REF" \
+            --ref "$REF" \
+            --ref-protected "$REF_PROTECTED" \
+            --ref-type "$REF_TYPE" \
+            --event "$EVENT_NAME" \
+            --sha "$TRUSTED_SHA" \
+            --expected-sha "$EXPECTED_MAIN_SHA" \
+            --head-repository "$HEAD_REPOSITORY" \
+            --actor-id "$ACTOR_ID" \
+            --actor-login "$ACTOR_LOGIN" \
+            --triggering-actor-id "$TRIGGERING_ACTOR_ID" \
+            --triggering-actor-login "$TRIGGERING_ACTOR_LOGIN" \
+            --allowed-actor-ids "$ALLOWED_ACTOR_IDS" \
+            --allowed-actor-logins "$ALLOWED_ACTOR_LOGINS" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Ambil ID numerik job staging dari API
+        id: staging_job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          job_id=""
+          for _ in $(seq 1 36); do
+            jobs="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?filter=all&per_page=100")"
+            job_id="$(printf '%s' "$jobs" | jq -r '[.[].jobs[] | select(.name == "staging" or (.name | endswith(" / staging"))) | .id] | unique | if length == 1 then .[0] else empty end')"
+            if [[ "$job_id" =~ ^[1-9][0-9]*$ ]]; then
+              break
+            fi
+            job_id=""
+            sleep 5
+          done
+          [[ "$job_id" =~ ^[1-9][0-9]*$ ]]
+          echo "job_id=$job_id" >> "$GITHUB_OUTPUT"
+      - name: Hitung identitas run dan label runner
+        id: label
+        run: |
+          set -euo pipefail
+          run_key="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          label="gemastik-ephemeral-${run_key}-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "run_key=$run_key" >> "$GITHUB_OUTPUT"
+          echo "runner_label=$label" >> "$GITHUB_OUTPUT"
+      - name: Validasi permintaan runner di sisi provisioner
+        env:
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUNNER_LABEL: ${{ steps.label.outputs.runner_label }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          STAGING_JOB_ID: ${{ steps.staging_job.outputs.job_id }}
+          REQUEST_FILE: ${{ runner.temp }}/runner-request.json
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs"); const e=process.env; fs.writeFileSync(e.REQUEST_FILE, JSON.stringify({repository:e.GITHUB_REPOSITORY, repositoryId:Number(e.REPOSITORY_ID), headRepository:{id:Number(e.REPOSITORY_ID), fullName:e.GITHUB_REPOSITORY}, workflowRef:e.WORKFLOW_REF, event:e.EVENT_NAME, ref:e.GITHUB_REF, runId:Number(e.GITHUB_RUN_ID), runAttempt:Number(e.GITHUB_RUN_ATTEMPT), jobId:Number(e.STAGING_JOB_ID), labels:["self-hosted","linux","x64",e.RUNNER_LABEL]}))'
+          node infra/ephemeral-staging/scripts/runner-guard.ts \
+            --request "$REQUEST_FILE" \
+            --repository "$GITHUB_REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --protected-branch refs/heads/main \
+            --allowed-workflows .github/workflows/nightly.yml \
+            --allowed-events schedule,workflow_dispatch \
+            --expected-run-id "$GITHUB_RUN_ID" \
+            --expected-run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-job-id "$STAGING_JOB_ID" \
+            --expected-label "$RUNNER_LABEL"
+      - name: Buat token pendaftar runner JIT
+        id: registrar_token
+        env:
+          JIT_REGISTRAR_APP_ID: ${{ vars.JIT_REGISTRAR_APP_ID }}
+          JIT_REGISTRAR_INSTALLATION_ID: ${{ vars.JIT_REGISTRAR_INSTALLATION_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.JIT_REGISTRAR_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/github-app-token.ts --app-id "$JIT_REGISTRAR_APP_ID" --installation-id "$JIT_REGISTRAR_INSTALLATION_ID" --repository "$GITHUB_REPOSITORY" --permissions administration=write --github-output "$GITHUB_OUTPUT"
+      - name: Daftarkan runner JIT satu job
+        id: jit
+        env:
+          GH_TOKEN: ${{ steps.registrar_token.outputs.token }}
+          RUNNER_LABEL: ${{ steps.label.outputs.runner_label }}
+        run: |
+          set -euo pipefail
+          labels="self-hosted,linux,x64,${RUNNER_LABEL}"
+          node infra/ephemeral-staging/scripts/jit-runner.ts --command generate --repository "$GITHUB_REPOSITORY" --expected-repository "$GITHUB_REPOSITORY" --name "gemastik-${RUNNER_LABEL}" --labels "$labels" --work-folder _work --runner-group-id 1 --output "$RUNNER_TEMP/jit-config" --github-output "$GITHUB_OUTPUT"
+      - name: Siapkan akses supervisor terbatas
+        env:
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
+          SUPERVISOR_SSH_KEY: ${{ secrets.SUPERVISOR_SSH_KEY }}
+          SUPERVISOR_KNOWN_HOSTS: ${{ secrets.SUPERVISOR_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$SUPERVISOR_HOST" =~ ^[A-Za-z0-9._:-]+$ ]]
+          [[ "$SUPERVISOR_USER" =~ ^[A-Za-z0-9._-]+$ ]]
+          test -n "$SUPERVISOR_SSH_KEY"
+          test -n "$SUPERVISOR_KNOWN_HOSTS"
+          install -d -m 700 "$RUNNER_TEMP/supervisor-ssh"
+          umask 077
+          printf '%s\n' "$SUPERVISOR_SSH_KEY" > "$RUNNER_TEMP/supervisor-ssh/key"
+          printf '%s\n' "$SUPERVISOR_KNOWN_HOSTS" > "$RUNNER_TEMP/supervisor-ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/supervisor-ssh/key" "$RUNNER_TEMP/supervisor-ssh/known_hosts"
+          cf="$RUNNER_TEMP/cloudflared"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$cf" "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64"
+          echo "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  $cf" | sha256sum -c -
+          chmod 0755 "$cf"
+      - name: Kirim request provisioning tervalidasi ke broker supervisor
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          MODE: ${{ inputs.mode }}
+          PROMOTION_ENABLED: ${{ inputs.promotion_enabled }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          RUN_KEY: ${{ steps.label.outputs.run_key }}
+          STAGING_JOB_ID: ${{ steps.staging_job.outputs.job_id }}
+          RUNNER_ID: ${{ steps.jit.outputs.runner_id }}
+          RUNNER_LABEL: ${{ steps.label.outputs.runner_label }}
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
+          REQUEST_FILE: ${{ runner.temp }}/provision-request.json
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const e = process.env;
+            const text = (name, pattern) => {
+              const value = e[name] ?? "";
+              if (!pattern.test(value)) throw new Error(`${name} tidak valid`);
+              return value;
+            };
+            const positive = (name) => Number(text(name, /^[1-9][0-9]*$/));
+            const repository = text("REPOSITORY", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+            const repositoryId = positive("REPOSITORY_ID");
+            const runId = positive("GITHUB_RUN_ID");
+            const runAttempt = positive("GITHUB_RUN_ATTEMPT");
+            const runKey = text("RUN_KEY", /^[1-9][0-9]*-[1-9][0-9]*$/);
+            if (runKey !== `${runId}-${runAttempt}`) throw new Error("RUN_KEY tidak cocok");
+            const candidateSha = text("CANDIDATE_SHA", /^[0-9a-f]{40}$/);
+            const expectedMainSha = text("EXPECTED_MAIN_SHA", /^[0-9a-f]{40}$/);
+            const mode = text("MODE", /^(warm|cold)$/);
+            const promotionEnabled = text("PROMOTION_ENABLED", /^(true|false)$/) === "true";
+            if (mode === "cold" && promotionEnabled) throw new Error("Cold tidak boleh promosi");
+            const request = {
+              schemaVersion: 1,
+              action: "provision",
+              repository,
+              repositoryId,
+              headRepository: { id: repositoryId, fullName: repository },
+              workflowRef: text("WORKFLOW_REF", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/\.github\/workflows\/nightly\.yml@refs\/heads\/main$/),
+              event: text("EVENT_NAME", /^(schedule|workflow_dispatch)$/),
+              ref: text("REF", /^refs\/heads\/main$/),
+              runId,
+              runAttempt,
+              runKey,
+              jobId: positive("STAGING_JOB_ID"),
+              runnerId: positive("RUNNER_ID"),
+              runnerLabel: text("RUNNER_LABEL", /^[A-Za-z0-9_.-]{1,100}$/),
+              candidateSha,
+              expectedMainSha,
+              correlationId: text("CORRELATION_ID", /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/),
+              mode,
+              promotionEnabled,
+            };
+            fs.writeFileSync(e.REQUEST_FILE, `${JSON.stringify(request)}\n`, { mode: 0o600 });
+          '
+          ssh_opts=(
+            -T
+            -o ProxyCommand="$RUNNER_TEMP/cloudflared access ssh --hostname %h"
+            -i "$RUNNER_TEMP/supervisor-ssh/key"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/supervisor-ssh/known_hosts"
+            -o ClearAllForwardings=yes
+            -o ForwardAgent=no
+            -o ForwardX11=no
+            -o PermitLocalCommand=no
+            -o RequestTTY=no
+            -o ControlMaster=no
+            -o ControlPath=none
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o ConnectTimeout=30
+          )
+          timeout 30m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-broker < "$REQUEST_FILE"
+      - name: Kirim request launch JIT tervalidasi ke launcher supervisor
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          MODE: ${{ inputs.mode }}
+          PROMOTION_ENABLED: ${{ inputs.promotion_enabled }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          RUN_KEY: ${{ steps.label.outputs.run_key }}
+          STAGING_JOB_ID: ${{ steps.staging_job.outputs.job_id }}
+          RUNNER_ID: ${{ steps.jit.outputs.runner_id }}
+          RUNNER_LABEL: ${{ steps.label.outputs.runner_label }}
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
+          JIT_CONFIG_FILE: ${{ runner.temp }}/jit-config
+          REQUEST_FILE: ${{ runner.temp }}/jit-launcher-request.json
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/jit-config" "$RUNNER_TEMP/jit-launcher-request.json"' EXIT
+          node -e '
+            const fs = require("fs");
+            const e = process.env;
+            const text = (name, pattern) => {
+              const value = e[name] ?? "";
+              if (!pattern.test(value)) throw new Error(`${name} tidak valid`);
+              return value;
+            };
+            const positive = (name) => Number(text(name, /^[1-9][0-9]*$/));
+            const repository = text("REPOSITORY", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+            const repositoryId = positive("REPOSITORY_ID");
+            const runId = positive("GITHUB_RUN_ID");
+            const runAttempt = positive("GITHUB_RUN_ATTEMPT");
+            const runKey = text("RUN_KEY", /^[1-9][0-9]*-[1-9][0-9]*$/);
+            if (runKey !== `${runId}-${runAttempt}`) throw new Error("RUN_KEY tidak cocok");
+            const jitConfig = fs.readFileSync(e.JIT_CONFIG_FILE, "utf8").trim();
+            if (!jitConfig || !/^[\x21-\x7e]+$/.test(jitConfig)) {
+              throw new Error("Konfigurasi JIT tidak valid");
+            }
+            const request = {
+              schemaVersion: 1,
+              action: "launch-jit-runner",
+              repository,
+              repositoryId,
+              workflowRef: text("WORKFLOW_REF", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/\.github\/workflows\/nightly\.yml@refs\/heads\/main$/),
+              event: text("EVENT_NAME", /^(schedule|workflow_dispatch)$/),
+              ref: text("REF", /^refs\/heads\/main$/),
+              runId,
+              runAttempt,
+              runKey,
+              jobId: positive("STAGING_JOB_ID"),
+              runnerId: positive("RUNNER_ID"),
+              runnerLabel: text("RUNNER_LABEL", /^[A-Za-z0-9_.-]{1,100}$/),
+              candidateSha: text("CANDIDATE_SHA", /^[0-9a-f]{40}$/),
+              expectedMainSha: text("EXPECTED_MAIN_SHA", /^[0-9a-f]{40}$/),
+              correlationId: text("CORRELATION_ID", /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/),
+              mode: text("MODE", /^(warm|cold)$/),
+              promotionEnabled: text("PROMOTION_ENABLED", /^(true|false)$/) === "true",
+              jitConfig,
+            };
+            fs.writeFileSync(e.REQUEST_FILE, `${JSON.stringify(request)}\n`, { mode: 0o600 });
+          '
+          ssh_opts=(
+            -T
+            -o ProxyCommand="$RUNNER_TEMP/cloudflared access ssh --hostname %h"
+            -i "$RUNNER_TEMP/supervisor-ssh/key"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/supervisor-ssh/known_hosts"
+            -o ClearAllForwardings=yes
+            -o ForwardAgent=no
+            -o ForwardX11=no
+            -o PermitLocalCommand=no
+            -o RequestTTY=no
+            -o ControlMaster=no
+            -o ControlPath=none
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o ConnectTimeout=30
+          )
+          timeout 10m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/jit-launcher < "$REQUEST_FILE"
+      - name: Cabut token pendaftar runner
+        if: always() && steps.registrar_token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.registrar_token.outputs.token }}
+        run: node infra/ephemeral-staging/scripts/github-app-token.ts --revoke
+  staging:
+    name: staging
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - gemastik-ephemeral-${{ github.run_id }}-${{ github.run_attempt }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+    timeout-minutes: 180
+    permissions:
+      actions: read # izin: metadata-job
+    env:
+      RUN_KEY: ${{ github.run_id }}-${{ github.run_attempt }}
+      RUNNER_LABEL: gemastik-ephemeral-${{ github.run_id }}-${{ github.run_attempt }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+      RUNNER_NAME_EXPECTED: gemastik-gemastik-ephemeral-${{ github.run_id }}-${{ github.run_attempt }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+      REPOSITORY: ${{ github.repository }}
+      REPOSITORY_ID: ${{ github.repository_id }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_ATTEMPT: ${{ github.run_attempt }}
+      CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+      CORRELATION_ID: ${{ inputs.correlation_id }}
+      MODE: ${{ inputs.mode }}
+      PROMOTION_ENABLED: ${{ inputs.promotion_enabled }}
+    steps:
+      - name: Verifikasi penugasan runner dan ambil ID job staging
+        id: staging_identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API_URL: ${{ github.api_url }}
+          EXPECTED_RUNNER_NAME: ${{ env.RUNNER_NAME_EXPECTED }}
+          EXPECTED_RUNNER_LABEL: ${{ env.RUNNER_LABEL }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = "$EXPECTED_RUNNER_NAME"
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          api_url = os.environ["API_URL"].rstrip("/")
+          repository = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["GITHUB_RUN_ID"]
+          run_attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+          expected_runner_name = os.environ["EXPECTED_RUNNER_NAME"]
+          expected_runner_label = os.environ["EXPECTED_RUNNER_LABEL"]
+          expected_sha = os.environ["EXPECTED_MAIN_SHA"]
+          token = os.environ["GH_TOKEN"]
+          url = (
+              f"{api_url}/repos/{repository}/actions/runs/{run_id}"
+              f"/attempts/{run_attempt}/jobs?filter=all&per_page=100"
+          )
+          expected_labels = {"self-hosted", "linux", "x64", expected_runner_label}
+          matches = []
+          for page in range(1, 11):
+              request = urllib.request.Request(
+                  f"{url}&page={page}",
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  payload = json.load(response)
+              jobs = payload.get("jobs") if isinstance(payload, dict) else None
+              if not isinstance(jobs, list):
+                  raise SystemExit("Daftar job GitHub tidak valid")
+              for job in jobs:
+                  if not isinstance(job, dict):
+                      continue
+                  name = job.get("name")
+                  if not isinstance(name, str) or not (
+                      name == "staging" or name.endswith(" / staging")
+                  ):
+                      continue
+                  if job.get("runner_name") != expected_runner_name:
+                      continue
+                  if job.get("status") != "in_progress":
+                      continue
+                  if job.get("head_sha") != expected_sha:
+                      continue
+                  labels = job.get("labels")
+                  if not isinstance(labels, list) or set(labels) != expected_labels:
+                      continue
+                  matches.append(job)
+              if len(jobs) < 100:
+                  break
+          if len(matches) != 1:
+              raise SystemExit(f"Job staging tidak unik atau belum berjalan: {len(matches)}")
+          job = matches[0]
+          job_id = job.get("id")
+          runner_id = job.get("runner_id")
+          if (
+              not isinstance(job_id, int)
+              or isinstance(job_id, bool)
+              or job_id <= 0
+              or not isinstance(runner_id, int)
+              or isinstance(runner_id, bool)
+              or runner_id <= 0
+          ):
+              raise SystemExit("ID job atau runner staging tidak valid")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"job_id={job_id}\nrunner_id={runner_id}\n")
+          PY
+      - name: Tunggu status staging melalui executable tetap image VM penerima
+        env:
+          STAGING_JOB_ID: ${{ steps.staging_identity.outputs.job_id }}
+          RUNNER_ID: ${{ steps.staging_identity.outputs.runner_id }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = "$RUNNER_NAME_EXPECTED"
+          wait_command="/opt/gemastik-jit/bin/wait-for-status"
+          if [[ -L "$wait_command" || ! -f "$wait_command" || ! -x "$wait_command" ]]; then
+            echo '::error::Executable penunggu status image VM penerima belum dipasang.' >&2
+            exit 1
+          fi
+          [[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          [[ "$REPOSITORY_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RUN_KEY" =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
+          [[ "$STAGING_JOB_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RUNNER_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RUNNER_LABEL" =~ ^[A-Za-z0-9_.-]{1,100}$ ]]
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RUN_KEY" == "${RUN_ID}-${RUN_ATTEMPT}" ]]
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CORRELATION_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$ ]]
+          [[ "$MODE" =~ ^(warm|cold)$ ]]
+          [[ "$PROMOTION_ENABLED" =~ ^(true|false)$ ]]
+          printf '{"schemaVersion":1,"action":"wait-for-status","repository":"%s","repositoryId":%s,"runId":%s,"runAttempt":%s,"runKey":"%s","jobId":%s,"runnerId":%s,"runnerLabel":"%s","candidateSha":"%s","expectedMainSha":"%s","correlationId":"%s","mode":"%s","promotionEnabled":%s}\n' \
+            "$REPOSITORY" "$REPOSITORY_ID" "$RUN_ID" "$RUN_ATTEMPT" "$RUN_KEY" "$STAGING_JOB_ID" "$RUNNER_ID" "$RUNNER_LABEL" "$CANDIDATE_SHA" "$EXPECTED_MAIN_SHA" "$CORRELATION_ID" "$MODE" "$PROMOTION_ENABLED" \
+            | timeout 175m "$wait_command"
+  recover-provision:
+    name: recover-provision
+    needs: provision
+    if: always() && needs.provision.result == 'failure' && needs.provision.outputs.run_key != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging-supervisor
+    permissions:
+      actions: write # izin: pembatalan-run
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Validasi checkout trusted M
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.24.0"
+      - name: Buat token pembersih runner
+        id: recovery_registrar
+        if: needs.provision.outputs.runner_id != ''
+        env:
+          JIT_REGISTRAR_APP_ID: ${{ vars.JIT_REGISTRAR_APP_ID }}
+          JIT_REGISTRAR_INSTALLATION_ID: ${{ vars.JIT_REGISTRAR_INSTALLATION_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.JIT_REGISTRAR_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/github-app-token.ts --app-id "$JIT_REGISTRAR_APP_ID" --installation-id "$JIT_REGISTRAR_INSTALLATION_ID" --repository "$GITHUB_REPOSITORY" --permissions administration=write --github-output "$GITHUB_OUTPUT"
+      - name: Hapus registrasi runner JIT yatim
+        if: needs.provision.outputs.runner_id != '' && steps.recovery_registrar.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.recovery_registrar.outputs.token }}
+          RUNNER_ID: ${{ needs.provision.outputs.runner_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ID" =~ ^[1-9][0-9]*$ ]]
+          verify_runner_removed() {
+            node infra/ephemeral-staging/scripts/jit-runner.ts --command verify-removed --repository "$GITHUB_REPOSITORY" --runner-id "$RUNNER_ID"
+          }
+          if ! verify_runner_removed; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runners/$RUNNER_ID"
+            verify_runner_removed
+          fi
+      - name: Cabut token pembersih runner
+        if: always() && steps.recovery_registrar.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.recovery_registrar.outputs.token }}
+        run: node infra/ephemeral-staging/scripts/github-app-token.ts --revoke
+      - name: Batalkan run yang masih menunggu runner
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel" >/dev/null
+  cleanup:
+    name: cleanup
+    needs:
+      - provision
+      - staging
+    if: always() && needs.provision.outputs.run_key != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging-supervisor
+    permissions:
+      actions: read # izin: metadata-job
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Validasi checkout trusted M
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.24.0"
+      - name: Ambil ID numerik job cleanup dari API
+        id: cleanup_job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jobs="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?filter=all&per_page=100")"
+          job_id="$(printf '%s' "$jobs" | jq -r '[.[].jobs[] | select(.name == "cleanup" or (.name | endswith(" / cleanup"))) | .id] | if length == 1 then .[0] else empty end')"
+          [[ "$job_id" =~ ^[1-9][0-9]*$ ]]
+          echo "job_id=$job_id" >> "$GITHUB_OUTPUT"
+      - name: Ambil identitas triggering actor dari metadata run
+        id: triggering_actor
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EXPECTED_TRIGGERING_ACTOR_LOGIN: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/resolve-triggering-actor.ts \
+            --repository "$REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-login "$EXPECTED_TRIGGERING_ACTOR_LOGIN" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Validasi konteks dan input finalizer
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          MODE: ${{ inputs.mode }}
+          PROMOTION_ENABLED: ${{ inputs.promotion_enabled }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EXPECTED_REPOSITORY: ${{ vars.CI_REPOSITORY }}
+          EXPECTED_REPOSITORY_ID: ${{ vars.CI_REPOSITORY_ID }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          REF: ${{ github.ref }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          REF_TYPE: ${{ github.ref_type }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPOSITORY: ${{ github.event.repository.full_name }}
+          ACTOR_ID: ${{ github.actor_id }}
+          ACTOR_LOGIN: ${{ github.actor }}
+          TRIGGERING_ACTOR_ID: ${{ steps.triggering_actor.outputs.triggering_actor_id }}
+          TRIGGERING_ACTOR_LOGIN: ${{ steps.triggering_actor.outputs.triggering_actor_login }}
+          ALLOWED_ACTOR_IDS: ${{ vars.CI_ALLOWED_ACTOR_IDS }}
+          ALLOWED_ACTOR_LOGINS: ${{ vars.CI_ALLOWED_ACTOR_LOGINS }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/validate-inputs.ts \
+            --candidate-sha "$CANDIDATE_SHA" \
+            --expected-main-sha "$EXPECTED_MAIN_SHA" \
+            --correlation-id "$CORRELATION_ID" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --mode "$MODE" \
+            --promotion-enabled "$PROMOTION_ENABLED" \
+            --repository "$REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --expected-repository "$EXPECTED_REPOSITORY" \
+            --expected-repository-id "$EXPECTED_REPOSITORY_ID" \
+            --workflow-ref "$WORKFLOW_REF" \
+            --ref "$REF" \
+            --ref-protected "$REF_PROTECTED" \
+            --ref-type "$REF_TYPE" \
+            --event "$EVENT_NAME" \
+            --sha "$TRUSTED_SHA" \
+            --expected-sha "$EXPECTED_MAIN_SHA" \
+            --head-repository "$HEAD_REPOSITORY" \
+            --actor-id "$ACTOR_ID" \
+            --actor-login "$ACTOR_LOGIN" \
+            --triggering-actor-id "$TRIGGERING_ACTOR_ID" \
+            --triggering-actor-login "$TRIGGERING_ACTOR_LOGIN" \
+            --allowed-actor-ids "$ALLOWED_ACTOR_IDS" \
+            --allowed-actor-logins "$ALLOWED_ACTOR_LOGINS"
+      - name: Siapkan akses supervisor terbatas
+        env:
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
+          SUPERVISOR_SSH_KEY: ${{ secrets.SUPERVISOR_SSH_KEY }}
+          SUPERVISOR_KNOWN_HOSTS: ${{ secrets.SUPERVISOR_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$SUPERVISOR_HOST" =~ ^[A-Za-z0-9._:-]+$ ]]
+          [[ "$SUPERVISOR_USER" =~ ^[A-Za-z0-9._-]+$ ]]
+          test -n "$SUPERVISOR_SSH_KEY"
+          test -n "$SUPERVISOR_KNOWN_HOSTS"
+          install -d -m 700 "$RUNNER_TEMP/supervisor-ssh"
+          umask 077
+          printf '%s\n' "$SUPERVISOR_SSH_KEY" > "$RUNNER_TEMP/supervisor-ssh/key"
+          printf '%s\n' "$SUPERVISOR_KNOWN_HOSTS" > "$RUNNER_TEMP/supervisor-ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/supervisor-ssh/key" "$RUNNER_TEMP/supervisor-ssh/known_hosts"
+          cf="$RUNNER_TEMP/cloudflared"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$cf" "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64"
+          echo "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  $cf" | sha256sum -c -
+          chmod 0755 "$cf"
+      - name: Ambil bukti staging dari supervisor melalui fixed command terpisah
+        id: staging_evidence
+        if: needs.staging.result == 'success'
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          MODE: ${{ inputs.mode }}
+          PROMOTION_ENABLED: ${{ inputs.promotion_enabled }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          RUN_KEY: ${{ needs.provision.outputs.run_key }}
+          STAGING_JOB_ID: ${{ needs.provision.outputs.staging_job_id }}
+          RUNNER_ID: ${{ needs.provision.outputs.runner_id }}
+          RUNNER_LABEL: ${{ needs.provision.outputs.runner_label }}
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
+          REQUEST_FILE: ${{ runner.temp }}/staging-evidence-request.json
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/staging
+          node -e '
+            const fs = require("fs");
+            const e = process.env;
+            const text = (name, pattern) => {
+              const value = e[name] ?? "";
+              if (!pattern.test(value)) throw new Error(`${name} tidak valid`);
+              return value;
+            };
+            const positive = (name) => Number(text(name, /^[1-9][0-9]*$/));
+            const repository = text("REPOSITORY", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+            const repositoryId = positive("REPOSITORY_ID");
+            const runId = positive("GITHUB_RUN_ID");
+            const runAttempt = positive("GITHUB_RUN_ATTEMPT");
+            const runKey = text("RUN_KEY", /^[1-9][0-9]*-[1-9][0-9]*$/);
+            if (runKey !== `${runId}-${runAttempt}`) throw new Error("RUN_KEY tidak cocok");
+            const request = {
+              schemaVersion: 1,
+              action: "staging-evidence",
+              repository,
+              repositoryId,
+              workflowRef: text("WORKFLOW_REF", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/\.github\/workflows\/nightly\.yml@refs\/heads\/main$/),
+              event: text("EVENT_NAME", /^(schedule|workflow_dispatch)$/),
+              ref: text("REF", /^refs\/heads\/main$/),
+              runId,
+              runAttempt,
+              runKey,
+              jobId: positive("STAGING_JOB_ID"),
+              runnerId: positive("RUNNER_ID"),
+              runnerLabel: text("RUNNER_LABEL", /^[A-Za-z0-9_.-]{1,100}$/),
+              candidateSha: text("CANDIDATE_SHA", /^[0-9a-f]{40}$/),
+              expectedMainSha: text("EXPECTED_MAIN_SHA", /^[0-9a-f]{40}$/),
+              correlationId: text("CORRELATION_ID", /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/),
+              mode: text("MODE", /^(warm|cold)$/),
+              promotionEnabled: text("PROMOTION_ENABLED", /^(true|false)$/) === "true",
+            };
+            fs.writeFileSync(e.REQUEST_FILE, `${JSON.stringify(request)}\n`, { mode: 0o600 });
+          '
+          ssh_opts=(
+            -T
+            -o ProxyCommand="$RUNNER_TEMP/cloudflared access ssh --hostname %h"
+            -i "$RUNNER_TEMP/supervisor-ssh/key"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/supervisor-ssh/known_hosts"
+            -o ClearAllForwardings=yes
+            -o ForwardAgent=no
+            -o ForwardX11=no
+            -o PermitLocalCommand=no
+            -o RequestTTY=no
+            -o ControlMaster=no
+            -o ControlPath=none
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o ConnectTimeout=30
+          )
+          evidence_tmp="$RUNNER_TEMP/staging-evidence.json.tmp"
+          rm -f "$evidence_tmp"
+          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-evidence < "$REQUEST_FILE" > "$evidence_tmp"
+          test -s "$evidence_tmp"
+          mv "$evidence_tmp" evidence/staging/staging-evidence.json
+      - name: Musnahkan runtime dan terbitkan bukti cleanup
+        id: finalize
+        if: always() && needs.provision.outputs.run_key != ''
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          MODE: ${{ inputs.mode }}
+          PROMOTION_ENABLED: ${{ inputs.promotion_enabled }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          RUN_KEY: ${{ needs.provision.outputs.run_key }}
+          STAGING_JOB_ID: ${{ needs.provision.outputs.staging_job_id }}
+          RUNNER_ID: ${{ needs.provision.outputs.runner_id }}
+          RUNNER_LABEL: ${{ needs.provision.outputs.runner_label }}
+          CLEANUP_JOB_ID: ${{ steps.cleanup_job.outputs.job_id }}
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
+          REQUEST_FILE: ${{ runner.temp }}/cleanup-finalize-request.json
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const e = process.env;
+            const text = (name, pattern) => {
+              const value = e[name] ?? "";
+              if (!pattern.test(value)) throw new Error(`${name} tidak valid`);
+              return value;
+            };
+            const positive = (name) => Number(text(name, /^[1-9][0-9]*$/));
+            const repository = text("REPOSITORY", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+            const repositoryId = positive("REPOSITORY_ID");
+            const runId = positive("GITHUB_RUN_ID");
+            const runAttempt = positive("GITHUB_RUN_ATTEMPT");
+            const runKey = text("RUN_KEY", /^[1-9][0-9]*-[1-9][0-9]*$/);
+            if (runKey !== `${runId}-${runAttempt}`) throw new Error("RUN_KEY tidak cocok");
+            const request = {
+              schemaVersion: 1,
+              action: "finalize",
+              repository,
+              repositoryId,
+              workflowRef: text("WORKFLOW_REF", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/\.github\/workflows\/nightly\.yml@refs\/heads\/main$/),
+              event: text("EVENT_NAME", /^(schedule|workflow_dispatch)$/),
+              ref: text("REF", /^refs\/heads\/main$/),
+              runId,
+              runAttempt,
+              runKey,
+              jobId: positive("CLEANUP_JOB_ID"),
+              stagingJobId: positive("STAGING_JOB_ID"),
+              runnerId: positive("RUNNER_ID"),
+              runnerLabel: text("RUNNER_LABEL", /^[A-Za-z0-9_.-]{1,100}$/),
+              candidateSha: text("CANDIDATE_SHA", /^[0-9a-f]{40}$/),
+              expectedMainSha: text("EXPECTED_MAIN_SHA", /^[0-9a-f]{40}$/),
+              correlationId: text("CORRELATION_ID", /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/),
+              mode: text("MODE", /^(warm|cold)$/),
+              promotionEnabled: text("PROMOTION_ENABLED", /^(true|false)$/) === "true",
+            };
+            fs.writeFileSync(e.REQUEST_FILE, `${JSON.stringify(request)}\n`, { mode: 0o600 });
+          '
+          ssh_opts=(
+            -T
+            -o ProxyCommand="$RUNNER_TEMP/cloudflared access ssh --hostname %h"
+            -i "$RUNNER_TEMP/supervisor-ssh/key"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/supervisor-ssh/known_hosts"
+            -o ClearAllForwardings=yes
+            -o ForwardAgent=no
+            -o ForwardX11=no
+            -o PermitLocalCommand=no
+            -o RequestTTY=no
+            -o ControlMaster=no
+            -o ControlPath=none
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o ConnectTimeout=30
+          )
+          cleanup_tmp="$RUNNER_TEMP/cleanup-evidence.json.tmp"
+          rm -f "$cleanup_tmp"
+          set +e
+          timeout 20m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-finalizer < "$REQUEST_FILE" > "$cleanup_tmp"
+          finalize_status=$?
+          set -e
+          if [[ -s "$cleanup_tmp" ]]; then
+            mv "$cleanup_tmp" "$RUNNER_TEMP/cleanup-evidence.json"
+          fi
+          test "$finalize_status" -eq 0
+          test -s "$RUNNER_TEMP/cleanup-evidence.json"
+      - name: Buat token untuk verifikasi penghapusan runner
+        id: cleanup_registrar
+        if: always() && needs.provision.outputs.runner_id != ''
+        env:
+          JIT_REGISTRAR_APP_ID: ${{ vars.JIT_REGISTRAR_APP_ID }}
+          JIT_REGISTRAR_INSTALLATION_ID: ${{ vars.JIT_REGISTRAR_INSTALLATION_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.JIT_REGISTRAR_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/github-app-token.ts --app-id "$JIT_REGISTRAR_APP_ID" --installation-id "$JIT_REGISTRAR_INSTALLATION_ID" --repository "$GITHUB_REPOSITORY" --permissions administration=write --github-output "$GITHUB_OUTPUT"
+      - name: Hapus registrasi runner yang tersisa
+        id: cleanup_runner
+        if: always() && needs.provision.outputs.runner_id != '' && steps.cleanup_registrar.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.cleanup_registrar.outputs.token }}
+          RUNNER_ID: ${{ needs.provision.outputs.runner_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ID" =~ ^[1-9][0-9]*$ ]]
+          verify_runner_removed() {
+            node infra/ephemeral-staging/scripts/jit-runner.ts --command verify-removed --repository "$GITHUB_REPOSITORY" --runner-id "$RUNNER_ID"
+          }
+          if ! verify_runner_removed; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runners/$RUNNER_ID"
+            verify_runner_removed
+          fi
+      - name: Buat bukti finalizer terautentikasi di luar runner
+        id: finalizer
+        if: >-
+          needs.staging.result == 'success' &&
+          steps.staging_evidence.outcome == 'success' &&
+          steps.finalize.outcome == 'success' &&
+          steps.cleanup_runner.outcome == 'success' &&
+          needs.provision.outputs.runner_id != ''
+        env:
+          EVIDENCE_HMAC_SECRET: ${{ secrets.SUPERVISOR_SIGNING_KEY }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          MODE: ${{ inputs.mode }}
+          PROMOTION_ENABLED: ${{ inputs.promotion_enabled }}
+          RUNNER_ID: ${{ needs.provision.outputs.runner_id }}
+          RUN_KEY: ${{ needs.provision.outputs.run_key }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          CLEANUP_JOB_ID: ${{ steps.cleanup_job.outputs.job_id }}
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs"); const e=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const resources=Array.isArray(e.inventoryManifest?.resources)?e.inventoryManifest.resources:[`runner:${process.env.RUNNER_ID}`,`dir:/srv/ephemeral-staging/runs/${process.env.RUN_KEY}`]; fs.writeFileSync(process.argv[2], JSON.stringify(resources));' "$RUNNER_TEMP/cleanup-evidence.json" "$RUNNER_TEMP/cleanup-inventory.json"
+          node infra/ephemeral-staging/scripts/finalizer-evidence.ts create \
+            --repository "$GITHUB_REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-main-sha "$EXPECTED_MAIN_SHA" \
+            --candidate-sha "$CANDIDATE_SHA" \
+            --correlation-id "$CORRELATION_ID" \
+            --mode "$MODE" \
+            --promotion-enabled "$PROMOTION_ENABLED" \
+            --job-id "$CLEANUP_JOB_ID" \
+            --runner-id "$RUNNER_ID" \
+            --runner-removed true \
+            --cleanup-evidence "$RUNNER_TEMP/cleanup-evidence.json" \
+            --staging-evidence evidence/staging/staging-evidence.json \
+            --inventory "$RUNNER_TEMP/cleanup-inventory.json" \
+            --secret-env EVIDENCE_HMAC_SECRET \
+            --output "$RUNNER_TEMP/finalizer-evidence.json"
+          node infra/ephemeral-staging/scripts/finalizer-evidence.ts verify \
+            --finalizer-evidence "$RUNNER_TEMP/finalizer-evidence.json" \
+            --repository "$GITHUB_REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-main-sha "$EXPECTED_MAIN_SHA" \
+            --candidate-sha "$CANDIDATE_SHA" \
+            --correlation-id "$CORRELATION_ID" \
+            --mode "$MODE" \
+            --promotion-enabled "$PROMOTION_ENABLED" \
+            --job-id "$CLEANUP_JOB_ID" \
+            --runner-id "$RUNNER_ID" \
+            --staging-evidence evidence/staging/staging-evidence.json \
+            --secret-env EVIDENCE_HMAC_SECRET
+      - name: Cabut token cleanup
+        if: always() && steps.cleanup_registrar.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.cleanup_registrar.outputs.token }}
+        run: node infra/ephemeral-staging/scripts/github-app-token.ts --revoke
+      - name: Unggah bukti staging dari supervisor
+        if: needs.staging.result == 'success' && steps.staging_evidence.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: staging-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/staging/staging-evidence.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Unggah bukti cleanup terautentikasi
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cleanup-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cleanup-evidence.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Unggah bukti finalizer
+        if: needs.staging.result == 'success' && steps.finalizer.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finalizer-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/finalizer-evidence.json
+          retention-days: 30
+          if-no-files-found: error

@@ -149,6 +149,16 @@ const failures: Array<[string, () => void, string]> = [
     "Berkas Python tanpa pemilik dependensi",
   ],
   [
+    "infra Python third-party import",
+    () => {
+      appendFileSync(
+        join(cwd, "infra/ephemeral-staging/relays/result-relay.py"),
+        "\nimport requests\n",
+      );
+    },
+    "wajib hanya stdlib: ['requests']",
+  ],
+  [
     "orphan Python manifest",
     () => {
       write("requirements-extra.txt", "requests==2.32.3\n");
