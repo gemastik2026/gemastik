@@ -218,7 +218,7 @@ deploy_release() {
   export AI_PLANE_HOME="$root"
   export AI_PLANE_RELEASE_SHA="$commit"
 
-  if ! "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
+  if ! bash "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
     echo "deploy: verification FAILED"
     compose_for "$target" down 2>/dev/null || true
     restore_previous_release "$old_current"
@@ -319,7 +319,7 @@ retry_release() {
   export AI_PLANE_HOME="$root"
   export AI_PLANE_RELEASE_SHA="$commit"
 
-  if ! "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
+  if ! bash "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
     echo "retry: verification FAILED"
     compose_for "$target" down 2>/dev/null || true
     restore_previous_release "$old_current"
@@ -448,7 +448,7 @@ case "${1:-help}" in
     if command -v docker &>/dev/null && compose_current ps --format json &>/dev/null; then
       export AI_PLANE_HOME="$root"
       export AI_PLANE_RELEASE_SHA="$(resolve_commit "$(readlink -f "$current")")"
-      "$current/systems/ai-plane/release/verify-release.sh" "$(readlink -f "$current")"
+      bash "$current/systems/ai-plane/release/verify-release.sh" "$(readlink -f "$current")"
     else
       die "AI plane is not running"
     fi

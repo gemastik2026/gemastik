@@ -1,7 +1,13 @@
 /.github/workflows/ @mfaishalif
 /.github/CODEOWNERS @mfaishalif
+/.github/dependabot.yml @mfaishalif
+/.github/zizmor.yml @mfaishalif
 /.github/ci/ @mfaishalif
 /scripts/ci/ @mfaishalif
+/scripts/ephemeral-staging/ @mfaishalif
+/infra/ephemeral-staging/ @mfaishalif
+/e2e/synthetic/ @mfaishalif
+/.dockerignore @mfaishalif
 /scripts/verify-*.ts @mfaishalif
 /scripts/test-*.ts @mfaishalif
 /scripts/verify_comments.py @mfaishalif

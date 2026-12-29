@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs";
 
 const actualRoot = join(import.meta.dirname, "..");
 const source = (file: string): string => readFileSync(join(actualRoot, file), "utf8");
-for (const workflow of [".github/workflows/pr.yml", ".github/workflows/main.yml"]) {
+for (const workflow of [".github/workflows/pr.yml", ".github/workflows/full-validation.yml"]) {
   const content = source(workflow);
   assert.deepEqual(verifyWorkflowSafety({ [workflow]: content }), []);
   const typescriptContent = content.replace(/\.mjs\b/g, ".ts");
@@ -38,7 +38,27 @@ for (const workflow of [".github/workflows/pr.yml", ".github/workflows/main.yml"
   ])
     assert.ok(verifyWorkflowSafety({ [workflow]: weakened }).length);
 }
-const mainWorkflow = ".github/workflows/main.yml";
+const rootWorkflows = [
+  ".github/workflows/full-validation.yml",
+  ".github/workflows/nightly.yml",
+  ".github/workflows/ephemeral-staging.yml",
+  ".github/workflows/promote.yml",
+];
+const repositoryWorkflows = (extra: Record<string, string> = {}): Record<string, string> => {
+  const result: Record<string, string> = {};
+  for (const file of [
+    ...rootWorkflows,
+    ".github/workflows/pr.yml",
+    ".github/workflows/fast.yml",
+    ".github/workflows/security.yml",
+    ".github/workflows/trusted-quality.yml",
+  ]) {
+    result[file] = source(file);
+  }
+  return { ...result, ...extra };
+};
+assert.deepEqual(verifyWorkflowSafety(repositoryWorkflows()), []);
+const mainWorkflow = ".github/workflows/full-validation.yml";
 assert.ok(
   verifyWorkflowSafety({
     [mainWorkflow]: source(mainWorkflow).replace("npm run audit:dependencies", "true"),
@@ -62,6 +82,121 @@ assert.ok(
       ),
   }).length,
 );
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow).replace("  workflow_call:", "  workflow_dispatch:"),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow).replace(
+      "  workflow_call:",
+      "  push:\n    branches: [main]\n  workflow_call:",
+    ),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow)
+      .split('test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"')
+      .join("true"),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow).replace(
+      "run: node scripts/ci/strict.ts node scripts/ci/run-ai-plane.ts",
+      "run: node scripts/ci/build-image.ts",
+    ),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow).replace(
+      /ref:\s*\$\{\{\s*env\.CANDIDATE_REVISION\s*\}\}/,
+      "ref: ${{ inputs.candidate_sha }}",
+    ),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow).replace(
+      /name: release-validation[\s\S]*?ref:\s*\$\{\{\s*github\.sha\s*\}\}/,
+      "name: release-validation\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262\n        with:\n          ref: ${{ env.CANDIDATE_REVISION }}",
+    ),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow).replace(
+      "node scripts/ci/verify-required-jobs.ts --mode main --require-security --expected-jobs",
+      "node scripts/ci/verify-required-jobs.ts --mode main --require-security",
+    ),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    ".github/workflows/nightly.yml": source(".github/workflows/nightly.yml").replace(
+      "uses: ./.github/workflows/full-validation.yml",
+      "uses: ./.github/workflows/legacy-full.yml",
+    ),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    ".github/workflows/nightly.yml": source(".github/workflows/nightly.yml").replace(
+      "group: nightly-ephemeral-staging",
+      "group: legacy-${{ github.run_id }}",
+    ),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    ".github/workflows/ephemeral-staging.yml": source(
+      ".github/workflows/ephemeral-staging.yml",
+    ).replace("    secrets:", "    secrets: inherit\n    secrets_old:"),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    ".github/workflows/promote.yml": source(".github/workflows/promote.yml").replace(
+      /ref:\s*\$\{\{\s*github\.sha\s*\}\}/,
+      "ref: ${{ inputs.candidate_sha }}",
+    ),
+  }).length,
+);
+const securityWorkflow = ".github/workflows/security.yml";
+assert.deepEqual(verifyWorkflowSafety({ [securityWorkflow]: source(securityWorkflow) }), []);
+assert.ok(
+  verifyWorkflowSafety({
+    [securityWorkflow]: source(securityWorkflow).replace("candidate_sha:", "kandidat:"),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [securityWorkflow]: source(securityWorkflow).replace(
+      "ref: ${{ env.CANDIDATE_REVISION }}",
+      "ref: ${{ inputs.candidate_sha }}",
+    ),
+  }).length,
+);
+const trustedWorkflow = ".github/workflows/trusted-quality.yml";
+assert.deepEqual(verifyWorkflowSafety({ [trustedWorkflow]: source(trustedWorkflow) }), []);
+assert.ok(
+  verifyWorkflowSafety({
+    [trustedWorkflow]: source(trustedWorkflow)
+      .split('.base.ref == "staging"')
+      .join('.base.ref == "main"'),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [trustedWorkflow]: source(trustedWorkflow).replace(
+      'fresh_json="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"',
+      'fresh_json="{}"',
+    ),
+  }).length,
+);
 const fastFile = ".github/workflows/fast.yml";
 assert.deepEqual(verifyWorkflowSafety({ [fastFile]: source(fastFile) }), []);
 assert.deepEqual(
@@ -70,6 +205,11 @@ assert.deepEqual(
 );
 assert.ok(
   verifyWorkflowSafety({ [fastFile]: source(fastFile).replace("ty check", "true") }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [fastFile]: source(fastFile).replace("      - staging\n", ""),
+  }).length,
 );
 assert.ok(
   verifyWorkflowSafety({

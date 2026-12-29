@@ -1093,6 +1093,7 @@ export class McpService {
     return {
       ...connectionItem(row),
       referenceAdapter: row.reference_adapter,
+      credentialStored: row.credential_stored,
       healthMetadata: row.health_metadata,
       ownerScope: row.owner_scope,
       institutionId: row.institution_id,

@@ -1,0 +1,27 @@
+[Unit]
+Description=Gemastik ephemeral staging result relay (virtio-serial result channel)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/gemastik-ephemeral/relays/result-relay.py --socket-path /run/gemastik-ephemeral/result.sock --spool-dir /var/lib/gemastik-ephemeral/results
+Restart=on-failure
+RestartSec=1
+RuntimeDirectory=gemastik-ephemeral
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/run/gemastik-ephemeral /var/lib/gemastik-ephemeral
+
+[Install]
+WantedBy=multi-user.target

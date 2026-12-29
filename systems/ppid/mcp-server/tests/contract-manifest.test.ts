@@ -110,6 +110,22 @@ describe("PPID MCP tool discovery", () => {
         expect(validate(validInputs[tool.name]), tool.name).toBe(true);
         expect(validate(invalidInputs[tool.name]), tool.name).toBe(false);
       }
+      const lookupTool = tools.find((tool) => tool.name === "ppid.lookup_status");
+      expect(lookupTool?.inputSchema["type"]).toBe("object");
+      expect(Object.keys(lookupTool?.inputSchema["properties"] ?? {}).sort()).toEqual([
+        "nik",
+        "page",
+        "page_size",
+        "ticket_number",
+      ]);
+      const validateLookup = ajv.compile(lookupTool?.inputSchema ?? {});
+      expect(validateLookup({ ticket_number: "PPID-001" })).toBe(true);
+      expect(validateLookup({ nik: "1234567890123456" })).toBe(true);
+      expect(validateLookup({ nik: "1234567890123456", page: 2, page_size: 5 })).toBe(true);
+      expect(validateLookup({})).toBe(true);
+      expect(validateLookup({ ticket_number: "PPID-001", unexpected: true })).toBe(false);
+      expect(validateLookup({ ticket_number: "PPID-001", page: 2 })).toBe(true);
+      expect(validateLookup({ nik: "123" })).toBe(false);
     } finally {
       await client.close();
       await server.close();

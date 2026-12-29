@@ -1,0 +1,14 @@
+{
+  "totalQuotaGiB": 200,
+  "classes": {
+    "models": 80,
+    "oci": 80,
+    "pip": 20,
+    "npm": 10,
+    "playwright": 5,
+    "trivy": 5
+  },
+  "evictionStartRatio": 0.8,
+  "minimumFreeModelDiskGiB": 120,
+  "minimumFreeSystemDiskGiB": 20
+}

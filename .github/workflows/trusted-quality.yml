@@ -46,46 +46,61 @@ jobs:
           node-version: "22.24.0"
       - name: Periksa input terlindungi tanpa mengeksekusi kandidat
         env:
+          TRUSTED_SHA: ${{ github.sha }}
           CANDIDATE: ${{ github.event.workflow_run.head_sha || inputs.head_sha }}
-          BASE: ${{ github.sha }}
-          PR_NUMBER: ${{ inputs.pr_number }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
+          REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::BASE bukan SHA commit lengkap: $BASE" >&2
+          if [[ ! "$TRUSTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::TRUSTED_SHA bukan SHA commit lengkap: $TRUSTED_SHA" >&2
             exit 1
           fi
           if [[ ! "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::CANDIDATE bukan SHA commit lengkap: $CANDIDATE" >&2
             exit 1
           fi
-          if [[ "$(git rev-parse HEAD)" != "$BASE" ]]; then
-            echo "::error::Checkout trusted main tidak cocok dengan BASE $BASE" >&2
+          if [[ "$(git rev-parse HEAD)" != "$TRUSTED_SHA" ]]; then
+            echo "::error::Checkout trusted main tidak cocok dengan TRUSTED_SHA $TRUSTED_SHA" >&2
             exit 1
           fi
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
-              echo "::error::PR_NUMBER tidak valid: $PR_NUMBER" >&2
-              exit 1
-            fi
+          if [[ -z "$PR_NUMBER" && "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            PR_NUMBER="$(gh api --paginate --slurp "repos/$REPOSITORY/commits/$CANDIDATE/pulls" |
+              jq -er --arg repository "$REPOSITORY" --arg candidate "$CANDIDATE" '
+                [ .[][] | select(.state == "open" and .base.ref == "staging" and
+                  .base.repo.full_name == $repository and .head.sha == $candidate) | .number ] |
+                if length == 1 then .[0] else error("Pasangan PR staging tidak unik") end
+              ')"
           fi
-          matches="$(gh api "repos/$GITHUB_REPOSITORY/commits/$CANDIDATE/pulls" --paginate | jq -sr --arg sha "$CANDIDATE" --arg base "$BASE" --arg number "$PR_NUMBER" '
-            [ .[][] | select(.state == "open" and .base.ref == "main" and .base.sha == $base and .head.sha == $sha)
-              | select($number == "" or (.number | tostring) == $number) | .number ] | unique | .[]')"
-          if [[ ! "$matches" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::Tidak ada PR terbuka yang cocok dengan BASE $BASE dan CANDIDATE $CANDIDATE" >&2
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::PR_NUMBER tidak valid: $PR_NUMBER" >&2
             exit 1
           fi
-          PR_NUMBER="$matches"
-          if [[ "$(git ls-remote --exit-code origin "refs/pull/$PR_NUMBER/head" | cut -f1)" != "$CANDIDATE" ]]; then
-            echo "::error::Ref PR #$PR_NUMBER tidak menunjuk ke CANDIDATE $CANDIDATE" >&2
+          pr_json="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"
+          if ! jq -e --arg repository "$REPOSITORY" --arg number "$PR_NUMBER" --arg candidate "$CANDIDATE" '
+            .number == ($number | tonumber) and
+            .state == "open" and
+            .base.ref == "staging" and
+            .base.repo.full_name == $repository and
+            .head.sha == $candidate
+          ' <<< "$pr_json" >/dev/null; then
+            echo "::error::PR #$PR_NUMBER harus terbuka di $REPOSITORY, menargetkan staging, dan menunjuk ke $CANDIDATE" >&2
             exit 1
           fi
-          bash .github/ci/fetch-candidate.sh "$CANDIDATE" "$RUNNER_TEMP/verification.git"
+          BASE="$(jq -er '.base.sha' <<< "$pr_json")"
+          if [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::BASE bukan SHA commit lengkap: $BASE" >&2
+            exit 1
+          fi
+          bash .github/ci/fetch-candidate.sh "$CANDIDATE" "$RUNNER_TEMP/verification.git" "$BASE"
           export GIT_DIR="$RUNNER_TEMP/verification.git"
           if ! test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"; then
             echo "::error::Kandidat yang diambil tidak cocok dengan CANDIDATE $CANDIDATE" >&2
+            exit 1
+          fi
+          if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "::error::Commit base PR tidak ditemukan: $BASE" >&2
             exit 1
           fi
           if git show-ref --verify --quiet "refs/tags/quality-approved/$CANDIDATE"; then
@@ -99,11 +114,7 @@ jobs:
               node scripts/verify-trusted-quality.ts "$BASE" "$CANDIDATE"
               return
             fi
-            if [[ -f scripts/verify-trusted-quality.mjs ]]; then
-              node scripts/verify-trusted-quality.mjs "$BASE" "$CANDIDATE"
-              return
-            fi
-            echo "::error::Verifier trusted-quality tidak ditemukan pada checkout main $BASE" >&2
+            echo "::error::Verifier trusted-quality tidak ditemukan pada checkout main $TRUSTED_SHA" >&2
             return 1
           }
           state=failure
@@ -112,5 +123,17 @@ jobs:
             state=success
             description="Kebijakan kualitas dan input terlindungi lolos"
           fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" -f state="$state" -f context=trusted-quality-policy -f description="$description"
+          fresh_json="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"
+          if ! jq -e --arg repository "$REPOSITORY" --arg number "$PR_NUMBER" --arg candidate "$CANDIDATE" --arg base "$BASE" '
+            .number == ($number | tonumber) and
+            .state == "open" and
+            .base.ref == "staging" and
+            .base.repo.full_name == $repository and
+            .base.sha == $base and
+            .head.sha == $candidate
+          ' <<< "$fresh_json" >/dev/null; then
+            echo "::error::Pasangan base/head PR #$PR_NUMBER berubah sebelum status dikirim" >&2
+            exit 1
+          fi
+          gh api --method POST "repos/$REPOSITORY/statuses/$CANDIDATE" -f state="$state" -f context=trusted-quality-policy -f description="$description"
           test "$state" = success

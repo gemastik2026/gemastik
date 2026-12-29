@@ -6,6 +6,7 @@ import { z } from "zod";
 export { verifyPpidMcpCutover } from "./verify-ppid-mcp-cutover.ts";
 
 const ignoredDirectories = new Set([
+  ".data",
   "node_modules",
   ".next",
   ".venv",

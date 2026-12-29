@@ -30,10 +30,14 @@ const QUALITY_TOOL_PACKAGES = [
 const QUALITY_TOOL_SET = new Set(QUALITY_TOOL_PACKAGES);
 const CONTROL_SCRIPT_PATTERNS = [
   /^scripts\/ci\//,
+  /^scripts\/ephemeral-staging\//,
+  /^infra\/ephemeral-staging\//,
+  /^e2e\/synthetic\//,
+  /^\.dockerignore$/,
   /^scripts\/quality-protected-paths\.[cm]?[jt]s$/,
   /^systems\/ai-plane\/patches\//,
   /^scripts\/verify-/,
-  /^scripts\/test-(?:quality-policy|strict-lint|comments|ci-[^/]+|platform-database|ppid-cross-plane|instansi-cross-plane)\.[cm]?[jt]s$/,
+  /^scripts\/test-(?:quality-policy|strict-lint|comments|ci-[^/]+|ephemeral-staging|platform-database|ppid-cross-plane|instansi-cross-plane)\.[cm]?[jt]s$/,
   /^scripts\/verify_comments\.py$/,
   /^scripts\/lint-dockerfiles\.[cm]?[jt]s$/,
   /^scripts\/compose-build\.[cm]?[jt]s$/,

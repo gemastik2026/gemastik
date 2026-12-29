@@ -1,0 +1,13 @@
+{
+  "name": "gemastik-ephemeral-staging-infra",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "provision-apps": "node provisioning/provision-apps.ts",
+    "test": "node --test tests/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.24.0 <23"
+  }
+}

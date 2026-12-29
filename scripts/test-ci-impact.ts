@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { z } from "zod";
 import { analyzeImpact, formatSummary, WORKSPACE_IDS } from "./ci/impact.ts";
+import { evaluateFastGuard, findOpenPullRequest } from "./ci/open-pr.ts";
 
 const baseWorkspaces = [
   "packages/mcp-apps",
@@ -184,6 +185,125 @@ void test("Trusted quality policy mempertahankan pemicu otomatis, manual, dan ve
   const pr = workflow("pr.yml");
   assert.ok(pr.includes("    uses: ./.github/workflows/security.yml\n"));
   assert.ok(pr.includes("node scripts/ci/verify-required-jobs.ts --require-security"));
+});
+
+void test("PR ber-target staging memakai deduplikasi staging dan menolak target lain", async () => {
+  const requested: string[] = [];
+  const pull = await findOpenPullRequest({
+    repository: "example/repo",
+    branch: "fitur",
+    token: "token",
+    fetchImpl: (url: string) => {
+      requested.push(url);
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve([
+            {
+              state: "open",
+              number: 51,
+              html_url: "https://github.com/example/repo/pull/51",
+              base: { ref: "staging", sha: "a".repeat(40) },
+              head: {
+                ref: "fitur",
+                sha: "b".repeat(40),
+                repo: { owner: { login: "example" } },
+                user: { login: "example" },
+              },
+            },
+          ]),
+      });
+    },
+  });
+  assert.equal(pull?.number, 51);
+  assert.ok(requested[0]?.includes("base=staging"));
+  assert.equal(requested[0]?.includes("base=main"), false);
+
+  const guard = await evaluateFastGuard(
+    { GITHUB_REPOSITORY: "example/repo", GITHUB_REF_NAME: "fitur", GH_TOKEN: "token" },
+    (url: string) => {
+      assert.ok(url.includes("base=staging"));
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve([
+            {
+              state: "open",
+              number: 52,
+              base: { ref: "staging", sha: "c".repeat(40) },
+              head: {
+                ref: "fitur",
+                sha: "d".repeat(40),
+                repo: { owner: { login: "example" } },
+                user: { login: "example" },
+              },
+            },
+          ]),
+      });
+    },
+  );
+  assert.equal(guard.open, true);
+  assert.equal(guard.number, 52);
+
+  const retargetedToMain = await findOpenPullRequest({
+    repository: "example/repo",
+    branch: "fitur",
+    token: "token",
+    fetchImpl: () =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve([
+            {
+              state: "open",
+              number: 53,
+              base: { ref: "main", sha: "e".repeat(40) },
+              head: {
+                ref: "fitur",
+                sha: "f".repeat(40),
+                repo: { owner: { login: "example" } },
+                user: { login: "example" },
+              },
+            },
+          ]),
+      }),
+  });
+  assert.equal(retargetedToMain, null);
+});
+
+void test("Perubahan target base PR menjalankan validasi penuh dan status PR tetap tersedia", () => {
+  const workflow = (file: string): string =>
+    readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
+  const pr = workflow("pr.yml");
+  assert.match(pr, /on:\n {2}pull_request:\n {4}branches:\n {6}- staging\n {6}- main\n {4}types:/);
+  assert.ok(pr.includes("      - edited\n"));
+  assert.ok(pr.includes("github.event.changes.base != null"));
+  assert.ok(pr.includes("if: always()"));
+  assert.ok(pr.includes("  pr-validation:\n"));
+  assert.ok(pr.includes("node scripts/ci/verify-required-jobs.ts --require-security"));
+  assert.ok(pr.includes("Tolak PR main tanpa pengecualian pemasangan"));
+  assert.ok(pr.includes("CI_INSTALL_HEAD_SHA"));
+  const reject = workflow("reject-main-pr.yml");
+  assert.match(reject, /branches: \[main\]/);
+  assert.ok(reject.includes("exit 1"));
+  assert.ok(reject.includes("CI_INSTALL_HEAD_SHA"));
+  assert.ok(reject.includes("CI_INSTALL_BASE_SHA"));
+  const trusted = workflow("trusted-quality.yml");
+  const workflowRunBlock = trusted.slice(
+    trusted.indexOf("  workflow_run:\n"),
+    trusted.indexOf("  workflow_dispatch:\n"),
+  );
+  assert.ok(workflowRunBlock.includes('    workflows: ["PR validation"]\n'));
+  assert.equal(
+    workflowRunBlock.includes("branches:"),
+    false,
+    "workflow_run tidak boleh difilter branches karena branch pemicu adalah head branch PR",
+  );
+  assert.ok(trusted.includes('.base.ref == "staging"'));
+  assert.ok(trusted.includes(".base.repo.full_name == $repository"));
+  assert.ok(trusted.includes(".head.sha == $candidate"));
+  assert.ok(trusted.includes("fresh_json="));
+  assert.ok(trusted.includes("context=trusted-quality-policy"));
 });
 
 function readWorkflowJobs(relativePath: string) {
@@ -443,7 +563,8 @@ void test("CLI impact menulis array pekerjaan aktif ke GITHUB_OUTPUT", () => {
       JSON.parse(selectionLine.slice("selection_json=".length)),
     );
     assert.equal(Array.isArray(selection.jobs.pr), true);
-    assert.equal(selection.jobs.main.includes("images"), true);
+    assert.equal(selection.jobs.main.includes("images"), false);
+    assert.equal(selection.jobs.main.includes("build-definition"), true);
     const heredocIndex = lines.indexOf("selection<<__CI_SELECTION__");
     assert.ok(heredocIndex >= 0);
     const heredocText = lines[heredocIndex + 1];
@@ -601,7 +722,97 @@ void test("Base tidak tersedia atau diff tidak valid memilih cakupan penuh", () 
     assert.ok(missing.jobs.pr.includes("lint"));
     const main = analyzeImpact({ root, mode: "main", head: base });
     assert.equal(main.fullCoverage, true);
-    assert.ok(main.jobs.main.includes("images"));
+    assert.equal(main.compareHeadTree, base);
+    assert.deepEqual(main.workspaces, [...WORKSPACE_IDS].sort());
+    assert.ok(main.suites.unit.includes("systems/ai-plane:pytest"));
+    assert.ok(main.suites.integration.includes("systems/platform/api:postgres-integration"));
+    assert.equal(main.jobs.main.includes("images"), false);
+    assert.ok(main.jobs.main.includes("build-definition"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Fast memakai merge-base origin/staging bukan origin/main", () => {
+  const { root, base } = createRepo();
+  try {
+    const mainCommit = commitChange(root, base, (cwd) => {
+      write(cwd, "systems/platform/api/src/index.ts", "export const value = 100;\n");
+    });
+    const stagingCommit = commitChange(root, mainCommit, (cwd) => {
+      write(cwd, "systems/platform/api/src/index.ts", "export const value = 101;\n");
+    });
+    execFileSync("git", ["update-ref", "refs/remotes/origin/main", mainCommit], { cwd: root });
+    execFileSync("git", ["update-ref", "refs/remotes/origin/staging", stagingCommit], {
+      cwd: root,
+    });
+    const head = commitChange(root, stagingCommit, (cwd) => {
+      write(cwd, "docs/catatan.md", "# Catatan\n");
+    });
+    const result = analyzeImpact({ root, mode: "fast", head });
+    assert.equal(result.base, stagingCommit);
+    assert.equal(result.fullCoverage, false);
+    assert.deepEqual(result.workspaces, []);
+    assert.equal(result.jobs.fast.includes("docs"), true);
+    assert.equal(result.jobs.fast.includes("format"), true);
+    assert.equal(result.jobs.fast.includes("unit-tests"), false);
+    const missingStaging = createRepo();
+    try {
+      execFileSync("git", ["update-ref", "refs/remotes/origin/main", missingStaging.base], {
+        cwd: missingStaging.root,
+      });
+      const feature = commitChange(missingStaging.root, missingStaging.base, (cwd) => {
+        write(cwd, "docs/catatan.md", "# Catatan\n");
+      });
+      const fallback = analyzeImpact({ root: missingStaging.root, mode: "fast", head: feature });
+      assert.equal(fallback.base, null);
+      assert.equal(fallback.fullCoverage, true);
+      assert.match(fallback.fallbackReasons.join(" "), /origin\/staging/);
+    } finally {
+      rmSync(missingStaging.root, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Mode main selalu memilih cakupan penuh dan seluruh pekerjaan main", () => {
+  const { root, base } = createRepo();
+  try {
+    const head = commitChange(root, base, (cwd) => {
+      write(cwd, "docs/catatan.md", "# Catatan\n");
+    });
+    const main = analyzeImpact({ root, mode: "main", head });
+    assert.equal(main.fullCoverage, true);
+    assert.equal(main.compareBaseTree, base);
+    assert.equal(main.compareHeadTree, head);
+    assert.deepEqual(main.workspaces, [...WORKSPACE_IDS].sort());
+    assert.deepEqual(
+      main.files.map((item) => item.path),
+      ["docs/catatan.md"],
+    );
+    for (const job of [
+      "changes",
+      "policy",
+      "generated-ui",
+      "docs",
+      "contract-checks",
+      "lint",
+      "typecheck",
+      "ts-no-any",
+      "ts-coverage",
+      "knip",
+      "format",
+      "unit-tests",
+      "integration-tests",
+      "ai-plane",
+      "sql-lint",
+      "docker-lint",
+      "build-definition",
+    ]) {
+      assert.ok(main.jobs.main.includes(job), job);
+    }
+    assert.equal(main.jobs.main.includes("images"), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

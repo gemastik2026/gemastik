@@ -37,16 +37,19 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+export const FAST_TARGET_BRANCH = "staging";
+
 function matchesPull(
   item: unknown,
   owner: string,
   branch: string,
+  baseBranch: string,
 ): item is Record<string, unknown> {
   if (!isRecord(item)) return false;
   if (item["state"] !== "open") return false;
   const base = item["base"];
   const head = item["head"];
-  if (!isRecord(base) || base["ref"] !== "main") return false;
+  if (!isRecord(base) || base["ref"] !== baseBranch) return false;
   if (!isRecord(head) || head["ref"] !== branch) return false;
   const repo = head["repo"];
   const repoOwner = isRecord(repo) && isRecord(repo["owner"]) ? repo["owner"]["login"] : undefined;
@@ -61,16 +64,18 @@ export async function findOpenPullRequest({
   token,
   fetchImpl = fetch,
   apiUrl = process.env["GITHUB_API_URL"] ?? "https://api.github.com",
+  baseBranch = FAST_TARGET_BRANCH,
 }: {
   repository: string;
   branch: string;
   token: string;
   fetchImpl?: FetchLike | undefined;
   apiUrl?: string | undefined;
+  baseBranch?: string | undefined;
 }): Promise<PullSummary | null> {
   const [owner = ""] = repository.split("/");
   const head = `${owner}:${branch}`;
-  const url = `${apiUrl}/repos/${repository}/pulls?state=open&base=main&head=${encodeURIComponent(head)}&per_page=10`;
+  const url = `${apiUrl}/repos/${repository}/pulls?state=open&base=${encodeURIComponent(baseBranch)}&head=${encodeURIComponent(head)}&per_page=10`;
   const response = await fetchImpl(url, {
     headers: {
       Accept: "application/vnd.github+json",
@@ -87,7 +92,7 @@ export async function findOpenPullRequest({
   const pulls: unknown = response.json ? await response.json() : undefined;
   if (!isUnknownArray(pulls)) throw new Error("Respons daftar PR tidak valid");
   const pull = pulls.find((item): item is Record<string, unknown> =>
-    matchesPull(item, owner, branch),
+    matchesPull(item, owner, branch, baseBranch),
   );
   if (!pull) return null;
   const number = pull["number"];
@@ -112,13 +117,20 @@ export async function evaluateFastGuard(
     (environment["GITHUB_REF"] ?? "").replace(/^refs\/heads\//, "");
   const branchArgument = process.argv.indexOf("--branch");
   const branch = branchArgument >= 0 ? process.argv[branchArgument + 1] : ref;
+  const baseBranch = environment["BASE_BRANCH"] ?? FAST_TARGET_BRANCH;
   const token = environment["GH_TOKEN"] ?? environment["GITHUB_TOKEN"];
   if (!repository || !branch) throw new Error("GITHUB_REPOSITORY dan nama branch diperlukan");
   if (!token) {
     return { open: false, number: null, error: "Token API GitHub tidak tersedia" };
   }
   try {
-    const pull = await findOpenPullRequest({ repository, branch, token, fetchImpl });
+    const pull = await findOpenPullRequest({
+      repository,
+      branch,
+      baseBranch,
+      token,
+      fetchImpl,
+    });
     return {
       open: Boolean(pull),
       number: pull?.number ?? null,

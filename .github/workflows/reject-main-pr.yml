@@ -1,0 +1,31 @@
+name: Tolak PR ke main
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+concurrency:
+  group: reject-main-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions: {}
+jobs:
+  reject-main-pr:
+    name: reject-main-pr
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Tolak PR langsung ke main
+        env:
+          INSTALL_HEAD_SHA: ${{ vars.CI_INSTALL_HEAD_SHA }}
+          INSTALL_BASE_SHA: ${{ vars.CI_INSTALL_BASE_SHA }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$INSTALL_HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" == "$INSTALL_HEAD_SHA" && "$INSTALL_BASE_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" == "$INSTALL_BASE_SHA" && "$HEAD_REPO" == "$REPOSITORY" ]]; then
+            echo "PR pemasangan produksi diizinkan untuk SHA $HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error::PR biasa ke main ditolak; ajukan PR ke staging." >&2
+          exit 1

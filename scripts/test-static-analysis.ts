@@ -189,14 +189,22 @@ void test("cakupan statis membandingkan inventaris Git dengan compiler dan lint"
     const extra = await verifyStaticCoverage(root);
     assert.equal(extra.ok, false);
     assert.ok(extra.missingFromProgram.includes("extra/baru.ts"));
+    write(root, "infra/ephemeral-staging/tool.mjs", "export const tool = 1;\n");
+    const template = await verifyStaticCoverage(root);
+    assert.ok(template.errors.some((error) => error.includes("infra/ephemeral-staging/tool.mjs")));
+    write(root, "extra/terlarang.mjs", "export const terlarang = 1;\n");
+    const forbidden = await verifyStaticCoverage(root);
+    assert.ok(forbidden.errors.some((error) => error.includes("extra/terlarang.mjs")));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
 void test("fast guard mendeteksi PR terbuka dan melanjutkan saat API gagal", async () => {
-  const fetchOpen = () =>
-    Promise.resolve({
+  const requested: string[] = [];
+  const fetchOpen = (url: string) => {
+    requested.push(url);
+    return Promise.resolve({
       ok: true,
       json: () =>
         Promise.resolve([
@@ -204,7 +212,7 @@ void test("fast guard mendeteksi PR terbuka dan melanjutkan saat API gagal", asy
             state: "open",
             number: 42,
             html_url: "https://github.com/example/repo/pull/42",
-            base: { ref: "main", sha: "a".repeat(40) },
+            base: { ref: "staging", sha: "a".repeat(40) },
             head: {
               ref: "fitur",
               sha: "b".repeat(40),
@@ -214,6 +222,7 @@ void test("fast guard mendeteksi PR terbuka dan melanjutkan saat API gagal", asy
           },
         ]),
     });
+  };
   const pull = await findOpenPullRequest({
     repository: "example/repo",
     branch: "fitur",
@@ -221,12 +230,72 @@ void test("fast guard mendeteksi PR terbuka dan melanjutkan saat API gagal", asy
     fetchImpl: fetchOpen,
   });
   assert.equal(pull?.number, 42);
+  assert.ok(requested[0]?.includes("base=staging"));
   const opened = await evaluateFastGuard(
     { GITHUB_REPOSITORY: "example/repo", GITHUB_REF_NAME: "fitur", GH_TOKEN: "token" },
     fetchOpen,
   );
   assert.equal(opened.open, true);
   assert.equal(opened.number, 42);
+  const retargeted = await findOpenPullRequest({
+    repository: "example/repo",
+    branch: "fitur",
+    token: "token",
+    fetchImpl: () =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve([
+            {
+              state: "open",
+              number: 43,
+              base: { ref: "main", sha: "c".repeat(40) },
+              head: {
+                ref: "fitur",
+                sha: "d".repeat(40),
+                repo: { owner: { login: "example" } },
+                user: { login: "example" },
+              },
+            },
+          ]),
+      }),
+  });
+  assert.equal(retargeted, null);
+  const deduplicated = await findOpenPullRequest({
+    repository: "example/repo",
+    branch: "fitur",
+    token: "token",
+    fetchImpl: () =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve([
+            {
+              state: "closed",
+              number: 41,
+              base: { ref: "staging", sha: "a".repeat(40) },
+              head: {
+                ref: "fitur",
+                sha: "b".repeat(40),
+                repo: { owner: { login: "example" } },
+                user: { login: "example" },
+              },
+            },
+            {
+              state: "open",
+              number: 44,
+              base: { ref: "staging", sha: "a".repeat(40) },
+              head: {
+                ref: "fitur",
+                sha: "e".repeat(40),
+                repo: { owner: { login: "example" } },
+                user: { login: "other" },
+              },
+            },
+          ]),
+      }),
+  });
+  assert.equal(deduplicated?.number, 44);
   const failed = await evaluateFastGuard(
     { GITHUB_REPOSITORY: "example/repo", GITHUB_REF_NAME: "fitur", GH_TOKEN: "token" },
     () =>
@@ -287,6 +356,34 @@ void test("pemeriksaan status wajib menolak pekerjaan hilang, gagal, atau dilewa
     ],
   });
   assert.equal(matrix.ok, false);
+  const mainSelection = {
+    jobs: { main: ["changes", "policy", "build-definition"] },
+  };
+  const mainNeeds = {
+    prepare: { result: "success" },
+    security: { result: "success" },
+    changes: { result: "success" },
+    policy: { result: "success" },
+    "build-definition": { result: "success" },
+  };
+  assert.equal(
+    verifyRequiredJobs({
+      selection: mainSelection,
+      needs: mainNeeds,
+      mode: "main",
+      requireSecurity: true,
+    }).ok,
+    true,
+  );
+  assert.equal(
+    verifyRequiredJobs({
+      selection: mainSelection,
+      needs: { ...mainNeeds, security: { result: "failure" } },
+      mode: "main",
+      requireSecurity: true,
+    }).ok,
+    false,
+  );
 });
 
 void test("CLI verifier membaca NEEDS_JSON dan memblokir hasil wajib tidak sukses", () => {

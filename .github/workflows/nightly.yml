@@ -1,0 +1,238 @@
+name: Nightly ephemeral staging
+run-name: Nightly ${{ github.repository_owner }}-${{ github.event.repository.name }}-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Mode cache
+        required: true
+        default: warm
+        type: choice
+        options:
+          - warm
+          - cold
+      promote:
+        description: Izinkan promosi ke main
+        required: true
+        default: false
+        type: boolean
+      candidate_sha:
+        description: SHA kandidat untuk uji ulang manual
+        required: false
+        default: ""
+        type: string
+concurrency:
+  group: nightly-ephemeral-staging
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  resolve:
+    name: resolve
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.ref_protected == true &&
+      (github.repository == 'gemastik2026/gemastik' ||
+      github.repository == 'gemastik2026/gemastik-ci-acceptance-public') &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && vars.CI_NIGHTLY_ACTIVE == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read # izin: metadata-run
+      contents: read
+    outputs:
+      should_run: ${{ steps.resolve.outputs.should_run }}
+      main_sha: ${{ steps.resolve.outputs.main_sha }}
+      candidate_sha: ${{ steps.resolve.outputs.candidate_sha }}
+      staging_sha: ${{ steps.resolve.outputs.staging_sha }}
+      correlation_id: ${{ steps.resolve.outputs.correlation_id }}
+      mode: ${{ steps.resolve.outputs.mode }}
+      promotion_enabled: ${{ steps.resolve.outputs.promotion_enabled }}
+      reason: ${{ steps.resolve.outputs.reason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validasi checkout trusted M
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.24.0"
+      - name: Ambil identitas triggering actor dari metadata run
+        id: triggering_actor
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EXPECTED_TRIGGERING_ACTOR_LOGIN: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/resolve-triggering-actor.ts \
+            --repository "$REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --expected-login "$EXPECTED_TRIGGERING_ACTOR_LOGIN" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Validasi konteks workflow tepercaya
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EXPECTED_REPOSITORY: ${{ vars.CI_REPOSITORY }}
+          EXPECTED_REPOSITORY_ID: ${{ vars.CI_REPOSITORY_ID }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          REF: ${{ github.ref }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          REF_TYPE: ${{ github.ref_type }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPOSITORY: ${{ github.event.repository.full_name }}
+          ACTOR_ID: ${{ github.actor_id }}
+          ACTOR_LOGIN: ${{ github.actor }}
+          TRIGGERING_ACTOR_ID: ${{ steps.triggering_actor.outputs.triggering_actor_id }}
+          TRIGGERING_ACTOR_LOGIN: ${{ steps.triggering_actor.outputs.triggering_actor_login }}
+          ALLOWED_ACTOR_IDS: ${{ vars.CI_ALLOWED_ACTOR_IDS }}
+          ALLOWED_ACTOR_LOGINS: ${{ vars.CI_ALLOWED_ACTOR_LOGINS }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/validate-inputs.ts \
+            --context-only true \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --repository "$REPOSITORY" \
+            --repository-id "$REPOSITORY_ID" \
+            --expected-repository "$EXPECTED_REPOSITORY" \
+            --expected-repository-id "$EXPECTED_REPOSITORY_ID" \
+            --workflow-ref "$WORKFLOW_REF" \
+            --ref "$REF" \
+            --ref-protected "$REF_PROTECTED" \
+            --ref-type "$REF_TYPE" \
+            --event "$EVENT_NAME" \
+            --sha "$TRUSTED_SHA" \
+            --expected-sha "$TRUSTED_SHA" \
+            --head-repository "$HEAD_REPOSITORY" \
+            --actor-id "$ACTOR_ID" \
+            --actor-login "$ACTOR_LOGIN" \
+            --triggering-actor-id "$TRIGGERING_ACTOR_ID" \
+            --triggering-actor-login "$TRIGGERING_ACTOR_LOGIN" \
+            --allowed-actor-ids "$ALLOWED_ACTOR_IDS" \
+            --allowed-actor-logins "$ALLOWED_ACTOR_LOGINS"
+      - name: Ambil ref main dan staging dari repository target
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          seed="$RUNNER_TEMP/main-staging-seed.git"
+          git init --bare "$seed"
+          git -C "$seed" fetch --no-tags "https://github.com/${REPOSITORY}.git" refs/heads/main:refs/heads/main refs/heads/staging:refs/heads/staging
+      - name: Validasi kandidat, riwayat, dan identitas run
+        id: resolve
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          EXPECTED_REPOSITORY: ${{ vars.CI_REPOSITORY }}
+          EXPECTED_REPOSITORY_ID: ${{ vars.CI_REPOSITORY_ID }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'warm' }}
+          PROMOTE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.promote)) && vars.CI_PROMOTION_ACTIVE == 'true' }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          CANDIDATE_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || '' }}
+        run: |
+          set -euo pipefail
+          seed="$RUNNER_TEMP/main-staging-seed.git"
+          main_sha="$(git --git-dir="$seed" rev-parse --verify 'refs/heads/main^{commit}')"
+          staging_sha="$(git --git-dir="$seed" rev-parse --verify 'refs/heads/staging^{commit}')"
+          args=(
+            --repo-dir "$seed"
+            --main-sha "$main_sha"
+            --staging-sha "$staging_sha"
+            --mode "$MODE"
+            --promotion "$PROMOTE"
+            --manual "$MANUAL"
+            --repository "$REPOSITORY"
+            --repository-id "$REPOSITORY_ID"
+            --expected-repository "$EXPECTED_REPOSITORY"
+            --expected-repository-id "$EXPECTED_REPOSITORY_ID"
+            --run-id "$GITHUB_RUN_ID"
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+            --identity-output "$RUNNER_TEMP/run-identity.json"
+            --github-output "$GITHUB_OUTPUT"
+          )
+          if [[ -n "$CANDIDATE_INPUT" ]]; then
+            args+=(--candidate-sha "$CANDIDATE_INPUT")
+          fi
+          node infra/ephemeral-staging/scripts/resolve-candidate.ts "${args[@]}"
+      - name: Unggah rekaman identitas run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: run-identity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/run-identity.json
+          retention-days: 30
+          if-no-files-found: error
+  full_validation:
+    name: full-validation
+    needs: resolve
+    if: needs.resolve.outputs.should_run == 'true'
+    uses: ./.github/workflows/full-validation.yml
+    with:
+      candidate_sha: ${{ needs.resolve.outputs.candidate_sha }}
+      expected_main_sha: ${{ needs.resolve.outputs.main_sha }}
+      correlation_id: ${{ needs.resolve.outputs.correlation_id }}
+      mode: ${{ needs.resolve.outputs.mode }}
+      promotion_enabled: ${{ needs.resolve.outputs.promotion_enabled == 'true' }}
+    permissions:
+      actions: read # izin: metadata-run
+      contents: read
+      pull-requests: read # izin: metadata-pr
+  ephemeral_staging:
+    name: ephemeral-staging
+    needs:
+      - resolve
+      - full_validation
+    if: needs.resolve.outputs.should_run == 'true' && needs.full_validation.result == 'success'
+    uses: ./.github/workflows/ephemeral-staging.yml
+    with:
+      candidate_sha: ${{ needs.resolve.outputs.candidate_sha }}
+      expected_main_sha: ${{ needs.resolve.outputs.main_sha }}
+      correlation_id: ${{ needs.resolve.outputs.correlation_id }}
+      mode: ${{ needs.resolve.outputs.mode }}
+      promotion_enabled: ${{ needs.resolve.outputs.promotion_enabled == 'true' }}
+    secrets:
+      JIT_REGISTRAR_APP_PRIVATE_KEY: ${{ secrets.JIT_REGISTRAR_APP_PRIVATE_KEY }}
+      SUPERVISOR_SSH_KEY: ${{ secrets.SUPERVISOR_SSH_KEY }}
+      SUPERVISOR_KNOWN_HOSTS: ${{ secrets.SUPERVISOR_KNOWN_HOSTS }}
+      SUPERVISOR_SIGNING_KEY: ${{ secrets.SUPERVISOR_SIGNING_KEY }}
+    permissions:
+      actions: write # izin: pembatalan-run
+      contents: read
+  promote:
+    name: promote
+    needs:
+      - resolve
+      - full_validation
+      - ephemeral_staging
+    if: >-
+      vars.CI_PROMOTION_ACTIVE == 'true' &&
+      needs.resolve.outputs.should_run == 'true' &&
+      needs.resolve.outputs.promotion_enabled == 'true' &&
+      needs.full_validation.result == 'success' &&
+      needs.ephemeral_staging.result == 'success'
+    uses: ./.github/workflows/promote.yml
+    with:
+      candidate_sha: ${{ needs.resolve.outputs.candidate_sha }}
+      expected_main_sha: ${{ needs.resolve.outputs.main_sha }}
+      correlation_id: ${{ needs.resolve.outputs.correlation_id }}
+      mode: ${{ needs.resolve.outputs.mode }}
+      promotion_enabled: ${{ needs.resolve.outputs.promotion_enabled == 'true' }}
+    secrets:
+      STATUS_PUBLISHER_APP_PRIVATE_KEY: ${{ secrets.STATUS_PUBLISHER_APP_PRIVATE_KEY }}
+      PROMOTION_APP_PRIVATE_KEY: ${{ secrets.PROMOTION_APP_PRIVATE_KEY }}
+    permissions:
+      actions: read # izin: metadata-run
+      contents: read
+      statuses: read # izin: verifikasi-status

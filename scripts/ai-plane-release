@@ -65,8 +65,8 @@ case "${1:-help}" in
     [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || die "rollback requires a 40-character commit"
     archive="$(mktemp "/tmp/ai-plane-rollback.$commit.XXXXXX.tar")"
     trap 'rm -f -- "$archive"' EXIT
-    AI_PLANE_RELEASE_REF="$commit" "$0" package --output "$archive"
-    "$0" deploy "$archive"
+    AI_PLANE_RELEASE_REF="$commit" bash "$0" package --output "$archive"
+    bash "$0" deploy "$archive"
     ;;
 
   retry)

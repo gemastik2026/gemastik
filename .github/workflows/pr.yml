@@ -3,6 +3,7 @@ run-name: "${{ (github.event.action == 'edited' && github.event.changes.base == 
 on:
   pull_request:
     branches:
+      - staging
       - main
     types:
       - opened
@@ -23,6 +24,9 @@ jobs:
       pull-requests: read # izin: metadata-pr
     if: github.event.action != 'edited' || github.event.changes.base != null
     uses: ./.github/workflows/security.yml
+    with:
+      candidate_sha: ${{ github.event.pull_request.head.sha }}
+      base_sha: ${{ github.event.pull_request.base.sha }}
   changes:
     name: changes
     if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -192,7 +196,8 @@ jobs:
       - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Siapkan Hadolint
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64
+          printf '%s  %s\n' 'a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244' "$RUNNER_TEMP/hadolint" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/hadolint"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Jalankan verifikasi kebijakan
@@ -524,7 +529,8 @@ jobs:
           node-version: "22.24.0"
       - name: Siapkan Hadolint
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64
+          printf '%s  %s\n' 'a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244' "$RUNNER_TEMP/hadolint" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/hadolint"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Jalankan Hadolint
@@ -592,6 +598,22 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
+      - name: Tolak PR main tanpa pengecualian pemasangan
+        if: github.event.pull_request.base.ref == 'main' && (github.event.action != 'edited' || github.event.changes.base != null)
+        env:
+          INSTALL_HEAD_SHA: ${{ vars.CI_INSTALL_HEAD_SHA }}
+          INSTALL_BASE_SHA: ${{ vars.CI_INSTALL_BASE_SHA }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$INSTALL_HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" == "$INSTALL_HEAD_SHA" && "$INSTALL_BASE_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" == "$INSTALL_BASE_SHA" && "$HEAD_REPO" == "$REPOSITORY" ]]; then
+            exit 0
+          fi
+          echo "::error::PR ke main hanya diizinkan untuk pemasangan produksi yang dipatok." >&2
+          exit 1
       - name: Cocokkan hasil pekerjaan wajib
         if: github.event.action != 'edited' || github.event.changes.base != null
         env:

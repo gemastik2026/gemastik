@@ -127,6 +127,7 @@ def verify_python(files: list[Path]) -> None:
         "mineru": AI / "mineru",
         "release": AI / "release",
         "scripts": SCRIPTS,
+        "infra": Path("infra/ephemeral-staging"),
     }
     unknown = [
         path
@@ -177,6 +178,10 @@ def verify_python(files: list[Path]) -> None:
             tools.add(executable)
     tools.add("pip-audit")
     compare("scripts", pins(read(QUALITY.with_suffix(".in")).splitlines()), quality, tools)
+    if used["infra"]:
+        raise ValueError(
+            f"Berkas Python infra/ephemeral-staging wajib hanya stdlib: {sorted(used['infra'])}"
+        )
     mineru_requirements = read(groups["mineru"] / "requirements.in").splitlines()
     for requirement in mineru_requirements:
         if requirement.startswith("mineru[torch]=="):
@@ -204,6 +209,7 @@ def verify_npm(files: list[Path]) -> None:
         Path("package.json"),
         Path("package-lock.json"),
         Path("packages/mcp-apps/scripts/package.json"),
+        Path("infra/ephemeral-staging/package.json"),
         *(Path(name) / "package.json" for name in workspaces),
     }
     manifests = {

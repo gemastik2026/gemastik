@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+expected_old="${PROMOTION_EXPECTED_OLD_SHA:-}"
+expected_new="${PROMOTION_EXPECTED_NEW_SHA:-}"
+expected_remote="${PROMOTION_REMOTE:-}"
+[[ "$expected_old" =~ ^[0-9a-f]{40}$ ]]
+[[ "$expected_new" =~ ^[0-9a-f]{40}$ ]]
+[[ "$expected_old" != "$expected_new" ]]
+if [[ -n "$expected_remote" && "$1" != "$expected_remote" ]]; then
+  exit 1
+fi
+count=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ -n "${local_ref:-}" ]] || exit 1
+  count=$((count + 1))
+  [[ "$remote_ref" == "refs/heads/main" ]] || exit 1
+  [[ "$local_ref" == "refs/heads/main" || "$local_ref" == "$expected_new" ]] || exit 1
+  [[ "$local_sha" == "$expected_new" ]] || exit 1
+  [[ "$remote_sha" == "$expected_old" ]] || exit 1
+done
+[[ "$count" -eq 1 ]]
+exit 0

@@ -139,6 +139,39 @@ describe("createPpidMcpServer", () => {
     }
   });
 
+  it("rejects invalid lookup_status inputs without calling the upstream API", async () => {
+    const invalidArguments: Array<Record<string, unknown>> = [
+      {},
+      { ticket_number: "PPID-001", nik: "1234567890123456" },
+      { ticket_number: "PPID-001", page: 2 },
+      { nik: "123" },
+      { ticket_number: "PPID-001", unexpected: true },
+    ];
+    for (const args of invalidArguments) {
+      const mocked = mockClient();
+      const server = createPpidMcpServer(mocked.client);
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const mcpClient = new Client({ name: "ppid-server-invalid-test", version: "1.0.0" });
+      try {
+        await server.connect(serverTransport);
+        await mcpClient.connect(clientTransport);
+        const outcome = await mcpClient
+          .callTool({ name: "ppid.lookup_status", arguments: args })
+          .catch((error: unknown) => error);
+        const flagged =
+          typeof outcome === "object" &&
+          outcome !== null &&
+          "isError" in outcome &&
+          outcome.isError === true;
+        expect(outcome instanceof Error || flagged, JSON.stringify(args)).toBe(true);
+        expect(mocked.lookup).not.toHaveBeenCalled();
+      } finally {
+        await mcpClient.close();
+        await server.close();
+      }
+    }
+  });
+
   it("returns a paginated safe page for NIK status lookups", async () => {
     const mocked = mockClient();
     const server = createPpidMcpServer(mocked.client);

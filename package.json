@@ -53,6 +53,8 @@
     "test:ppid-api": "npm run test --workspace @gemastik/ppid-api",
     "test:ppid-cross-plane": "node scripts/test-ppid-cross-plane.ts",
     "test:instansi-cross-plane": "node scripts/test-instansi-cross-plane.ts",
+    "test:e2e-synthetic": "node e2e/synthetic/run.ts",
+    "verify:e2e-synthetic": "node e2e/synthetic/verify-isolation.ts",
     "seed:mcp-connections": "node scripts/seed-mcp-connections.ts",
     "inspect:mcp-endpoints": "node scripts/inspect-mcp-endpoint-duplicates.ts",
     "test:mcp-ownership": "node scripts/acceptance-mcp-ownership.ts",

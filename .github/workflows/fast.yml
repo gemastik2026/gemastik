@@ -3,8 +3,9 @@ on:
   push:
     branches-ignore:
       - main
+      - staging
   pull_request:
-    branches: [main]
+    branches: [staging]
     types: [opened, reopened]
 concurrency:
   group: fast-${{ github.event.pull_request.head.repo.id || github.repository_id }}-${{ github.head_ref || github.ref_name }}
@@ -33,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           owner="${REPOSITORY%%/*}"
-          if pr_number="$(gh api "repos/${REPOSITORY}/pulls?state=open&base=main&head=${owner}:${BRANCH}" --jq '.[0].number // empty' 2>"$RUNNER_TEMP/gh-error")"; then
+          if pr_number="$(gh api "repos/${REPOSITORY}/pulls?state=open&base=staging&head=${owner}:${BRANCH}" --jq '.[0].number // empty' 2>"$RUNNER_TEMP/gh-error")"; then
             if [ -n "$pr_number" ]; then
               echo "open=true" >> "$GITHUB_OUTPUT"
               echo "number=$pr_number" >> "$GITHUB_OUTPUT"
@@ -111,7 +112,8 @@ jobs:
       - run: node scripts/ci/strict.ts python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
       - name: Siapkan Hadolint
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64
+          printf '%s  %s\n' 'a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244' "$RUNNER_TEMP/hadolint" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/hadolint"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Jalankan kebijakan dan dokumentasi
@@ -277,7 +279,8 @@ jobs:
       - run: node scripts/ci/strict.ts python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
       - name: Siapkan Hadolint
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64
+          printf '%s  %s\n' 'a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244' "$RUNNER_TEMP/hadolint" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/hadolint"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Format terdampak

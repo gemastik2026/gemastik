@@ -1,7 +1,10 @@
 .git
 .worktrees
+e2e
 plans
 evidence
+infra/ephemeral-staging
+scripts/ephemeral-staging
 **/.env
 **/.env.*
 !**/.env.example
