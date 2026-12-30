@@ -5,7 +5,14 @@ import SendIcon from "@atlaskit/icon/core/send";
 import IconButton from "@atlaskit/button/icon/button";
 import TextArea from "@atlaskit/textarea";
 import Tooltip from "@atlaskit/tooltip";
-import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useRef } from "react";
+import {
+  createElement,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useRef,
+} from "react";
 import { ATTACHMENT_ACCEPT } from "./attachment-accept";
 
 const MAX_MESSAGE_LENGTH = 500;
@@ -208,21 +215,23 @@ export function ChatInput({
         </div>
         {onFiles ? (
           <Tooltip content={attachmentLabel ?? "Lampirkan berkas"}>
-            {(tooltipProps) => (
-              <IconButton
-                {...tooltipProps}
-                ref={attachmentRef}
-                type="button"
-                appearance="subtle"
-                spacing="compact"
-                label={attachmentLabel ?? "Lampirkan berkas"}
-                icon={AttachmentIcon}
-                isTooltipDisabled
-                onClick={() => {
-                  localFileInputRef.current?.click();
-                }}
-              />
-            )}
+            {(tooltipProps) =>
+              createElement(
+                IconButton,
+                Object.assign({}, tooltipProps, {
+                  ref: attachmentRef,
+                  type: "button" as const,
+                  appearance: "subtle" as const,
+                  spacing: "compact" as const,
+                  label: attachmentLabel ?? "Lampirkan berkas",
+                  icon: AttachmentIcon,
+                  isTooltipDisabled: true,
+                  onClick: () => {
+                    localFileInputRef.current?.click();
+                  },
+                }),
+              )
+            }
           </Tooltip>
         ) : null}
         {showCounter ? (
@@ -245,19 +254,21 @@ export function ChatInput({
           </button>
         ) : (
           <Tooltip content={submitLabel}>
-            {(tooltipProps) => (
-              <IconButton
-                {...tooltipProps}
-                ref={sendRef}
-                type="submit"
-                appearance="primary"
-                spacing="compact"
-                label={submitLabel}
-                icon={SendIcon}
-                isDisabled={!canSubmit}
-                isTooltipDisabled
-              />
-            )}
+            {(tooltipProps) =>
+              createElement(
+                IconButton,
+                Object.assign({}, tooltipProps, {
+                  ref: sendRef,
+                  type: "submit" as const,
+                  appearance: "primary" as const,
+                  spacing: "compact" as const,
+                  label: submitLabel,
+                  icon: SendIcon,
+                  isDisabled: !canSubmit,
+                  isTooltipDisabled: true,
+                }),
+              )
+            }
           </Tooltip>
         )}
       </div>

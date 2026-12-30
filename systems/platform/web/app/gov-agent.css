@@ -1,4 +1,4 @@
-.gov-agent-backdrop {
+﻿.gov-agent-backdrop {
   position: fixed;
   z-index: 100;
   inset: 0;
@@ -1494,7 +1494,6 @@
   }
 }
 
-/* ADS shared chat input */
 .gov-agent-visually-hidden {
   position: absolute;
   width: 1px;

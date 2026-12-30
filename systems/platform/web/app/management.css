@@ -1,4 +1,4 @@
-.management-theme,
+﻿.management-theme,
 body:has(.management-theme) {
   --background: #ffffff;
   --foreground: #101214;
@@ -1983,7 +1983,6 @@ body:has(.management-theme--workspace)
   flex-basis: 100%;
 }
 
-/* ADS management and login surfaces */
 .login-page {
   min-height: 100dvh;
   display: grid;
@@ -2124,7 +2123,6 @@ body:has(.management-theme--workspace)
   font-size: 0.85rem;
 }
 
-/* ADS-backed shared button classes */
 .ads-button {
   display: inline-flex;
   align-items: center;
