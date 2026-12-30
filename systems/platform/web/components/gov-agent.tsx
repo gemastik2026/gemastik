@@ -26,6 +26,7 @@ export function GovAgent({ children }: GovAgentProps) {
   const heroFilesQueueRef = useRef<File[] | null>(null);
   const heroEntryRef = useRef<HTMLFormElement>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const shouldRestoreFocusRef = useRef(false);
 
   const openAgent = useCallback((trigger?: HTMLElement | null) => {
     lastTriggerRef.current =
@@ -35,9 +36,23 @@ export function GovAgent({ children }: GovAgentProps) {
   }, []);
 
   const closeAgent = useCallback(() => {
-    lastTriggerRef.current?.focus();
+    shouldRestoreFocusRef.current = true;
     setIsOpen(false);
   }, []);
+
+  useEffect(() => {
+    if (isOpen || !shouldRestoreFocusRef.current) return;
+    shouldRestoreFocusRef.current = false;
+    const trigger = lastTriggerRef.current;
+    if (trigger?.isConnected && !trigger.hasAttribute("disabled")) {
+      trigger.focus();
+      return;
+    }
+    const fallback =
+      document.querySelector<HTMLElement>('[data-testid="floating-agent"] button') ??
+      heroEntryRef.current?.querySelector<HTMLElement>("textarea");
+    fallback?.focus();
+  }, [isOpen]);
 
   const submitHeroMessage = useCallback((text: string, trigger?: HTMLElement | null) => {
     heroQueueRef.current = text;

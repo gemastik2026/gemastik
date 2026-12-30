@@ -51,7 +51,8 @@ const ERROR_MAP: Record<string, CitizenErrorInfo> = {
     retryable: true,
   },
   MUTATION_UNKNOWN: {
-    message: "Terjadi kesalahan pada pengajuan. Silakan mulai percakapan baru.",
+    message:
+      "Status pengajuan belum dapat dipastikan. Periksa kembali statusnya sebelum melakukan pengajuan lain.",
     retryable: false,
   },
   SCOPE_VIOLATION: {

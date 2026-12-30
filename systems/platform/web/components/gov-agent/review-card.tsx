@@ -161,12 +161,15 @@ export function ServiceOfferCard({
 }: ServiceOfferCardProps) {
   const [detailOpen, setDetailOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [localPendingSignature, setLocalPendingSignature] = useState<string | null>(null);
   const detailId = useId();
   const cardRef = useRef<HTMLElement>(null);
   const actionFocusRef = useRef(false);
   const previousActionableRef = useRef(true);
   const expiry = validDate(offer.expiresAt);
   const expiredNow = offer.state === "pending" && expiry !== null && expiry.getTime() <= now;
+  const decisionSignature = `${offer.id}:${offer.state}:${activity ?? ""}:${disabled ? "1" : "0"}`;
+  const localPending = localPendingSignature === decisionSignature;
   const visual = resolveOfferVisual(offer, activity, expiredNow);
   const promptMatches = prompt?.kind === "service_offer" && prompt.offerId === offer.id;
   const processing = activity === "processing";
@@ -175,6 +178,7 @@ export function ServiceOfferCard({
     !expiredNow &&
     !activity &&
     !disabled &&
+    !localPending &&
     promptMatches &&
     Boolean(prompt);
   const showButtons =
@@ -348,7 +352,9 @@ export function ServiceOfferCard({
             className="review-card__primary"
             disabled={!canDecide || processing}
             onClick={() => {
-              if (canDecide) onDecision(true);
+              if (!canDecide) return;
+              setLocalPendingSignature(decisionSignature);
+              onDecision(true);
             }}
           >
             {primaryLabel}
@@ -358,7 +364,9 @@ export function ServiceOfferCard({
             className="review-card__danger"
             disabled={!canDecide || processing}
             onClick={() => {
-              if (canDecide) onDecision(false);
+              if (!canDecide) return;
+              setLocalPendingSignature(decisionSignature);
+              onDecision(false);
             }}
           >
             {t("ui.tolak.e2f73daf")}
@@ -390,6 +398,33 @@ function kindCopy(kind: ReviewPrompt["kind"]): {
   };
 }
 function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: ReviewCardProps) {
+  const [pendingDecision, setPendingDecision] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const wasDisabledRef = useRef(disabled);
+  useEffect(() => {
+    if (wasDisabledRef.current && !disabled) setPendingDecision(false);
+    wasDisabledRef.current = disabled;
+  }, [disabled]);
+  useEffect(() => {
+    if (prompt.kind === "service_offer" || !prompt.expiresAt) return;
+    const expiry = new Date(prompt.expiresAt).getTime();
+    if (Number.isNaN(expiry)) return;
+    const remaining = expiry - Date.now();
+    if (remaining > 0 && remaining <= 2_147_483_647) {
+      const timer = window.setTimeout(() => {
+        setNow(Date.now());
+      }, remaining + 25);
+      return () => {
+        window.clearTimeout(timer);
+      };
+    }
+    return undefined;
+  }, [prompt]);
+  const expired =
+    prompt.kind !== "service_offer" &&
+    Boolean(prompt.expiresAt) &&
+    new Date(String(prompt.expiresAt)).getTime() <= now;
+  const actionDisabled = disabled || pendingDecision || expired;
   if (prompt.kind === "service_offer") {
     const offer: ServiceOfferMessage = {
       kind: "service_offer",
@@ -457,6 +492,11 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
           </span>
         ) : null}
       </header>
+      {expired ? (
+        <p className="review-card__expired" role="status">
+          Tinjauan ini sudah kedaluwarsa. Muat ulang percakapan untuk melihat keputusan terbaru.
+        </p>
+      ) : null}
 
       <p className="review-card__note">{summary ?? copy.note}</p>
 
@@ -526,20 +566,20 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
         <button
           type="button"
           className="review-card__primary"
-          disabled={disabled}
+          disabled={actionDisabled}
           onClick={() => {
+            if (actionDisabled) return;
+            setPendingDecision(true);
             onDecision(true);
           }}
         >
-          {prompt.kind === "review_consent"
-            ? "Setujui dan lanjutkan"
-            : (action ?? "Kirim pengajuan")}
+          {prompt.kind === "review_consent" ? "Setujui dan lanjutkan" : "Setujui dan kirim"}
         </button>
         {prompt.kind === "review" && onEdit ? (
           <button
             type="button"
             className="review-card__secondary"
-            disabled={disabled}
+            disabled={actionDisabled}
             onClick={onEdit}
           >
             <Pencil size={15} aria-hidden="true" /> Ubah isian
@@ -548,15 +588,22 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
         <button
           type="button"
           className="review-card__danger"
-          disabled={disabled}
+          disabled={actionDisabled}
           onClick={() => {
+            if (actionDisabled) return;
+            setPendingDecision(true);
             onDecision(false);
           }}
         >
           {t("ui.tolak.e2f73daf")}
         </button>
-        <button type="button" className="review-card__close" disabled={disabled} onClick={onCancel}>
-          <span aria-hidden="true">×</span> Tutup
+        <button
+          type="button"
+          className="review-card__close"
+          disabled={disabled || pendingDecision}
+          onClick={onCancel}
+        >
+          Tutup tinjauan
         </button>
       </footer>
     </section>

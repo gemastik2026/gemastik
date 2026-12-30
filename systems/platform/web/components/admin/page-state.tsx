@@ -1,6 +1,8 @@
+"use client";
+
 import type { ReactNode } from "react";
-import { AlertCircle, Inbox, SearchX } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import EmptyState from "@atlaskit/empty-state";
+import SectionMessage from "@atlaskit/section-message";
 
 export function PageState({
   kind,
@@ -15,22 +17,23 @@ export function PageState({
 }) {
   if (kind === "error")
     return (
-      <Alert role="alert" variant="destructive">
-        <AlertCircle aria-hidden="true" />
-        <AlertTitle>{title}</AlertTitle>
-        <AlertDescription>{description}</AlertDescription>
-        {action}
-      </Alert>
-    );
-  const Icon = kind === "filtered-empty" ? SearchX : Inbox;
-  return (
-    <div role="status" className="flex flex-col items-center gap-4 py-12 text-center">
-      <Icon aria-hidden="true" className="size-12 text-muted-foreground" />
-      <div>
-        <p className="text-lg font-medium">{title}</p>
-        <p className="text-sm text-muted-foreground">{description}</p>
+      <div role="alert" className="management-state management-state--error">
+        <SectionMessage appearance="error" title={title} headingLevel="h2">
+          <div>
+            <p>{description}</p>
+            {action ? <div className="management-state__action">{action}</div> : null}
+          </div>
+        </SectionMessage>
       </div>
-      {action}
+    );
+  return (
+    <div role="status" className="management-state management-state--empty">
+      <EmptyState
+        header={title}
+        description={description}
+        primaryAction={action ?? undefined}
+        headingLevel={2}
+      />
     </div>
   );
 }

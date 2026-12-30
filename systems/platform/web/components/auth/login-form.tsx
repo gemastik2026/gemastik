@@ -1,10 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import Button from "@atlaskit/button/default/button";
+import SectionMessage from "@atlaskit/section-message";
+import TextField from "@atlaskit/textfield";
 import { login } from "@/lib/auth/actions";
 import { t } from "@/lib/i18n";
 
@@ -33,42 +32,44 @@ export function LoginForm() {
   return (
     <form
       noValidate
+      className="login-form"
       onSubmit={(event) => {
         event.preventDefault();
         submit(new FormData(event.currentTarget));
       }}
     >
-      <FieldGroup>
-        {error ? (
-          <Alert variant="destructive">
-            <AlertTitle>{t("ui.login-gagal.5efd2a09")}</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-        <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="email">{t("ui.email.84add5b2")}</FieldLabel>
-          <Input
-            aria-invalid={Boolean(error)}
-            autoComplete="email"
-            id="email"
-            name="email"
-            type="email"
-          />
-        </Field>
-        <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="password">{t("ui.password.8be3c943")}</FieldLabel>
-          <Input
-            aria-invalid={Boolean(error)}
-            autoComplete="current-password"
-            id="password"
-            name="password"
-            type="password"
-          />
-        </Field>
-        <Button disabled={isPending} type="submit">
-          {t("ui.masuk.f2dd3073")}
-        </Button>
-      </FieldGroup>
+      {error ? (
+        <div role="alert" className="login-form__alert">
+          <SectionMessage appearance="error" title={t("ui.login-gagal.5efd2a09")}>
+            <p>{error}</p>
+          </SectionMessage>
+        </div>
+      ) : null}
+      <div className="login-form__field">
+        <label htmlFor="email">{t("ui.email.84add5b2")}</label>
+        <TextField
+          aria-invalid={Boolean(error)}
+          autoComplete="email"
+          id="email"
+          isInvalid={Boolean(error)}
+          name="email"
+          type="email"
+        />
+      </div>
+      <div className="login-form__field">
+        <label htmlFor="password">{t("ui.password.8be3c943")}</label>
+        <TextField
+          aria-invalid={Boolean(error)}
+          autoComplete="current-password"
+          id="password"
+          isInvalid={Boolean(error)}
+          name="password"
+          type="password"
+        />
+      </div>
+      <Button type="submit" appearance="primary" isLoading={isPending}>
+        {t("ui.masuk.f2dd3073")}
+      </Button>
     </form>
   );
 }

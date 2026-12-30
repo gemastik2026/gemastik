@@ -31,6 +31,7 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     optimizePackageImports: ["lucide-react"],
+    proxyTimeout: 600_000,
     serverActions: {
       bodySizeLimit: "105mb",
     },

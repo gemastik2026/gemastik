@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { AdsProvider } from "@/components/ads/provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -18,8 +19,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="id" className={inter.variable} data-scroll-behavior="smooth">
       <body>
-        <TooltipProvider>{children}</TooltipProvider>
-        <Toaster richColors />
+        <AdsProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+          <Toaster richColors />
+        </AdsProvider>
       </body>
     </html>
   );

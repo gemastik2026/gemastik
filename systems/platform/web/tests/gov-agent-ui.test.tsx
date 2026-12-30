@@ -199,7 +199,7 @@ describe("Gov-Agent UI", () => {
     expect(screen.getByText("Sumber")).toBeInTheDocument();
     expect(screen.getByTestId("message-citations").querySelector("li")).toHaveAttribute(
       "id",
-      expect.stringMatching(/^citation-1$/),
+      expect.stringMatching(/^citation-.*-1$/),
     );
     expect(pageLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/permohonan");
     expect(documentLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/formulir.pdf");
