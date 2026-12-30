@@ -1,67 +1,79 @@
+"use client";
+
+import Lozenge from "@atlaskit/lozenge/new/lozenge";
+import Button from "@atlaskit/button/default/button";
+import SectionMessage from "@atlaskit/section-message";
 import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PlatformHealthSummary, SubsystemHealth } from "@/lib/health/types";
 import { t } from "@/lib/i18n";
 
+const labels: Record<PlatformHealthSummary["overall"], string> = {
+  healthy: "Sehat",
+  degraded: "Terdegradasi",
+  unhealthy: "Tidak sehat",
+};
+
+const appearances = {
+  healthy: "success",
+  degraded: "warning",
+  unhealthy: "danger",
+} as const;
+
+function statusLabel(status: SubsystemHealth["status"]): string {
+  if (status === "healthy") return "Sehat";
+  if (status === "degraded") return "Terdegradasi";
+  return "Tidak sehat";
+}
+
 function OverallBadge({ overall }: { overall: PlatformHealthSummary["overall"] }) {
-  const colors = {
-    healthy: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-    degraded: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
-    unhealthy: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-  };
-  const labels = {
-    healthy: "Sehat",
-    degraded: "Terdegradasi",
-    unhealthy: "Tidak sehat",
-  };
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${colors[overall]}`}
-    >
-      {labels[overall]}
-    </span>
-  );
+  return <Lozenge appearance={appearances[overall]}>{labels[overall]}</Lozenge>;
 }
 
 function SubsystemCard({ subsystem }: { subsystem: SubsystemHealth }) {
-  const statusColors: Record<SubsystemHealth["status"], string> = {
-    healthy: "border-l-green-500",
-    degraded: "border-l-yellow-500",
-    unhealthy: "border-l-red-500",
-  };
   return (
-    <Card className={`border-l-4 ${statusColors[subsystem.status]}`}>
-      <CardHeader>
-        <CardTitle className="text-base">{subsystem.name}</CardTitle>
-        <CardDescription>{subsystem.detail}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <span className="text-sm font-medium">
-          {t("ui.status.11dc9e19")}{" "}
-          {subsystem.status === "healthy"
-            ? "Sehat"
-            : subsystem.status === "degraded"
-              ? "Terdegradasi"
-              : "Tidak sehat"}
-        </span>
-      </CardContent>
-    </Card>
+    <section
+      className={`management-health-card management-health-card--${subsystem.status}`}
+      aria-label={subsystem.name}
+    >
+      <div className="management-health-card__head">
+        <h2>{subsystem.name}</h2>
+        <Lozenge appearance={appearances[subsystem.status]}>
+          {statusLabel(subsystem.status)}
+        </Lozenge>
+      </div>
+      <p>{subsystem.detail}</p>
+      <p className="management-health-card__status">
+        {t("ui.status.11dc9e19")} {statusLabel(subsystem.status)}
+      </p>
+    </section>
   );
 }
 
 export function HealthOverview({ summary }: { summary: PlatformHealthSummary }) {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="management-health flex flex-col gap-6">
+      {summary.overall !== "healthy" ? (
+        <SectionMessage
+          appearance={summary.overall === "unhealthy" ? "error" : "warning"}
+          title="Perlu tindak lanjut"
+        >
+          <p>
+            Saat ini terdapat {labels[summary.overall].toLowerCase()} pada platform. Prioritaskan
+            subsistem yang belum sehat.
+          </p>
+        </SectionMessage>
+      ) : null}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span className="text-lg font-semibold">{t("ui.status-platform.28501a99")}</span>
           <OverallBadge overall={summary.overall} />
         </div>
         <form action="/platform/health" method="get">
-          <Button type="submit" variant="outline">
-            <RefreshCw aria-hidden="true" className="size-4" />
-            Perbarui
+          <Button type="submit">
+            <span className="management-help-label">
+              <RefreshCw aria-hidden="true" className="size-4" />
+              Perbarui
+            </span>
           </Button>
         </form>
       </div>

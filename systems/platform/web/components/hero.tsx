@@ -1,9 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowRight, MessageSquareText, Paperclip } from "lucide-react";
+import CommentIcon from "@atlaskit/icon/core/comment";
+import IconButton from "@atlaskit/button/icon/button";
+import Tooltip from "@atlaskit/tooltip";
 import { type RefObject, useCallback, useRef, useState } from "react";
-import { ATTACHMENT_ACCEPT } from "./gov-agent/attachment-accept";
+import { ChatInput } from "./gov-agent/chat-input";
 import { SiteHeader } from "./site-header";
 import { t } from "@/lib/i18n";
 
@@ -21,27 +23,11 @@ export function Hero({
   heroEntryRef,
 }: HeroProps) {
   const [draft, setDraft] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const attachmentButtonRef = useRef<HTMLButtonElement>(null);
 
-  const submit = useCallback(() => {
-    const trimmed = draft.trim();
-    if (!trimmed) return;
-    submitHeroMessage(trimmed, heroEntryRef.current);
-    setDraft("");
-  }, [draft, submitHeroMessage, heroEntryRef]);
-
-  const handleFilePick = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const files = event.target.files;
-      if (files && files.length > 0) {
-        submitHeroAttachments(Array.from(files), attachmentButtonRef.current);
-      }
-
-      event.target.value = "";
-    },
-    [submitHeroAttachments],
-  );
+  const leadingRef = useCallback((node: HTMLButtonElement | null) => {
+    if (node) node.classList.add("agent-entry__leading");
+  }, []);
 
   return (
     <section id="beranda" className="official-hero" data-testid="official-hero">
@@ -51,71 +37,52 @@ export function Hero({
         <p>{t("ui.selamat-datang-di-situs-resmi.6fb749df")}</p>
         <h1>{t("ui.pemkab-bojonegoro.0eacdaff")}</h1>
         <div className="agent-entry" aria-label="Mulai percakapan Gov-Agent">
-          <form
-            ref={heroEntryRef}
-            className="agent-entry__form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit();
+          <ChatInput
+            formRef={heroEntryRef}
+            value={draft}
+            onChange={setDraft}
+            onSubmit={() => {
+              const trimmed = draft.trim();
+              if (!trimmed) return;
+              submitHeroMessage(trimmed, heroEntryRef.current);
+              setDraft("");
             }}
-          >
-            <button
-              className="agent-entry__leading"
-              type="button"
-              aria-label="Buka percakapan Gov-Agent"
-              onClick={(event) => {
-                openAgent(event.currentTarget);
-              }}
-            >
-              <MessageSquareText aria-hidden="true" size={20} />
-            </button>
-            <textarea
-              className="agent-entry__textarea"
-              aria-label="Tanyakan layanan publik"
-              rows={1}
-              maxLength={500}
-              value={draft}
-              onChange={(event) => {
-                setDraft(event.target.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  submit();
-                }
-              }}
-            />
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={ATTACHMENT_ACCEPT}
-              className="agent-entry__file-input"
-              data-testid="hero-attachment-input"
-              onChange={handleFilePick}
-              aria-hidden="true"
-              tabIndex={-1}
-            />
-            <button
-              ref={attachmentButtonRef}
-              className="agent-entry__attachment agent-entry__attachment--outlined"
-              type="button"
-              aria-label="Lampirkan berkas"
-              onClick={() => {
-                fileInputRef.current?.click();
-              }}
-            >
-              <Paperclip aria-hidden="true" size={20} />
-            </button>
-            <button
-              className="agent-entry__send agent-entry__send--primary"
-              type="submit"
-              aria-label="Kirim pertanyaan"
-              disabled={!draft.trim()}
-            >
-              <ArrowRight aria-hidden="true" size={22} />
-            </button>
-          </form>
+            onFiles={(files) => {
+              submitHeroAttachments(files, attachmentButtonRef.current);
+            }}
+            canSubmit={draft.trim().length > 0}
+            ariaLabel="Tanyakan layanan publik"
+            placeholder="Tanyakan layanan publik"
+            submitLabel="Kirim pertanyaan"
+            attachmentLabel="Lampirkan berkas"
+            showCounter
+            fileInputTestId="hero-attachment-input"
+            attachmentButtonRef={attachmentButtonRef}
+            formClassName="agent-entry__form"
+            fieldClassName="agent-entry__field"
+            textareaClassName="agent-entry__textarea"
+            attachmentButtonClassName="agent-entry__attachment agent-entry__attachment--outlined"
+            sendButtonClassName="agent-entry__send agent-entry__send--primary"
+            leading={
+              <Tooltip content="Buka percakapan Gov-Agent">
+                {(tooltipProps) => (
+                  <IconButton
+                    {...tooltipProps}
+                    ref={leadingRef}
+                    type="button"
+                    appearance="subtle"
+                    spacing="compact"
+                    label="Buka percakapan Gov-Agent"
+                    icon={CommentIcon}
+                    isTooltipDisabled
+                    onClick={(event) => {
+                      openAgent(event.currentTarget);
+                    }}
+                  />
+                )}
+              </Tooltip>
+            }
+          />
         </div>
       </div>
     </section>
