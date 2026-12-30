@@ -4,7 +4,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 function readGlobalStyles() {
-  return fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
+  const appDir = path.join(process.cwd(), "app");
+  return ["globals.css", "public-identity.css", "gov-agent.css", "management.css"]
+    .map((file) => fs.readFileSync(path.join(appDir, file), "utf8"))
+    .join("\n");
 }
 
 function getRuleDeclarations(stylesheet: string, selector: string) {
@@ -50,7 +53,7 @@ describe("Next.js project contract", () => {
     expect(fs.existsSync(assetPath), assetPath).toBe(true);
 
     const asset = fs.readFileSync(assetPath);
-    const stylesheet = fs.readFileSync(path.join(root, "app/globals.css"), "utf8");
+    const stylesheet = readGlobalStyles();
 
     expect(crypto.createHash("sha256").update(asset).digest("hex")).toBe(
       "eb36416f27a87a112642e301d5b5ad52c48ba33dbe62ab4f438a058a129b0f60",
@@ -68,7 +71,7 @@ describe("Next.js project contract", () => {
   });
 
   it("keeps the floating avatar independent from the full-body mascot", () => {
-    const stylesheet = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
+    const stylesheet = readGlobalStyles();
 
     expect(stylesheet).toContain(".floating-agent__button .floating-agent__mascot");
     expect(stylesheet).not.toContain("floating-agent-mascot-float");
@@ -76,14 +79,14 @@ describe("Next.js project contract", () => {
   });
 
   it("keeps citizen styles while adding management tokens", () => {
-    const stylesheet = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
+    const stylesheet = readGlobalStyles();
     expect(stylesheet).toContain(".official-hero");
     expect(stylesheet).toContain("--management-brand: #1868db;");
     expect(stylesheet).toContain("--management-card-radius: 20px;");
   });
 
   it("loads Tailwind utilities without leaking Preflight into citizen pages", () => {
-    const stylesheet = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
+    const stylesheet = readGlobalStyles();
 
     expect(stylesheet).toContain('@import "tailwindcss/theme.css" layer(theme);');
     expect(stylesheet).toContain('@import "tailwindcss/utilities.css" layer(utilities);');
