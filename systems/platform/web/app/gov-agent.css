@@ -391,7 +391,7 @@
 .topic-card__copy small {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--muted);
+  color: var(--ds-text-subtle, #44546f);
   font-size: 0.67rem;
   line-height: 1.4;
   -webkit-box-orient: vertical;
