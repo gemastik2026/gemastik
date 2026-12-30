@@ -1,4 +1,8 @@
+"use client";
+
+import { AdsSelect } from "@/components/ui/ads-select";
 import { t } from "@/lib/i18n";
+
 export function ResourceOwnerFilter({
   owner,
   ownerOptions,
@@ -17,21 +21,18 @@ export function ResourceOwnerFilter({
   const options = ownerOptions ?? [];
   if (!options.length && !alwaysShow) return null;
   return (
-    <label className="flex flex-col gap-1.5 text-sm font-medium">
-      {label}
-      <select
+    <div className="flex flex-col gap-1.5 text-sm font-medium">
+      <span>{label}</span>
+      <AdsSelect
+        ariaLabel={label}
         name={name}
         defaultValue={owner ?? ""}
-        className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
-      >
-        <option value="">{allLabel}</option>
-        <option value="platform">{t("ui.platform.123a7f2f")}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+        options={[
+          { value: "", label: allLabel },
+          { value: "platform", label: t("ui.platform.123a7f2f") },
+          ...options,
+        ]}
+      />
+    </div>
   );
 }

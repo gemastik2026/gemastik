@@ -1,14 +1,23 @@
-import type * as React from "react";
+"use client";
+
+import TextArea from "@atlaskit/textarea";
+import { forwardRef, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { renderElement } from "@/lib/render-element";
-function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
-  return renderElement("textarea", {
-    "data-slot": "textarea",
-    className: cn(
-      "flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
-      className,
-    ),
-    ...props,
-  });
-}
+
+const Textarea = forwardRef<HTMLTextAreaElement, ComponentProps<"textarea">>(function Textarea(
+  { className, disabled, readOnly, required, ...props },
+  ref,
+) {
+  return (
+    <TextArea
+      {...(props as Record<string, unknown>)}
+      ref={ref}
+      isDisabled={Boolean(disabled)}
+      isReadOnly={Boolean(readOnly)}
+      isRequired={Boolean(required)}
+      resize="vertical"
+      className={cn(className)}
+    />
+  );
+});
 export { Textarea };
