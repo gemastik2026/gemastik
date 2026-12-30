@@ -1,6 +1,7 @@
 "use client";
 
 import AtlasCheckbox from "@atlaskit/checkbox";
+import { createElement, type ChangeEvent } from "react";
 import { cn } from "@/lib/utils";
 
 type CheckboxProps = {
@@ -28,23 +29,24 @@ function Checkbox({
   name,
   ...props
 }: CheckboxProps) {
-  return (
-    <span className={cn("inline-flex", className)}>
-      <AtlasCheckbox
-        {...props}
-        {...(id !== undefined ? { id } : {})}
-        {...(name !== undefined ? { name } : {})}
-        {...(checked !== undefined ? { isChecked: checked } : {})}
-        {...(defaultChecked !== undefined ? { defaultChecked } : {})}
-        isDisabled={Boolean(disabled)}
-        {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
-        {...(disabled ? { "aria-disabled": "true" as const } : {})}
-        {...(ariaDescribedBy !== undefined ? { "aria-describedby": ariaDescribedBy } : {})}
-        onChange={(event) => {
-          onCheckedChange?.(event.currentTarget.checked);
-        }}
-      />
-    </span>
+  const atlasProps = {
+    ...props,
+    isDisabled: Boolean(disabled),
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      onCheckedChange?.(event.currentTarget.checked);
+    },
+    ...(id !== undefined ? { id } : {}),
+    ...(name !== undefined ? { name } : {}),
+    ...(checked !== undefined ? { isChecked: checked } : {}),
+    ...(defaultChecked !== undefined ? { defaultChecked } : {}),
+    ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+    ...(disabled ? { "aria-disabled": "true" as const } : {}),
+    ...(ariaDescribedBy !== undefined ? { "aria-describedby": ariaDescribedBy } : {}),
+  };
+  return createElement(
+    "span",
+    { className: cn("inline-flex", className) },
+    createElement(AtlasCheckbox, atlasProps),
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Lozenge from "@atlaskit/lozenge/new/lozenge";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 type BadgeVariant = "default" | "secondary" | "destructive" | "outline" | "ghost" | "link";
@@ -27,10 +27,13 @@ function Badge({
   render?: unknown;
   [key: string]: unknown;
 }) {
-  return (
-    <span data-slot="badge" className={cn("inline-flex w-fit items-center", className)} {...props}>
-      <Lozenge appearance={appearances[variant ?? "default"]}>{children}</Lozenge>
-    </span>
+  return createElement(
+    "span",
+    Object.assign(
+      { "data-slot": "badge", className: cn("inline-flex w-fit items-center", className) },
+      props,
+    ),
+    createElement(Lozenge, { appearance: appearances[variant ?? "default"] }, children),
   );
 }
 

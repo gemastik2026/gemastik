@@ -58,8 +58,9 @@ export function HealthOverview({ summary }: { summary: PlatformHealthSummary }) 
           title="Perlu tindak lanjut"
         >
           <p>
-            Saat ini terdapat {labels[summary.overall].toLowerCase()} pada platform. Prioritaskan
-            subsistem yang belum sehat.
+            {`${t("ui.saat-ini-terdapat.2a7d9c07")}${labels[summary.overall].toLowerCase()}${t(
+              "ui.pada-platform-prioritaskan-subs.1b6c8d08",
+            )}`}
           </p>
         </SectionMessage>
       ) : null}

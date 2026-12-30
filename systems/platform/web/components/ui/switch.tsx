@@ -1,6 +1,7 @@
 "use client";
 
 import AtlasToggle from "@atlaskit/toggle";
+import { createElement, type ChangeEvent } from "react";
 import { cn } from "@/lib/utils";
 
 type SwitchProps = {
@@ -27,25 +28,26 @@ function Switch({
   name,
   ...props
 }: SwitchProps) {
-  return (
-    <span className={cn("inline-flex", className)}>
-      <AtlasToggle
-        {...props}
-        {...(id !== undefined ? { id } : {})}
-        {...(name !== undefined ? { name } : {})}
-        ref={(node) => {
-          if (node) node.setAttribute("role", "switch");
-        }}
-        size={size === "sm" ? "regular" : "large"}
-        {...(checked !== undefined ? { isChecked: checked } : {})}
-        {...(defaultChecked !== undefined ? { defaultChecked } : {})}
-        isDisabled={Boolean(disabled)}
-        {...(ariaLabel !== undefined ? { label: ariaLabel } : {})}
-        onChange={(event) => {
-          onCheckedChange?.(event.currentTarget.checked);
-        }}
-      />
-    </span>
+  const atlasProps = {
+    ...props,
+    ref: (node: HTMLInputElement | null) => {
+      if (node) node.setAttribute("role", "switch");
+    },
+    size: size === "sm" ? ("regular" as const) : ("large" as const),
+    isDisabled: Boolean(disabled),
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      onCheckedChange?.(event.currentTarget.checked);
+    },
+    ...(id !== undefined ? { id } : {}),
+    ...(name !== undefined ? { name } : {}),
+    ...(checked !== undefined ? { isChecked: checked } : {}),
+    ...(defaultChecked !== undefined ? { defaultChecked } : {}),
+    ...(ariaLabel !== undefined ? { label: ariaLabel } : {}),
+  };
+  return createElement(
+    "span",
+    { className: cn("inline-flex", className) },
+    createElement(AtlasToggle, atlasProps),
   );
 }
 

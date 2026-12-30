@@ -432,6 +432,16 @@ const catalog: Readonly<Record<string, string>> = {
   "ui.zona-berbahaya.a3c44b18": "Zona berbahaya",
   "ui.hasil-parser-deskripsi-visual.1a2b3c4d": "Hasil parser & deskripsi visual",
   "ui.tool-skill.b2c3d4e5": "Tool & Skill",
+  "ui.jawaban-dihentikan.9f1c2a01": "Jawaban dihentikan. Anda dapat mengirim pertanyaan baru.",
+  "ui.jawaban-terputus-sebelum-seles.7d3b4e02":
+    "Jawaban terputus sebelum selesai. Gunakan Coba lagi untuk memulihkan.",
+  "ui.ke-pesan-terbaru.6a4c5d03": "Ke pesan terbaru",
+  "ui.tinjauan-ini-sudah-kedaluwars.5b2e7f04":
+    "Tinjauan ini sudah kedaluwarsa. Muat ulang percakapan untuk melihat keputusan terbaru.",
+  "ui.tutup-tinjauan.4c1d8a05": "Tutup tinjauan",
+  "ui.saat-ini-terdapat.2a7d9c07": "Saat ini terdapat ",
+  "ui.pada-platform-prioritaskan-subs.1b6c8d08":
+    " pada platform. Prioritaskan subsistem yang belum sehat.",
 };
 
 export function t(key: string): string {

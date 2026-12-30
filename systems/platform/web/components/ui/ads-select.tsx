@@ -1,6 +1,7 @@
 "use client";
 
 import AtlasSelect from "@atlaskit/select";
+import { createElement } from "react";
 import { isRecord } from "@/lib/validation";
 
 export type AdsSelectOption = {
@@ -50,28 +51,27 @@ export function AdsSelect({
 }: AdsSelectProps) {
   const selected = optionValue(options, value);
   const defaultSelected = optionValue(options, defaultValue);
-  return (
-    <AtlasSelect
-      options={[...options]}
-      spacing={spacing}
-      isDisabled={isDisabled}
-      isClearable={false}
-      isSearchable={false}
-      isRequired={required}
-      placeholder={placeholder}
-      {...(selected !== undefined ? { value: selected } : {})}
-      {...(defaultSelected !== undefined ? { defaultValue: defaultSelected } : {})}
-      {...(name !== undefined ? { name } : {})}
-      {...(id !== undefined ? { inputId: id } : {})}
-      {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
-      {...(testId !== undefined ? { testId } : {})}
-      onChange={(option: unknown) => {
-        if (isRecord(option) && typeof option["value"] === "string") {
-          onChange?.(option["value"]);
-        } else {
-          onChange?.("");
-        }
-      }}
-    />
-  );
+  const selectProps = {
+    options: [...options],
+    spacing,
+    isDisabled,
+    isClearable: false,
+    isSearchable: false,
+    isRequired: required,
+    placeholder,
+    onChange: (option: unknown) => {
+      if (isRecord(option) && typeof option["value"] === "string") {
+        onChange?.(option["value"]);
+      } else {
+        onChange?.("");
+      }
+    },
+    ...(selected !== undefined ? { value: selected } : {}),
+    ...(defaultSelected !== undefined ? { defaultValue: defaultSelected } : {}),
+    ...(name !== undefined ? { name } : {}),
+    ...(id !== undefined ? { inputId: id } : {}),
+    ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+    ...(testId !== undefined ? { testId } : {}),
+  };
+  return createElement(AtlasSelect, selectProps);
 }
