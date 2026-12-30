@@ -3,6 +3,7 @@
 import AtlasButton from "@atlaskit/button/default/button";
 import LinkButton from "@atlaskit/button/link";
 import {
+  createElement,
   forwardRef,
   isValidElement,
   useCallback,
@@ -134,44 +135,39 @@ function ButtonImpl(
   );
   const link = hasHref(render);
   if (link) {
-    return (
-      <LinkButton
-        href={link.href}
-        role="button"
-        appearance={appearanceFor(variant)}
-        isDisabled={Boolean(disabled)}
-        {...(id !== undefined ? { id } : {})}
-        {...(title !== undefined ? { title } : {})}
-        {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
-        {...(onFocus ? { onFocus } : {})}
-        {...(onBlur ? { onBlur } : {})}
-        onClick={(event) => {
-          if (isEventHandler(link.onClick)) link.onClick(event);
-          onClick?.(event);
-        }}
-      >
-        {children}
-      </LinkButton>
-    );
-  }
-  const atlasProps: Record<string, unknown> = { ...props };
-  return (
-    <AtlasButton
-      {...atlasProps}
-      ref={mergedRef}
-      type={type ?? "button"}
-      appearance={appearanceFor(variant)}
-      isDisabled={Boolean(disabled)}
-      {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
-      onClick={(event) => {
+    const linkProps = {
+      href: link.href,
+      role: "button" as const,
+      appearance: appearanceFor(variant),
+      isDisabled: Boolean(disabled),
+      children,
+      onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+        if (isEventHandler(link.onClick)) link.onClick(event);
         onClick?.(event);
-      }}
-      {...(onFocus ? { onFocus } : {})}
-      {...(onBlur ? { onBlur } : {})}
-    >
-      {children}
-    </AtlasButton>
-  );
+      },
+      ...(id !== undefined ? { id } : {}),
+      ...(title !== undefined ? { title } : {}),
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+      ...(onFocus ? { onFocus } : {}),
+      ...(onBlur ? { onBlur } : {}),
+    };
+    return createElement(LinkButton, linkProps);
+  }
+  const atlasProps: Record<string, unknown> & { children: ReactNode } = {
+    ...props,
+    ref: mergedRef,
+    type: type ?? "button",
+    appearance: appearanceFor(variant),
+    isDisabled: Boolean(disabled),
+    children,
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event);
+    },
+    ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+    ...(onFocus ? { onFocus } : {}),
+    ...(onBlur ? { onBlur } : {}),
+  };
+  return createElement(AtlasButton, atlasProps);
 }
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(ButtonImpl);

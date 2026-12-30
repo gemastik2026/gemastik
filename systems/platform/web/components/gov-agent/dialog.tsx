@@ -633,12 +633,12 @@ export function GovAgentDialog({
                         />
                         {draftAssistant.phase === "stopped" ? (
                           <p className="message__notice" role="status">
-                            Jawaban dihentikan. Anda dapat mengirim pertanyaan baru.
+                            {t("ui.jawaban-dihentikan.9f1c2a01")}
                           </p>
                         ) : null}
                         {draftAssistant.phase === "interrupted" ? (
                           <p className="message__notice" role="status">
-                            Jawaban terputus sebelum selesai. Gunakan Coba lagi untuk memulihkan.
+                            {t("ui.jawaban-terputus-sebelum-seles.7d3b4e02")}
                           </p>
                         ) : null}
                       </div>
@@ -696,7 +696,7 @@ export function GovAgentDialog({
                         messageEndRef.current?.scrollIntoView({ block: "nearest" });
                       }}
                     >
-                      Ke pesan terbaru
+                      {t("ui.ke-pesan-terbaru.6a4c5d03")}
                     </button>
                   ) : null}
                 </section>

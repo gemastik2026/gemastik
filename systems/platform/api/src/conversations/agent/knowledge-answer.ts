@@ -1,4 +1,4 @@
-import type { Citation } from "../contracts";
+﻿import type { Citation } from "../contracts";
 
 export type KnowledgeClaim = {
   id: string;
@@ -198,10 +198,6 @@ export function assembleKnowledgeAnswer(
   return { text: stripPublicUuids(assembled.join("\n\n")), citations: resultCitations() };
 }
 
-/**
- * Progressive UUID filter. It holds a possible UUID prefix (including brackets) so a
- * UUID split across model deltas never reaches the public stream.
- */
 export class PublicTextFilter {
   private buffer = "";
   private emitted = "";
@@ -229,15 +225,44 @@ export class PublicTextFilter {
   }
 }
 
+function isHexText(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    const digit = code >= 48 && code <= 57;
+    const lower = code >= 97 && code <= 102;
+    const upper = code >= 65 && code <= 70;
+    if (!digit && !lower && !upper) return false;
+  }
+  return true;
+}
+
+function isPartialUuidSuffix(value: string): boolean {
+  let index = 0;
+  let brackets = 0;
+  while (index < value.length && value[index] === "[" && brackets < 2) {
+    index += 1;
+    brackets += 1;
+  }
+  while (index < value.length && /\s/.test(value[index] ?? "")) {
+    index += 1;
+  }
+  const segments = value.slice(index).split("-");
+  if (segments.length > 6) return false;
+  const first = segments[0] ?? "";
+  if (first.length > 8 || !isHexText(first)) return false;
+  for (let segmentIndex = 1; segmentIndex < segments.length; segmentIndex += 1) {
+    const segment = segments[segmentIndex] ?? "";
+    const maxLength = segmentIndex === segments.length - 1 ? 12 : 4;
+    if (segment.length > maxLength || !isHexText(segment)) return false;
+  }
+  return true;
+}
+
 function partialUuidSuffixLength(buffer: string): number {
   const max = Math.min(buffer.length, 44);
   for (let length = max; length > 0; length -= 1) {
     const suffix = buffer.slice(buffer.length - length);
-    if (
-      /^(?:\[{0,2}\s*)?[0-9a-fA-F]{0,8}(?:-[0-9a-fA-F]{0,4}){0,4}(?:-[0-9a-fA-F]{0,12})?$/.test(
-        suffix,
-      )
-    ) {
+    if (isPartialUuidSuffix(suffix)) {
       return length;
     }
   }

@@ -422,8 +422,8 @@ function openAiStreamResponseFromOllama(response: Response, model: string): Resp
         } catch {}
       }
     },
-    cancel(reason) {
-      return reader.cancel(reason).catch(() => undefined);
+    cancel() {
+      return reader.cancel().catch(() => undefined);
     },
   });
   return new Response(stream, {

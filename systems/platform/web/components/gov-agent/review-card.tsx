@@ -494,7 +494,7 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
       </header>
       {expired ? (
         <p className="review-card__expired" role="status">
-          Tinjauan ini sudah kedaluwarsa. Muat ulang percakapan untuk melihat keputusan terbaru.
+          {t("ui.tinjauan-ini-sudah-kedaluwars.5b2e7f04")}
         </p>
       ) : null}
 
@@ -603,7 +603,7 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
           disabled={disabled || pendingDecision}
           onClick={onCancel}
         >
-          Tutup tinjauan
+          {t("ui.tutup-tinjauan.4c1d8a05")}
         </button>
       </footer>
     </section>

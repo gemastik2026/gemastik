@@ -4,7 +4,14 @@ import Image from "next/image";
 import CommentIcon from "@atlaskit/icon/core/comment";
 import IconButton from "@atlaskit/button/icon/button";
 import Tooltip from "@atlaskit/tooltip";
-import { type RefObject, useCallback, useRef, useState } from "react";
+import {
+  createElement,
+  type MouseEvent,
+  type RefObject,
+  useCallback,
+  useRef,
+  useState,
+} from "react";
 import { ChatInput } from "./gov-agent/chat-input";
 import { SiteHeader } from "./site-header";
 import { t } from "@/lib/i18n";
@@ -65,21 +72,23 @@ export function Hero({
             sendButtonClassName="agent-entry__send agent-entry__send--primary"
             leading={
               <Tooltip content="Buka percakapan Gov-Agent">
-                {(tooltipProps) => (
-                  <IconButton
-                    {...tooltipProps}
-                    ref={leadingRef}
-                    type="button"
-                    appearance="subtle"
-                    spacing="compact"
-                    label="Buka percakapan Gov-Agent"
-                    icon={CommentIcon}
-                    isTooltipDisabled
-                    onClick={(event) => {
-                      openAgent(event.currentTarget);
-                    }}
-                  />
-                )}
+                {(tooltipProps) =>
+                  createElement(
+                    IconButton,
+                    Object.assign({}, tooltipProps, {
+                      ref: leadingRef,
+                      type: "button" as const,
+                      appearance: "subtle" as const,
+                      spacing: "compact" as const,
+                      label: "Buka percakapan Gov-Agent",
+                      icon: CommentIcon,
+                      isTooltipDisabled: true,
+                      onClick: (event: MouseEvent<HTMLButtonElement>) => {
+                        openAgent(event.currentTarget);
+                      },
+                    }),
+                  )
+                }
               </Tooltip>
             }
           />

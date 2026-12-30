@@ -169,11 +169,12 @@
       "glob": "15.0.9"
     },
     "@nestjs/cli": {
-      "minimatch": "11.0.21"
+      "minimatch": "11.0.25"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.21"
+      "minimatch": "11.0.25"
     },
+    "tar": "8.2.3",
     "eslint-config-next": {
       "eslint-plugin-import": "npm:eslint-plugin-import-x@4.20.4",
       "eslint-plugin-jsx-a11y": "npm:eslint-plugin-jsx-a11y-x@0.2.1",

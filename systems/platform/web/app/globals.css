@@ -1,4 +1,4 @@
-@layer theme, base, components, utilities;
+﻿@layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "tw-animate-css";
@@ -54,7 +54,6 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
-/* Deterministic ADS light theme tokens for SSR before the theme loader mounts. */
 :root {
   --ds-text: #172b4d;
   --ds-text-subtle: #44546f;
