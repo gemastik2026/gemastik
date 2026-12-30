@@ -720,7 +720,7 @@
   position: absolute;
   right: 0;
   bottom: -18px;
-  color: #8194b3;
+  color: var(--ds-text-subtle, #44546f);
   font-size: 0.69rem;
 }
 
