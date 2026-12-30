@@ -3,6 +3,7 @@
 import AtlasButton from "@atlaskit/button/default/button";
 import LinkButton from "@atlaskit/button/link";
 import {
+  cloneElement,
   createElement,
   forwardRef,
   isValidElement,
@@ -124,7 +125,7 @@ function ButtonImpl(
     ...props
   }: ButtonProps,
   ref: ForwardedRef<HTMLButtonElement>,
-) {
+): ReactElement {
   const classNames = variantClassName(variant, size, className);
   const mergedRef = useCallback(
     (node: HTMLButtonElement | null) => {
@@ -155,7 +156,6 @@ function ButtonImpl(
   }
   const atlasProps: Record<string, unknown> & { children: ReactNode } = {
     ...props,
-    ref: mergedRef,
     type: type ?? "button",
     appearance: appearanceFor(variant),
     isDisabled: Boolean(disabled),
@@ -167,7 +167,8 @@ function ButtonImpl(
     ...(onFocus ? { onFocus } : {}),
     ...(onBlur ? { onBlur } : {}),
   };
-  return createElement(AtlasButton, atlasProps);
+  const baseElement = <AtlasButton ref={mergedRef}>{null}</AtlasButton>;
+  return cloneElement(baseElement, atlasProps);
 }
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(ButtonImpl);
