@@ -1,7 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowUp, ClipboardList, Hand, MessageSquareText, Paperclip, Plus, X } from "lucide-react";
+import AddIcon from "@atlaskit/icon/core/add";
+import CrossIcon from "@atlaskit/icon/core/cross";
+import IconButton from "@atlaskit/button/icon/button";
+import { ClipboardList, Hand, MessageSquareText } from "lucide-react";
 import { SERVICE_TOPICS } from "@/lib/gov-agent-topics";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -14,7 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ATTACHMENT_ACCEPT } from "./attachment-accept";
+import { ChatInput } from "./chat-input";
 import { Message } from "./message";
 import { AttachmentList } from "./attachment-list";
 import { MessageAttachment } from "./message-attachment";
@@ -42,6 +45,7 @@ type GovAgentDialogProps = {
   startInConversation?: boolean | undefined;
   onClose: () => void;
   onSend: (text: string, attachmentIds?: string[]) => void;
+  onStop?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
   onReload?: (() => void) | undefined;
   onNewConversation?: (() => void) | undefined;
@@ -160,6 +164,7 @@ export function GovAgentDialog({
   startInConversation = false,
   onClose,
   onSend,
+  onStop,
   onRetry,
   onReload,
   onNewConversation,
@@ -177,10 +182,13 @@ export function GovAgentDialog({
   const [draft, setDraft] = useState("");
   const [view, setView] = useState<"chat" | "form">("chat");
   const [failedDraftId, setFailedDraftId] = useState<string | null>(null);
+  const [autoFollow, setAutoFollow] = useState(true);
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageEndRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const lastSentDraftRef = useRef<string | null>(null);
+  const restoredDraftRef = useRef<string | null>(null);
   const { conversation, draftAssistant, status, error } = state;
   const conversationPrompt = conversation?.prompt ?? null;
   const isStreaming = status === "streaming";
@@ -222,8 +230,30 @@ export function GovAgentDialog({
   }, [onClose]);
 
   useEffect(() => {
+    if (!autoFollow) return;
     messageEndRef.current?.scrollIntoView({ block: "nearest" });
-  }, [conversation?.messages, draftAssistant, isStreaming]);
+  }, [conversation?.messages, draftAssistant?.content, isStreaming, autoFollow]);
+
+  useEffect(() => {
+    if (!error) return;
+    const pendingText =
+      state.lastPendingTurn?.input.type === "message" ? state.lastPendingTurn.input.text : null;
+    const failedDraft = lastSentDraftRef.current ?? pendingText;
+    if (!failedDraft) return;
+    lastSentDraftRef.current = null;
+    restoredDraftRef.current = failedDraft;
+    setDraft((current) => (current.trim().length > 0 ? current : failedDraft));
+  }, [error, state.lastPendingTurn]);
+
+  useEffect(() => {
+    if (!draftAssistant?.content) return;
+    lastSentDraftRef.current = null;
+    const restored = restoredDraftRef.current;
+    if (restored) {
+      restoredDraftRef.current = null;
+      setDraft((current) => (current === restored ? "" : current));
+    }
+  }, [draftAssistant?.content]);
 
   const appFailed = failedDraftId !== null && failedDraftId === form.view?.draftId;
   const hasForm =
@@ -232,40 +262,36 @@ export function GovAgentDialog({
   const hasPanel = hasForm || Boolean(readApp);
   const effectiveView = hasPanel ? view : "chat";
   const panelLabel = hasForm ? "Formulir" : "Status";
+  const pendingType = state.lastPendingTurn?.input.type;
+  const canStopGeneration =
+    isStreaming &&
+    pendingType !== "confirmation" &&
+    pendingType !== "review" &&
+    pendingType !== "consent" &&
+    pendingType !== "cancel" &&
+    pendingType !== "service_selection";
 
-  function handleFilePick(event: React.ChangeEvent<HTMLInputElement>) {
-    const files = event.target.files;
-    if (files && files.length > 0 && onAddAttachments) {
-      onAddAttachments(Array.from(files));
-    }
-    event.target.value = "";
-  }
+  const liveStatus = isStreaming
+    ? latestToolStatus
+      ? toolStatusLabel(latestToolStatus[0], latestToolStatus[1])
+      : draftAssistant?.content
+        ? "Gov-Agent sedang menulis jawaban."
+        : "Gov-Agent sedang mencari informasi."
+    : draftAssistant?.phase === "stopped"
+      ? "Jawaban dihentikan."
+      : draftAssistant?.phase === "interrupted"
+        ? "Jawaban terputus sebelum selesai."
+        : error
+          ? "Jawaban gagal diproses."
+          : (conversation?.messages.length ?? 0) > 0
+            ? "Jawaban selesai."
+            : "";
 
-  function handleDrop(event: React.DragEvent<HTMLElement>) {
-    event.preventDefault();
-    const files = event.dataTransfer.files;
-    if (files.length > 0 && onAddAttachments) {
-      onAddAttachments(Array.from(files));
-    }
-  }
-
-  function handlePaste(event: React.ClipboardEvent<HTMLElement>) {
-    if (!onAddAttachments) return;
-    const clipboardFiles: File[] = [];
-    if (event.clipboardData.files.length > 0) {
-      clipboardFiles.push(...Array.from(event.clipboardData.files));
-    } else if (event.clipboardData.items.length > 0) {
-      for (const item of Array.from(event.clipboardData.items)) {
-        if (item.kind === "file") {
-          const file = item.getAsFile();
-          if (file) clipboardFiles.push(file);
-        }
-      }
-    }
-    if (clipboardFiles.length > 0) {
-      event.preventDefault();
-      onAddAttachments(clipboardFiles);
-    }
+  function handleMessagesScroll() {
+    const element = messagesRef.current;
+    if (!element) return;
+    const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+    setAutoFollow(distanceFromBottom < 96);
   }
 
   function submitDraft() {
@@ -274,6 +300,9 @@ export function GovAgentDialog({
       draft.trim() ||
       (hasReadyAttachment ? "Berikan ringkasan singkat dari lampiran yang dikirim." : "");
     if (!message) return;
+    lastSentDraftRef.current = draft.trim() || null;
+    restoredDraftRef.current = null;
+    setAutoFollow(true);
     onSend(message, readyAttachmentIds);
     setDraft("");
   }
@@ -316,7 +345,7 @@ export function GovAgentDialog({
     >
       <div
         ref={dialogRef}
-        className="gov-agent-dialog"
+        className={`gov-agent-dialog${hasPanel ? " gov-agent-dialog--wide" : " gov-agent-dialog--compact"}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="gov-agent-title"
@@ -353,24 +382,34 @@ export function GovAgentDialog({
             </span>
           ) : null}
           <div className="gov-agent-dialog__header-actions">
-            <button
-              className="icon-button"
+            <IconButton
               type="button"
-              aria-label="Buat chat baru"
+              appearance="subtle"
+              spacing="compact"
+              label="Buat chat baru"
+              icon={AddIcon}
               onClick={handleNewConversation}
-            >
-              <Plus aria-hidden="true" size={22} />
-            </button>
-            <button
-              className="icon-button icon-button--close"
+            />
+            <IconButton
               type="button"
-              aria-label="Tutup Gov-Agent"
+              appearance="subtle"
+              spacing="compact"
+              label="Tutup Gov-Agent"
+              icon={CrossIcon}
               onClick={onClose}
-            >
-              <X aria-hidden="true" size={24} />
-            </button>
+            />
           </div>
         </header>
+
+        <p
+          className="gov-agent-visually-hidden"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="gov-agent-announcer"
+        >
+          {liveStatus}
+        </p>
 
         <AlertDialog open={newConvOpen} onOpenChange={setNewConvOpen}>
           <AlertDialogContent className="gov-agent-confirmation z-[110] w-[calc(100vw-32px)] max-w-[440px] gap-0 rounded-[20px] p-0 ring-0">
@@ -463,8 +502,8 @@ export function GovAgentDialog({
                     <div className="gov-agent-welcome__mascot-viewport">
                       <Image
                         className="gov-agent-welcome__mascot"
-                        src="/images/gov-agent-mascot.png"
-                        alt="Mascot Gov-Agent melambaikan tangan"
+                        src="/images/gov-agent-jati.png"
+                        alt="Mascot Gov-Agent Jati melambaikan tangan"
                         width={1254}
                         height={1254}
                         preload
@@ -483,6 +522,7 @@ export function GovAgentDialog({
                           disabled={isStreaming}
                           aria-label={`${topic.title}: ${topic.description}`}
                           onClick={() => {
+                            setAutoFollow(true);
                             onSend(topic.prompt);
                           }}
                         >
@@ -505,7 +545,11 @@ export function GovAgentDialog({
 
               {hasConversation ? (
                 <section className="conversation" aria-label="Percakapan">
-                  <div className="conversation__messages" aria-live="polite">
+                  <div
+                    ref={messagesRef}
+                    className="conversation__messages"
+                    onScroll={handleMessagesScroll}
+                  >
                     {conversation?.messages.map((msg: ConversationMessage) => (
                       <div key={msg.id}>
                         {isServiceOfferMessage(msg) ? (
@@ -579,7 +623,7 @@ export function GovAgentDialog({
                       <div key="draft">
                         <Message
                           message={{
-                            id: "draft",
+                            id: draftAssistant.renderId,
                             role: "assistant",
                             content: draftAssistant.content,
                             status: "committed",
@@ -588,6 +632,16 @@ export function GovAgentDialog({
                           }}
                           error={null}
                         />
+                        {draftAssistant.phase === "stopped" ? (
+                          <p className="message__notice" role="status">
+                            Jawaban dihentikan. Anda dapat mengirim pertanyaan baru.
+                          </p>
+                        ) : null}
+                        {draftAssistant.phase === "interrupted" ? (
+                          <p className="message__notice" role="status">
+                            Jawaban terputus sebelum selesai. Gunakan Coba lagi untuk memulihkan.
+                          </p>
+                        ) : null}
                       </div>
                     )}
                     {isStreaming && latestToolStatus && (
@@ -633,6 +687,19 @@ export function GovAgentDialog({
                     )}
                     <div ref={messageEndRef} />
                   </div>
+                  {!autoFollow ? (
+                    <button
+                      type="button"
+                      className="conversation__jump"
+                      data-testid="jump-to-latest"
+                      onClick={() => {
+                        setAutoFollow(true);
+                        messageEndRef.current?.scrollIntoView({ block: "nearest" });
+                      }}
+                    >
+                      Ke pesan terbaru
+                    </button>
+                  ) : null}
                 </section>
               ) : null}
             </div>
@@ -651,71 +718,37 @@ export function GovAgentDialog({
                 </button>
               </p>
             ) : null}
-            <form
-              className="gov-agent-composer"
-              onDragOver={(event) => {
-                event.preventDefault();
+            <ChatInput
+              formClassName="gov-agent-composer"
+              fieldClassName="gov-agent-composer__field"
+              textareaClassName="gov-agent-composer__textarea"
+              counterClassName="gov-agent-composer__count"
+              attachmentButtonClassName="gov-agent-composer__attachment"
+              sendButtonClassName="gov-agent-composer__send"
+              value={draft}
+              onChange={setDraft}
+              onSubmit={submitDraft}
+              canSubmit={canSend}
+              ariaLabel="Ketik pertanyaan Anda"
+              placeholder="Ketik pertanyaan Anda di sini..."
+              submitLabel="Kirim pesan"
+              attachmentLabel="Lampirkan berkas"
+              onFiles={(files) => {
+                if (onAddAttachments) onAddAttachments(files);
               }}
-              onDrop={handleDrop}
-              onPaste={handlePaste}
-              onSubmit={(event) => {
-                event.preventDefault();
-                submitDraft();
-              }}
+              showCounter
+              textareaRef={inputRef}
+              isStreaming={canStopGeneration}
+              onStop={onStop}
+              stopLabel="Hentikan jawaban"
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={ATTACHMENT_ACCEPT}
-                className="gov-agent-composer__file-input"
-                onChange={handleFilePick}
-                aria-hidden="true"
-                tabIndex={-1}
+              <AttachmentList
+                attachments={attachments}
+                onCancel={onCancelAttachment ?? (() => {})}
+                onDelete={onDeleteAttachment ?? (() => {})}
+                onRetry={onRetryAttachment ?? (() => {})}
               />
-              <div className="gov-agent-composer__field">
-                <AttachmentList
-                  attachments={attachments}
-                  onCancel={onCancelAttachment ?? (() => {})}
-                  onDelete={onDeleteAttachment ?? (() => {})}
-                  onRetry={onRetryAttachment ?? (() => {})}
-                />
-                <textarea
-                  ref={inputRef}
-                  value={draft}
-                  rows={1}
-                  maxLength={500}
-                  placeholder="Ketik pertanyaan Anda di sini…"
-                  aria-label="Ketik pertanyaan Anda"
-                  onChange={(event) => {
-                    setDraft(event.target.value);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      submitDraft();
-                    }
-                  }}
-                />
-                <button
-                  className="icon-button gov-agent-composer__attachment"
-                  type="button"
-                  aria-label="Lampirkan berkas"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Paperclip aria-hidden="true" size={21} />
-                </button>
-                <span className="gov-agent-composer__count">{draft.length}/500</span>
-              </div>
-              <button
-                className="gov-agent-composer__send"
-                type="submit"
-                aria-label="Kirim pesan"
-                disabled={!canSend}
-              >
-                <ArrowUp aria-hidden="true" size={22} />
-              </button>
-            </form>
+            </ChatInput>
           </div>
           {hasPanel ? (
             <div

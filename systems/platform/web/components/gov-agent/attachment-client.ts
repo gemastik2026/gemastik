@@ -24,6 +24,7 @@ export async function createUploadIntent(
   options?: {
     purpose?: "chat" | "form_requirement" | undefined;
     formFieldKey?: string | undefined;
+    signal?: AbortSignal | undefined;
   },
 ): Promise<{ attachmentId: string; uploadUrl: string }> {
   const res = await fetch(`/api/gov-agent/conversations/${conversationId}/attachments`, {
@@ -38,6 +39,7 @@ export async function createUploadIntent(
       ...(options?.formFieldKey ? { formFieldKey: options.formFieldKey } : {}),
     }),
     credentials: "same-origin",
+    ...(options?.signal ? { signal: options.signal } : {}),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as unknown;
@@ -92,6 +94,7 @@ export async function finalizeUpload(
   conversationId: string,
   attachmentId: string,
   idempotencyKey: string,
+  signal?: AbortSignal,
 ): Promise<AttachmentStatusResponse> {
   const res = await fetch(
     `/api/gov-agent/conversations/${conversationId}/attachments/${attachmentId}/finalize`,
@@ -100,6 +103,7 @@ export async function finalizeUpload(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ idempotencyKey }),
       credentials: "same-origin",
+      ...(signal ? { signal } : {}),
     },
   );
   if (!res.ok) {
@@ -107,7 +111,7 @@ export async function finalizeUpload(
     throw new Error(readErrorCode(body) ?? "FINALIZE_UPLOAD_FAILED");
   }
 
-  return waitUntilTransportReady(conversationId, attachmentId);
+  return waitUntilTransportReady(conversationId, attachmentId, signal);
 }
 
 export type AttachmentStatusResponse = {
@@ -119,10 +123,15 @@ export type AttachmentStatusResponse = {
 async function getAttachmentStatus(
   conversationId: string,
   attachmentId: string,
+  signal?: AbortSignal,
 ): Promise<AttachmentStatusResponse> {
   const statusResponse = await fetch(
     `/api/gov-agent/conversations/${conversationId}/attachments/${attachmentId}`,
-    { credentials: "same-origin", cache: "no-store" },
+    {
+      credentials: "same-origin",
+      cache: "no-store",
+      ...(signal ? { signal } : {}),
+    },
   );
   if (!statusResponse.ok) throw new Error("ATTACHMENT_STATUS_FAILED");
   return attachmentStatusSchema.parse(await statusResponse.json());
@@ -131,10 +140,12 @@ async function getAttachmentStatus(
 async function waitUntilTransportReady(
   conversationId: string,
   attachmentId: string,
+  signal?: AbortSignal,
 ): Promise<AttachmentStatusResponse> {
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
-    const status = await getAttachmentStatus(conversationId, attachmentId);
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const status = await getAttachmentStatus(conversationId, attachmentId, signal);
     if (status.transportState === "ready") return status;
     if (status.transportState === "failed") {
       throw new Error(status.failureCode ?? "ATTACHMENT_PROCESSING_FAILED");
@@ -147,10 +158,12 @@ async function waitUntilTransportReady(
 export async function waitUntilContextSettled(
   conversationId: string,
   attachmentId: string,
+  signal?: AbortSignal,
 ): Promise<AttachmentStatusResponse> {
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
-    const status = await getAttachmentStatus(conversationId, attachmentId);
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const status = await getAttachmentStatus(conversationId, attachmentId, signal);
     if (status.transportState === "failed") {
       throw new Error(status.failureCode ?? "ATTACHMENT_PROCESSING_FAILED");
     }

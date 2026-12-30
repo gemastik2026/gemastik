@@ -79,6 +79,7 @@ export function GovAgentProvider({
   const lastPendingTurnRef = useRef<PendingTurn | null>(null);
   const lastErrorCodeRef = useRef<string | undefined>(undefined);
   const conversationRequestRef = useRef(0);
+  const turnGenerationRef = useRef(0);
   const dispatchRef = useRef(dispatch);
   const attachmentsCountRef = useRef(0);
   const connectionFailedRef = useRef(false);
@@ -87,6 +88,7 @@ export function GovAgentProvider({
   const offerDecisionInFlightRef = useRef<Set<string>>(new Set());
   const offerRecheckInFlightRef = useRef(false);
   const offerExpiryCheckedRef = useRef<string | null>(null);
+  const uploadControllersRef = useRef<Map<string, AbortController>>(new Map());
 
   const getConversationId = useCallback(() => conversationIdRef.current, []);
   const form = useFormDraft({
@@ -163,6 +165,7 @@ export function GovAgentProvider({
       const convId = conversationIdRef.current;
       const ver = versionRef.current;
       if (!convId) return;
+      if (abortRef.current) return;
       const isOfferDecision = input.type === "service_selection";
       if (isOfferDecision) {
         if (offerDecisionInFlightRef.current.has(input.offerId)) return;
@@ -174,9 +177,9 @@ export function GovAgentProvider({
         });
       }
 
-      abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      const generation = ++turnGenerationRef.current;
 
       const pending: PendingTurn = {
         expectedVersion: ver,
@@ -209,16 +212,22 @@ export function GovAgentProvider({
       }
 
       const guardedDispatch = (action: Parameters<typeof dispatch>[0]) => {
-        if (conversationIdRef.current === convId) {
-          dispatchRef.current(action);
+        if (conversationIdRef.current !== convId || generation !== turnGenerationRef.current) {
+          return;
         }
+        if (action.type === "done") {
+          versionRef.current = action.snapshotVersion;
+        } else if (action.type === "connected" || action.type === "conversation_loaded") {
+          versionRef.current = action.conversation.version;
+        }
+        dispatchRef.current(action);
       };
       const result = await sendTurn(convId, pending, guardedDispatch, controller.signal);
 
       if (abortRef.current === controller) {
         abortRef.current = null;
       }
-      if (conversationIdRef.current !== convId) return;
+      if (conversationIdRef.current !== convId || generation !== turnGenerationRef.current) return;
 
       if (isOfferDecision) {
         const offerId = input.offerId;
@@ -228,6 +237,8 @@ export function GovAgentProvider({
           await reloadAfterOfferDecision(convId, offerId);
         } else if (result === "reload") {
           await reloadAfterOfferDecision(convId, offerId, { checking: true });
+        } else if (result === "stopped") {
+          offerDecisionInFlightRef.current.delete(offerId);
         } else {
           dispatch({ type: "offer_checking", offerId });
           await reloadAfterOfferDecision(convId, offerId);
@@ -241,10 +252,21 @@ export function GovAgentProvider({
         await reloadConversationRef.current();
       } else if (result === "reload") {
         await reloadConversationRef.current();
+      } else if (result === "stopped") {
+        lastPendingTurnRef.current = null;
+        dispatch({ type: "pending_turn_cleared" });
       }
     },
     [reloadAfterOfferDecision],
   );
+
+  const stopGeneration = useCallback(() => {
+    turnGenerationRef.current += 1;
+    const controller = abortRef.current;
+    abortRef.current = null;
+    controller?.abort();
+    dispatchRef.current({ type: "stream_stopped" });
+  }, []);
 
   const addAttachments = useCallback((files: File[]) => {
     const convId = conversationIdRef.current;
@@ -285,6 +307,10 @@ export function GovAgentProvider({
           continue;
         }
 
+        const controller = new AbortController();
+        uploadControllersRef.current.set(clientId, controller);
+        const isCancelled = () =>
+          controller.signal.aborted || uploadControllersRef.current.get(clientId) !== controller;
         try {
           dispatch({
             type: "attachment_upload_progress",
@@ -296,7 +322,9 @@ export function GovAgentProvider({
             convId,
             file,
             idempotencyKey,
+            { signal: controller.signal },
           );
+          if (isCancelled()) continue;
 
           dispatch({
             type: "attachment_uploaded",
@@ -305,13 +333,20 @@ export function GovAgentProvider({
             uploadUrl,
           });
 
-          await uploadFile(uploadUrl, file, (pct) => {
-            dispatch({
-              type: "attachment_upload_progress",
-              clientId,
-              progress: pct,
-            });
-          });
+          await uploadFile(
+            uploadUrl,
+            file,
+            (pct) => {
+              if (isCancelled()) return;
+              dispatch({
+                type: "attachment_upload_progress",
+                clientId,
+                progress: pct,
+              });
+            },
+            controller.signal,
+          );
+          if (isCancelled()) continue;
 
           dispatch({
             type: "attachment_upload_progress",
@@ -319,7 +354,13 @@ export function GovAgentProvider({
             progress: 100,
           });
 
-          const status = await finalizeUpload(convId, attachmentId, idempotencyKey);
+          const status = await finalizeUpload(
+            convId,
+            attachmentId,
+            idempotencyKey,
+            controller.signal,
+          );
+          if (isCancelled()) continue;
 
           dispatch({ type: "attachment_finalized", clientId });
           dispatch({
@@ -329,8 +370,9 @@ export function GovAgentProvider({
           });
 
           if (status.contextState === "pending") {
-            void waitUntilContextSettled(convId, attachmentId)
+            void waitUntilContextSettled(convId, attachmentId, controller.signal)
               .then((settled) => {
+                if (isCancelled()) return;
                 dispatch({
                   type: "attachment_context_updated",
                   clientId,
@@ -338,6 +380,7 @@ export function GovAgentProvider({
                 });
               })
               .catch(() => {
+                if (isCancelled()) return;
                 dispatch({
                   type: "attachment_context_updated",
                   clientId,
@@ -346,11 +389,17 @@ export function GovAgentProvider({
               });
           }
         } catch (err) {
-          if (err instanceof DOMException && err.name === "AbortError") {
-            dispatch({ type: "attachment_removed", clientId });
-          } else {
-            const message = err instanceof Error ? err.message : "UNKNOWN_ERROR";
-            dispatch({ type: "attachment_failed", clientId, error: message });
+          if (isCancelled() || (err instanceof DOMException && err.name === "AbortError")) {
+            if (!controller.signal.aborted) {
+              dispatch({ type: "attachment_removed", clientId });
+            }
+            continue;
+          }
+          const message = err instanceof Error ? err.message : "UNKNOWN_ERROR";
+          dispatch({ type: "attachment_failed", clientId, error: message });
+        } finally {
+          if (uploadControllersRef.current.get(clientId) === controller) {
+            uploadControllersRef.current.delete(clientId);
           }
         }
       }
@@ -445,11 +494,13 @@ export function GovAgentProvider({
   }, [isOpen, state.conversation?.conversationId, state.conversation?.activeService, form]);
 
   useEffect(() => {
-    if (!isOpen) {
+    const uploadControllers = uploadControllersRef.current;
+    return () => {
       abortRef.current?.abort();
-      abortRef.current = null;
-    }
-  }, [isOpen]);
+      for (const controller of uploadControllers.values()) controller.abort();
+      uploadControllers.clear();
+    };
+  }, []);
 
   const retryLastTurn = useCallback(async () => {
     const originalPending = lastPendingTurnRef.current;
@@ -482,12 +533,13 @@ export function GovAgentProvider({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const generation = ++turnGenerationRef.current;
 
     const result = await sendTurn(
       convId,
       pending,
       (action) => {
-        if (conversationIdRef.current === convId) {
+        if (conversationIdRef.current === convId && generation === turnGenerationRef.current) {
           dispatchRef.current(action);
         }
       },
@@ -497,7 +549,7 @@ export function GovAgentProvider({
     if (abortRef.current === controller) {
       abortRef.current = null;
     }
-    if (conversationIdRef.current !== convId) return;
+    if (conversationIdRef.current !== convId || generation !== turnGenerationRef.current) return;
 
     if (isOfferDecision && offerId) {
       if (result === "done") {
@@ -616,6 +668,7 @@ export function GovAgentProvider({
   );
 
   const newConversation = useCallback(() => {
+    turnGenerationRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
     conversationIdRef.current = null;
@@ -643,6 +696,11 @@ export function GovAgentProvider({
   }, [form]);
 
   const cancelAttachment = useCallback((clientId: string) => {
+    const controller = uploadControllersRef.current.get(clientId);
+    if (controller) {
+      uploadControllersRef.current.delete(clientId);
+      controller.abort();
+    }
     dispatch({ type: "attachment_removed", clientId });
   }, []);
 
@@ -652,6 +710,11 @@ export function GovAgentProvider({
       const att = state.attachments.find((a) => a.clientId === clientId);
       if (!att) return;
 
+      const uploadController = uploadControllersRef.current.get(clientId);
+      if (uploadController) {
+        uploadControllersRef.current.delete(clientId);
+        uploadController.abort();
+      }
       dispatch({ type: "attachment_removed", clientId });
 
       const attachmentId = att.attachmentId;
@@ -877,6 +940,7 @@ export function GovAgentProvider({
           startInConversation={startInConversation}
           onClose={onClose}
           onSend={sendMessage}
+          onStop={stopGeneration}
           onRetry={handleRetry}
           onReload={() => void doReloadConversation()}
           onNewConversation={newConversation}

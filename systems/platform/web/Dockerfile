@@ -7,7 +7,7 @@ COPY scripts/ci/patch-vendor-types.ts scripts/ci/
 COPY systems/platform/web/package.json systems/platform/web/
 
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci --workspace @gemastik/platform-web --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+    npm ci --workspace @gemastik/platform-web --include=optional --prefer-offline --no-audit --no-fund
 
 FROM base AS development
 

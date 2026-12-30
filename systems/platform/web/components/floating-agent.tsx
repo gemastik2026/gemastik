@@ -37,7 +37,7 @@ export function FloatingAgent({ onOpen, showTooltip, onDismissTooltip }: Floatin
       >
         <Image
           className="floating-agent__mascot"
-          src="/images/gov-agent-avatar.png"
+          src="/images/gov-agent-avatar-jati.png"
           alt=""
           width={137}
           height={171}

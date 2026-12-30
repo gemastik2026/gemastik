@@ -2,7 +2,7 @@
 
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { Citation, ConversationTextMessage } from "@/lib/gov-agent/contracts";
 import { citizenError } from "@/lib/gov-agent/errors";
 import { t } from "@/lib/i18n";
@@ -52,12 +52,18 @@ function citedReferenceIds(content: string): Set<string> {
   );
 }
 
-function linkifyCitationMarkers(content: string, referenceIds: Set<string>): string {
+function linkifyCitationMarkers(
+  content: string,
+  referenceIds: Set<string>,
+  anchorPrefix: string,
+): string {
   return content.replace(citationMarkerPattern, (_marker, groupedIds: string) =>
     citationMarkerIds(groupedIds)
       .map((referenceId) => {
         const marker = `[${referenceId}]`;
-        return referenceIds.has(referenceId) ? `[${marker}](#citation-${referenceId})` : marker;
+        return referenceIds.has(referenceId)
+          ? `[${marker}](#${anchorPrefix}-${referenceId})`
+          : marker;
       })
       .join(", "),
   );
@@ -78,16 +84,18 @@ function CitationLink({ href, children }: { href: string; children: ReactNode })
   );
 }
 
-export function Message({ message, error, onRetry }: MessageProps) {
+export const Message = memo(function Message({ message, error, onRetry }: MessageProps) {
   const displayedContent = stripModelReferences(message.content);
 
   const citedIds = citedReferenceIds(message.content);
   const citedCitations = message.citations
     .map((citation, index) => ({ citation, index }))
     .filter(({ citation, index }) => citedIds.has(citationReferenceId(citation, index)));
+  const anchorPrefix = `citation-${message.id}`;
   const markdownContent = linkifyCitationMarkers(
     displayedContent,
     new Set(citedCitations.map(({ citation, index }) => citationReferenceId(citation, index))),
+    anchorPrefix,
   );
 
   return (
@@ -109,7 +117,13 @@ export function Message({ message, error, onRetry }: MessageProps) {
       ) : (
         <>
           <div className="message__markdown" data-testid="message-text">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              skipHtml
+              components={{
+                img: ({ alt }) => (alt ? <span>{alt}</span> : null),
+              }}
+            >
               {markdownContent}
             </ReactMarkdown>
           </div>
@@ -129,7 +143,7 @@ export function Message({ message, error, onRetry }: MessageProps) {
                   return (
                     <li
                       key={citation.sourceId}
-                      id={`citation-${referenceId}`}
+                      id={`${anchorPrefix}-${referenceId}`}
                       className="message__citation-item"
                     >
                       <span className="message__citation-number">[{referenceId}]</span>{" "}
@@ -176,7 +190,7 @@ export function Message({ message, error, onRetry }: MessageProps) {
       )}
     </div>
   );
-}
+});
 
 function requiredValue<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");

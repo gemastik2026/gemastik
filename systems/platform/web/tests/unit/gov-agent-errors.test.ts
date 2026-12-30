@@ -12,7 +12,10 @@ describe("citizenError", () => {
     ["UNAUTHORIZED", "Sesi Anda tidak valid. Silakan mulai percakapan baru."],
     ["RATE_LIMITED", "Terlalu banyak permintaan. Silakan tunggu beberapa saat."],
     ["MCP_UNAVAILABLE", "Layanan pendukung sedang sibuk. Silakan coba lagi."],
-    ["MUTATION_UNKNOWN", "Terjadi kesalahan pada pengajuan. Silakan mulai percakapan baru."],
+    [
+      "MUTATION_UNKNOWN",
+      "Status pengajuan belum dapat dipastikan. Periksa kembali statusnya sebelum melakukan pengajuan lain.",
+    ],
     ["SCOPE_VIOLATION", "Layanan tidak dapat diakses melalui saluran ini."],
     ["SNAPSHOT_INVALID", "Data percakapan tidak valid. Silakan mulai percakapan baru."],
     ["INTERNAL_ERROR", "Terjadi kesalahan sistem. Silakan coba lagi."],

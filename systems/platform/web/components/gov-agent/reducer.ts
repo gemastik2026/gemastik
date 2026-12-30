@@ -23,11 +23,15 @@ export const INITIAL_STATE: GovAgentClientState = {
   offerActivity: {},
 };
 
+export type AssistantDraftPhase = "streaming" | "interrupted" | "stopped";
+
 export type GovAgentClientState = {
   conversation: ConversationView | null;
   draftAssistant: {
+    renderId: string;
     content: string;
     citations: Citation[];
+    phase: AssistantDraftPhase;
   } | null;
   toolStatuses: Record<string, string>;
   status: "idle" | "creating" | "streaming" | "reloading" | "error";
@@ -48,6 +52,8 @@ export type ClientAction =
   | { type: "prompt"; prompt: PromptDescriptor }
   | { type: "tool_status"; tool: string; status: string }
   | { type: "error"; code: string; retryable: boolean }
+  | { type: "stream_interrupted"; code?: string | undefined }
+  | { type: "stream_stopped" }
   | {
       type: "done";
       messageId: string | null;
@@ -150,6 +156,8 @@ export function govAgentReducer(
       return {
         ...state,
         conversation: action.conversation,
+        draftAssistant: null,
+        toolStatuses: {},
         status: "idle",
         error: null,
         offerActivity: {},
@@ -171,8 +179,10 @@ export function govAgentReducer(
       return {
         ...state,
         draftAssistant: {
+          renderId: state.draftAssistant?.renderId ?? "draft",
           content: (state.draftAssistant?.content ?? "") + action.delta,
           citations: state.draftAssistant?.citations ?? [],
+          phase: "streaming",
         },
       };
 
@@ -185,11 +195,26 @@ export function govAgentReducer(
         ...(action.links ? { links: action.links } : {}),
         ...(action.images ? { images: action.images } : {}),
       };
+      const existingCitations = state.draftAssistant?.citations ?? [];
+      const duplicateIndex = existingCitations.findIndex(
+        (entry) =>
+          entry.sourceId === citation.sourceId &&
+          entry.referenceId === citation.referenceId &&
+          entry.title === citation.title &&
+          JSON.stringify(entry.location) === JSON.stringify(citation.location),
+      );
       return {
         ...state,
         draftAssistant: {
+          renderId: state.draftAssistant?.renderId ?? "draft",
           content: state.draftAssistant?.content ?? "",
-          citations: [...(state.draftAssistant?.citations ?? []), citation],
+          citations:
+            duplicateIndex >= 0
+              ? existingCitations.map((entry, index) =>
+                  index === duplicateIndex ? citation : entry,
+                )
+              : [...existingCitations, citation],
+          phase: state.draftAssistant?.phase ?? "streaming",
         },
       };
 
@@ -222,6 +247,24 @@ export function govAgentReducer(
         ...state,
         status: "error",
         error: { code: action.code, retryable: action.retryable },
+      };
+
+    case "stream_interrupted":
+      return {
+        ...state,
+        status: "error",
+        error: { code: action.code ?? "STREAM_ERROR", retryable: true },
+        draftAssistant: state.draftAssistant
+          ? { ...state.draftAssistant, phase: "interrupted" }
+          : null,
+      };
+
+    case "stream_stopped":
+      return {
+        ...state,
+        status: "idle",
+        error: null,
+        draftAssistant: state.draftAssistant ? { ...state.draftAssistant, phase: "stopped" } : null,
       };
 
     case "done":

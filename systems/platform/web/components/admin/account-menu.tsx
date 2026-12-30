@@ -1,6 +1,7 @@
 "use client";
 
-import { LogOut, UserRound } from "lucide-react";
+import { LogOut } from "lucide-react";
+import Avatar from "@atlaskit/avatar";
 import { logout } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,9 +19,7 @@ export function AccountMenu({ actor }: { actor: { name: string; email: string } 
       <DropdownMenuTrigger
         render={<Button variant="ghost" aria-label={`Menu akun ${actor.name}`} />}
       >
-        <span className="grid size-8 place-items-center rounded-full bg-accent text-primary">
-          <UserRound aria-hidden="true" />
-        </span>
+        <Avatar size="small" name={actor.name} label={actor.name} />
         <span className="hidden max-w-48 truncate text-left lg:block">{actor.name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">

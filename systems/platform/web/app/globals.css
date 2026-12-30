@@ -4071,3 +4071,295 @@ body:has(.management-theme--workspace)
 .gov-agent-dialog__chat-panel--full {
   flex-basis: 100%;
 }
+
+/* ADS shared chat input */
+.gov-agent-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.gov-agent-chat-input__file {
+  display: none;
+}
+
+.gov-agent-chat-input__control {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.gov-agent-chat-input__control > * {
+  width: 100%;
+}
+
+.agent-entry__field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gov-agent-chat-input__stop {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-border, #b7b9be);
+  border-radius: var(--ds-radius-full, 999px);
+  color: var(--ds-text, #172b4d);
+  background: var(--ds-surface, #ffffff);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gov-agent-chat-input__stop:hover {
+  background: var(--ds-background-neutral-hovered, #f1f2f4);
+}
+
+.gov-agent-chat-input__stop:focus-visible {
+  outline: 2px solid var(--ds-border-focused, #388bff);
+  outline-offset: 2px;
+}
+
+.message__notice {
+  margin: 0 0 10px;
+  color: var(--ds-text-subtlest, #626f86);
+  font-size: 0.76rem;
+}
+
+.conversation {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.conversation__jump {
+  align-self: center;
+  margin: 0 0 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--ds-border, #b7b9be);
+  border-radius: 999px;
+  background: var(--ds-surface-overlay, #ffffff);
+  color: var(--ds-text-subtle, #44546f);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ADS management and login surfaces */
+.login-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--ds-space-300, 24px);
+  background: var(--ds-surface-sunken, #f7f8f9);
+  color: var(--ds-text, #172b4d);
+}
+
+.login-card {
+  width: min(100%, 420px);
+  padding: var(--ds-space-400, 32px);
+  border: 1px solid var(--ds-border, #091e424f);
+  border-radius: var(--ds-radius-large, 8px);
+  background: var(--ds-surface, #ffffff);
+  box-shadow: var(--ds-shadow-overlay, 0 8px 12px rgba(9, 30, 66, 0.15));
+}
+
+.login-card__header h1 {
+  margin: 0 0 var(--ds-space-100, 8px);
+  font-size: 1.5rem;
+  color: var(--ds-text, #172b4d);
+}
+
+.login-card__header p {
+  margin: 0 0 var(--ds-space-200, 16px);
+  color: var(--ds-text-subtle, #44546f);
+  font-size: 0.9rem;
+}
+
+.login-card__alert,
+.login-form__alert {
+  margin-bottom: var(--ds-space-200, 16px);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200, 16px);
+}
+
+.login-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050, 4px);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ds-text, #172b4d);
+}
+
+.management-help-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100, 8px);
+}
+
+.management-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050, 4px);
+}
+
+.management-status__icon {
+  display: inline-flex;
+  color: var(--ds-text-subtle, #44546f);
+}
+
+.management-status[data-tone="success"] .management-status__icon {
+  color: var(--ds-icon-success, #1f845a);
+}
+
+.management-status[data-tone="warning"] .management-status__icon {
+  color: var(--ds-icon-warning, #b38600);
+}
+
+.management-status[data-tone="danger"] .management-status__icon {
+  color: var(--ds-icon-danger, #c9372c);
+}
+
+.management-status[data-tone="information"] .management-status__icon {
+  color: var(--ds-icon-information, #1d7afc);
+}
+
+.management-state--error,
+.management-state--empty {
+  margin-block: var(--ds-space-300, 24px);
+}
+
+.management-state__action {
+  margin-top: var(--ds-space-150, 12px);
+}
+
+.management-toolbar {
+  background: var(--ds-surface, #ffffff);
+  border-color: var(--ds-border, #091e424f);
+}
+
+.gov-agent-chat-input__control textarea {
+  min-height: 42px;
+}
+
+/* Deterministic ADS light theme tokens for SSR before the theme loader mounts. */
+:root {
+  --ds-text: #172b4d;
+  --ds-text-subtle: #44546f;
+  --ds-text-subtlest: #626f86;
+  --ds-text-inverse: #ffffff;
+  --ds-surface: #ffffff;
+  --ds-surface-raised: #ffffff;
+  --ds-surface-overlay: #ffffff;
+  --ds-surface-sunken: #f7f8f9;
+  --ds-background-neutral: #f1f2f4;
+  --ds-background-neutral-hovered: #dcdfe4;
+  --ds-background-brand-bold: #0c66e4;
+  --ds-background-danger: #ffedeb;
+  --ds-background-warning: #fff7d6;
+  --ds-background-success: #dcfff1;
+  --ds-background-information: #e9f2ff;
+  --ds-border: #091e424f;
+  --ds-border-focused: #388bff;
+  --ds-border-danger: #e34935;
+  --ds-border-warning: #b38600;
+  --ds-border-success: #22a06b;
+  --ds-border-information: #1d7afc;
+  --ds-icon-brand: #0c66e4;
+  --ds-icon-danger: #c9372c;
+  --ds-icon-warning: #b38600;
+  --ds-icon-success: #1f845a;
+  --ds-icon-information: #1d7afc;
+  --ds-shadow-raised: 0 1px 1px rgba(9, 30, 66, 0.25), 0 0 1px rgba(9, 30, 66, 0.31);
+  --ds-shadow-overlay: 0 8px 12px rgba(9, 30, 66, 0.15), 0 0 1px rgba(9, 30, 66, 0.31);
+  --ds-radius-xsmall: 2px;
+  --ds-radius-small: 4px;
+  --ds-radius-medium: 6px;
+  --ds-radius-large: 8px;
+  --ds-radius-xlarge: 12px;
+  --ds-radius-full: 999px;
+}
+
+.gov-agent-dialog--compact {
+  width: min(92vw, 760px);
+}
+
+.gov-agent-dialog--wide {
+  width: min(92vw, 1420px);
+}
+
+@media (max-width: 680px) {
+  .gov-agent-backdrop {
+    padding: 0;
+  }
+
+  .gov-agent-dialog,
+  .gov-agent-dialog--compact,
+  .gov-agent-dialog--wide {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .gov-agent-composer {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.management-health-card {
+  padding: var(--ds-space-200, 16px);
+  border: 1px solid var(--ds-border, #091e424f);
+  border-left-width: 4px;
+  border-radius: var(--ds-radius-large, 8px);
+  background: var(--ds-surface, #ffffff);
+}
+
+.management-health-card--healthy {
+  border-left-color: var(--ds-border-success, #22a06b);
+}
+
+.management-health-card--degraded {
+  border-left-color: var(--ds-border-warning, #b38600);
+}
+
+.management-health-card--unhealthy {
+  border-left-color: var(--ds-border-danger, #e34935);
+}
+
+.management-health-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100, 8px);
+}
+
+.management-health-card__head h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--ds-text, #172b4d);
+}
+
+.management-health-card__status {
+  margin-top: var(--ds-space-100, 8px);
+  color: var(--ds-text-subtle, #44546f);
+  font-size: 0.85rem;
+}

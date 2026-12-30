@@ -3,7 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ComponentType, ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
+import AtlasButton from "@atlaskit/button/default/button";
+import ModalDialog, { ModalBody, ModalHeader, ModalTitle } from "@atlaskit/modal-dialog";
 import {
   Activity,
   Bot,
@@ -17,15 +19,6 @@ import {
 } from "lucide-react";
 import { AccountMenu } from "@/components/admin/account-menu";
 import { ManagementBreadcrumbs } from "@/components/admin/breadcrumbs";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import {
   Sidebar,
   SidebarContent,
@@ -125,6 +118,7 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
   const workspaceName = institution?.name ?? "Gov-Agent";
   const workspaceLogoUrl = institution?.logoUrl ?? null;
   const pathname = usePathname();
+  const [helpOpen, setHelpOpen] = useState(false);
   const items = navigation(scope, institution?.slug);
   const secondaryItems = scope === "workspace" ? secondaryNavigation(institution?.slug) : [];
   const allItems = [...items, ...secondaryItems];
@@ -231,20 +225,34 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
             >
               <ManagementBreadcrumbs institution={institution} />
             </div>
-            <Dialog>
-              <DialogTrigger render={<Button variant="ghost" aria-label="Bantuan" />}>
+            <AtlasButton
+              appearance="subtle"
+              aria-label="Bantuan"
+              onClick={() => {
+                setHelpOpen(true);
+              }}
+            >
+              <span className="management-help-label">
                 <CircleHelp aria-hidden="true" />
                 <span className="hidden md:inline">{t("ui.bantuan.a19b1c96")}</span>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>{t("ui.bantuan-manajemen.21b8ca9f")}</DialogTitle>
-                  <DialogDescription>
-                    {t("ui.gunakan-navigasi-kontekstual-unt.cc6eb97a")}
-                  </DialogDescription>
-                </DialogHeader>
-              </DialogContent>
-            </Dialog>
+              </span>
+            </AtlasButton>
+            {helpOpen ? (
+              <ModalDialog
+                label={t("ui.bantuan-manajemen.21b8ca9f")}
+                onClose={() => {
+                  setHelpOpen(false);
+                }}
+                shouldReturnFocus
+              >
+                <ModalHeader hasCloseButton closeButtonLabel="Close">
+                  <ModalTitle>{t("ui.bantuan-manajemen.21b8ca9f")}</ModalTitle>
+                </ModalHeader>
+                <ModalBody>
+                  <p>{t("ui.gunakan-navigasi-kontekstual-unt.cc6eb97a")}</p>
+                </ModalBody>
+              </ModalDialog>
+            ) : null}
             <AccountMenu actor={actor} />
           </header>
           <div className="management-canvas">{children}</div>
