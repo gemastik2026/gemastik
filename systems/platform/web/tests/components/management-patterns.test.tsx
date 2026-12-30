@@ -18,8 +18,6 @@ describe("management page patterns", () => {
     );
     const heading = screen.getByRole("heading", { level: 1, name: "Agent & Skill" });
     expect(heading).toBeInTheDocument();
-    expect(heading).toHaveClass("text-2xl");
-    expect(heading).not.toHaveClass("md:text-3xl");
     expect(heading.closest("header")).not.toHaveClass("management-frame");
     expect(screen.getAllByRole("button", { name: "Buat agent" })).toHaveLength(1);
   });

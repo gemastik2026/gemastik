@@ -497,18 +497,19 @@ function JobView({
             {results.map((result) => {
               const label = result.title ?? result.canonicalUrl;
               return (
-                <button
+                <Button
                   key={result.id}
                   type="button"
+                  variant="outline"
                   aria-pressed={result.id === selected?.id}
                   onClick={() => {
                     setSelection({ key: selectionKey, id: result.id });
                   }}
-                  className="flex min-w-0 items-center gap-2 rounded-lg border border-input px-3 py-2 text-left text-sm transition-colors hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5"
+                  className="min-w-0 justify-start py-2 text-left"
                 >
                   <span className="min-w-0 flex-1 truncate">{label}</span>
                   <span className="shrink-0 text-xs text-muted-foreground">{result.state}</span>
-                </button>
+                </Button>
               );
             })}
           </div>

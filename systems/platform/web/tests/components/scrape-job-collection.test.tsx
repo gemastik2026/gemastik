@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+﻿import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ScrapeJobCollection,
@@ -123,13 +123,11 @@ describe("ScrapeJobCollection", () => {
       />,
     );
 
-    const filter = screen.getByRole<HTMLSelectElement>("combobox", { name: "Pemilik" });
-    expect(filter).toHaveValue("20000000-0000-4000-8000-000000000001");
-    expect(Array.from(filter.options).map((option) => option.textContent)).toEqual([
-      "Semua",
-      "Platform",
-      "Acme · Aktif",
-    ]);
+    const filter = screen.getByRole("combobox", { name: "Pemilik" });
+    expect(filter.closest("[class*='-container']")?.textContent).toContain("Acme");
+    expect(document.querySelector<HTMLInputElement>('input[name="owner"]')).toHaveValue(
+      "20000000-0000-4000-8000-000000000001",
+    );
     expect(screen.getAllByText("Platform").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Acme · Aktif").length).toBeGreaterThan(0);
   });
@@ -200,8 +198,16 @@ describe("ScrapeJobCollection", () => {
     const reviewChip = screen.getByRole("link", { name: "Needs review 1" });
     expect(reviewChip).toHaveAttribute("href", expect.stringContaining("state=needs_review"));
 
-    expect(screen.getByLabelText("Operation")).toHaveValue("crawl");
-    expect(screen.getByLabelText("State")).toHaveValue("");
+    expect(
+      screen.getByLabelText("Operation").closest("[class*='-container']")?.textContent,
+    ).toContain("Crawl");
+    expect(document.querySelector<HTMLInputElement>('input[name="operation"]')).toHaveValue(
+      "crawl",
+    );
+    expect(screen.getByLabelText("State").closest("[class*='-container']")?.textContent).toContain(
+      "All states",
+    );
+    expect(document.querySelector<HTMLInputElement>('input[name="state"]')).toHaveValue("");
     expect(screen.getByLabelText("Cari pekerjaan")).toHaveValue("kominfo");
   });
 

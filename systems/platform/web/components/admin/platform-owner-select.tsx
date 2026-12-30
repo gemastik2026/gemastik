@@ -1,5 +1,6 @@
 "use client";
 
+import { AdsSelect } from "@/components/ui/ads-select";
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 
 export type PlatformOwnerOption = {
@@ -20,7 +21,7 @@ export function PlatformOwnerSelect({
   label = "Pemilik resource",
   description = "Resource baru akan dibuat pada owner ini.",
   disabled = false,
-  placeholder,
+  placeholder = "Pilih pemilik resource",
 }: {
   value: PlatformOwnerRequest | null;
   options: PlatformOwnerOption[];
@@ -31,13 +32,12 @@ export function PlatformOwnerSelect({
   placeholder?: string | undefined;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm font-medium">
-      {label}
-      <select
-        aria-label={label}
+    <div className="flex flex-col gap-1.5 text-sm font-medium">
+      <span>{label}</span>
+      <AdsSelect
+        ariaLabel={label}
         value={valueForRequest(value)}
-        onChange={(event) => {
-          const next = event.currentTarget.value;
+        onChange={(next) => {
           if (!next) return;
           onChange(
             next === "platform"
@@ -45,22 +45,15 @@ export function PlatformOwnerSelect({
               : { kind: "institution", institutionId: next },
           );
         }}
-        disabled={disabled}
-        required={Boolean(placeholder)}
-        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors"
-      >
-        {placeholder ? (
-          <option value="" disabled>
-            {placeholder}
-          </option>
-        ) : null}
-        {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        options={options.map((option) => ({
+          value: option.value,
+          label: option.label,
+          isDisabled: option.disabled,
+        }))}
+        placeholder={placeholder}
+        isDisabled={disabled}
+      />
       <span className="text-xs font-normal text-muted-foreground">{description}</span>
-    </label>
+    </div>
   );
 }

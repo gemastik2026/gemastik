@@ -4,6 +4,7 @@ import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { PageState } from "@/components/admin/page-state";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { AdsSelect } from "@/components/ui/ads-select";
 import { paginationHref } from "@/lib/management/pagination";
 import {
   Table,
@@ -64,18 +65,19 @@ export function InstitutionCollection({
   }
 
   const statusFilter = (
-    <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-      {t("ui.status.bae7d5be")}
-      <select
+    <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+      <span>{t("ui.status.bae7d5be")}</span>
+      <AdsSelect
+        ariaLabel={t("ui.status.bae7d5be")}
         name="status"
         defaultValue={query.status || ""}
-        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors"
-      >
-        <option value="">{t("ui.semua.42c76592")}</option>
-        <option value="active">{t("ui.aktif.89f29d42")}</option>
-        <option value="inactive">{t("ui.nonaktif.609449ca")}</option>
-      </select>
-    </label>
+        options={[
+          { value: "", label: t("ui.semua.42c76592") },
+          { value: "active", label: t("ui.aktif.89f29d42") },
+          { value: "inactive", label: t("ui.nonaktif.609449ca") },
+        ]}
+      />
+    </div>
   );
 
   if (!items.length) {

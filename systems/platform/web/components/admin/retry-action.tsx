@@ -1,9 +1,8 @@
 "use client";
 
+import Button from "@atlaskit/button/default/button";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 
 export function RetryAction({ label = "Coba lagi" }: { label?: string | undefined }) {
   const router = useRouter();
@@ -11,15 +10,14 @@ export function RetryAction({ label = "Coba lagi" }: { label?: string | undefine
   return (
     <Button
       type="button"
-      variant="outline"
-      disabled={pending}
+      isDisabled={pending}
+      isLoading={pending}
       onClick={() => {
         startTransition(() => {
           router.refresh();
         });
       }}
     >
-      {pending ? <Spinner data-icon="inline-start" /> : null}
       {label}
     </Button>
   );

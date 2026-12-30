@@ -10,6 +10,7 @@ import { PageState } from "@/components/admin/page-state";
 import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
 import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
+import { AdsSelect } from "@/components/ui/ads-select";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -302,34 +303,35 @@ export function ScrapeJobCollection({
             {showOwner ? (
               <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} />
             ) : null}
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              {t("ui.operation.430d3207")}
-              <select
+            <div className="flex flex-col gap-1.5 text-sm font-medium">
+              <span>{t("ui.operation.430d3207")}</span>
+              <AdsSelect
+                ariaLabel={t("ui.operation.430d3207")}
                 name="operation"
                 defaultValue={query?.operation ?? ""}
-                className="flex h-9 w-44 rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
-              >
-                <option value="">{t("ui.all-operations.4dd3a4e6")}</option>
-                <option value="scrape">{t("ui.scrape.f5440146")}</option>
-                <option value="crawl">{t("ui.crawl.04a99fa9")}</option>
-                <option value="map">{t("ui.map.ab478f3e")}</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              {t("ui.state.a7250206")}
-              <select
+                options={[
+                  { value: "", label: t("ui.all-operations.4dd3a4e6") },
+                  { value: "scrape", label: t("ui.scrape.f5440146") },
+                  { value: "crawl", label: t("ui.crawl.04a99fa9") },
+                  { value: "map", label: t("ui.map.ab478f3e") },
+                ]}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5 text-sm font-medium">
+              <span>{t("ui.state.a7250206")}</span>
+              <AdsSelect
+                ariaLabel={t("ui.state.a7250206")}
                 name="state"
                 defaultValue={query?.state ?? ""}
-                className="flex h-9 w-44 rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
-              >
-                <option value="">{t("ui.all-states.1740d808")}</option>
-                {STATE_ORDER.map((state) => (
-                  <option key={state} value={state}>
-                    {STATE_LABELS[state]}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={[
+                  { value: "", label: t("ui.all-states.1740d808") },
+                  ...STATE_ORDER.map((state) => ({
+                    value: state,
+                    label: STATE_LABELS[state],
+                  })),
+                ]}
+              />
+            </div>
           </>
         }
       />

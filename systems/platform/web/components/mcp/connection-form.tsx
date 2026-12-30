@@ -5,14 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { AdsSelect } from "@/components/ui/ads-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -178,26 +171,15 @@ export function ConnectionForm({
         </Field>
         <Field>
           <FieldLabel htmlFor="mcp-auth">{t("ui.autentikasi.e01ccc02")}</FieldLabel>
-          <Select
+          <AdsSelect
+            id="mcp-auth"
+            ariaLabel="Autentikasi"
             value={authType}
-            onValueChange={(value) => {
+            onChange={(value) => {
               if (value === "none" || value === "bearer_token") setAuthType(value);
             }}
-            items={authItems}
-          >
-            <SelectTrigger id="mcp-auth" aria-label="Autentikasi">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {authItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value} data-value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            options={[...authItems]}
+          />
         </Field>
         {authType === "bearer_token" ? (
           <Field>

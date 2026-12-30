@@ -1,3 +1,6 @@
+"use client";
+
+import Heading from "@atlaskit/heading";
 import type { ReactNode } from "react";
 
 export function PageHeader({
@@ -15,7 +18,9 @@ export function PageHeader({
     <header className="management-page-header">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl leading-tight">{title}</h1>
+          <Heading as="h1" size="large">
+            {title}
+          </Heading>
           {status}
         </div>
         <p>{description}</p>

@@ -1,15 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
+import Breadcrumbs, { BreadcrumbsItem } from "@atlaskit/breadcrumbs";
+import { usePathname, useRouter } from "next/navigation";
 
 const platformRouteLabels: Record<string, string> = {
   platform: "Ringkasan",
@@ -38,6 +30,7 @@ export function ManagementBreadcrumbs({
   institution?: { slug: string; name: string } | undefined;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const segments = pathname.split("/").filter(Boolean);
   const routeLabels = institution ? workspaceRouteLabels : platformRouteLabels;
   const crumbs =
@@ -66,25 +59,20 @@ export function ManagementBreadcrumbs({
             }),
           ]
         : [];
+  if (crumbs.length === 0) return null;
   return (
-    <Breadcrumb aria-label="Breadcrumb">
-      <BreadcrumbList>
-        {crumbs.map((crumb, index) => {
-          const current = index === crumbs.length - 1;
-          return (
-            <span className="contents" key={crumb.href}>
-              <BreadcrumbItem>
-                {current ? (
-                  <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-                ) : (
-                  <BreadcrumbLink render={<Link href={crumb.href} />}>{crumb.label}</BreadcrumbLink>
-                )}
-              </BreadcrumbItem>
-              {!current ? <BreadcrumbSeparator /> : null}
-            </span>
-          );
-        })}
-      </BreadcrumbList>
-    </Breadcrumb>
+    <Breadcrumbs label="Breadcrumb">
+      {crumbs.map((crumb) => (
+        <BreadcrumbsItem
+          key={crumb.href}
+          text={crumb.label}
+          href={crumb.href}
+          onClick={(event) => {
+            event.preventDefault();
+            router.push(crumb.href);
+          }}
+        />
+      ))}
+    </Breadcrumbs>
   );
 }

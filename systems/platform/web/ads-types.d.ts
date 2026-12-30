@@ -13,4 +13,8 @@ declare global {
   }
 }
 
+declare module "react" {
+  type ReactChild = ReactNode;
+}
+
 export {};
