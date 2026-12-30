@@ -15,10 +15,13 @@ function Alert({
   return createElement(
     "div",
     Object.assign({ "data-slot": "alert", role: "alert", className: cn(className) }, props),
-    createElement(SectionMessage, {
-      appearance: variant === "destructive" ? "error" : "information",
-      children,
-    }),
+    createElement(
+      SectionMessage,
+      Object.assign(
+        { appearance: variant === "destructive" ? ("error" as const) : ("information" as const) },
+        { children },
+      ),
+    ),
   );
 }
 

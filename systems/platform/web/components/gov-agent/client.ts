@@ -210,7 +210,6 @@ export async function sendTurn(
       if (done) {
         buffer += decoder.decode();
         if (buffer.trim()) processLine(buffer);
-        buffer = "";
         break;
       }
       buffer += decoder.decode(value, { stream: true });
