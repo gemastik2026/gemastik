@@ -38,6 +38,13 @@ import {
   type StreamEvent,
   type TurnRequest,
 } from "../contracts";
+import {
+  assembleKnowledgeAnswer,
+  hasValidKnowledgeMarker,
+  PublicTextFilter,
+  type KnowledgeSection,
+  type KnowledgeToolResult,
+} from "./knowledge-answer";
 import { ensureAgentsSdkBootstrap, govAgentModelInstance } from "./sdk-bootstrap";
 import { mapSdkStreamEvent } from "./stream-mapper";
 import { toGovAgentStreamToolName } from "./tool-names";
@@ -135,26 +142,6 @@ type LoadedAttachment = {
 type TurnSink = {
   emit(event: StreamEvent): void;
   flush(): Promise<void>;
-};
-
-type KnowledgeClaim = {
-  id: string;
-  text: string;
-  evidenceIds: string[];
-  citations: Citation[];
-};
-
-type KnowledgeSection = {
-  id: string;
-  heading: string;
-  claims: KnowledgeClaim[];
-};
-
-type KnowledgeToolResult = {
-  status: "answered" | "partial" | "no_evidence" | "unavailable" | "forbidden" | "budget_exhausted";
-  sections: KnowledgeSection[];
-  unanswered: string[];
-  message?: string | undefined;
 };
 
 type ServiceUnavailableResult = {
@@ -326,6 +313,52 @@ function mcpErrorToolName(error: unknown): string {
 
 const NO_EVIDENCE_TEXT =
   "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.";
+
+const ANSWER_WRITER_RULES = [
+  "## Tahap penulisan jawaban akhir",
+  "- Kamu tidak memiliki tool pada tahap ini. Jangan memanggil tool dan jangan mengaku sedang memanggil tool.",
+  "- Susun satu jawaban akhir berbahasa Indonesia yang ramah dan jelas untuk warga berdasarkan pertanyaan warga, riwayat, dan hasil tool yang diberikan.",
+  "- Jangan menampilkan penalaran internal, nama tool, argumen tool, kode kesalahan internal, UUID, serviceId, skillId, atau identifier internal lain.",
+  "- Jangan menyalin ulang seluruh keluaran tool mentah. Ambil fakta yang relevan saja.",
+  "- Untuk fakta yang berasal dari knowledge_search, gunakan penanda persis [[idKlaim]] yang sah dari hasil knowledge_search atau tulis klaim yang setia; jangan mengarang nomor sitasi.",
+  "- Jangan menyatakan pengajuan atau transaksi sudah dikirim kecuali ada bukti hasil resmi yang tersedia.",
+].join("\n");
+
+type SdkAnswer = {
+  text: string;
+  citations: Citation[];
+  streamed: boolean;
+};
+
+function rawItemOf(item: unknown): Record<string, unknown> | null {
+  if (!isRecord(item)) return null;
+  const raw = item["rawItem"];
+  return isRecord(raw) ? raw : null;
+}
+
+function splitPublicChunks(value: string, maxLength = 512): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  for (const character of value) {
+    if (current.length + character.length > maxLength && current.length > 0) {
+      chunks.push(current);
+      current = "";
+    }
+    current += character;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+function toolOutputText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === undefined || value === null) return "";
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "";
+  }
+}
 
 const SERVICE_SEARCH_RULES = [
   "## Katalog dan penawaran layanan",
@@ -897,6 +930,7 @@ export class AgentRuntimeService {
     agent: Agent;
     servers: ReturnType<AgentMcpLoader["mcpServer"]>[];
     submitToolNames: Set<string>;
+    writerInstructions: string;
   } {
     const { control, sink } = input;
     const toolsForInstructions = input.connections.flatMap((connection) => connection.tools);
@@ -1952,16 +1986,17 @@ export class AgentRuntimeService {
       .filter((connection) => connection.readOnlyTools.length > 0)
       .map((connection) => this.mcp.mcpServer(connection));
 
+    const instructions = this.compileInstructions({
+      agent: input.agent,
+      catalog: input.catalog,
+      tools: toolsForInstructions,
+      activeService: input.activeService,
+      plan: input.plan,
+      form: input.form,
+    });
     const agent = new Agent({
       name: "gov-conversation-agent",
-      instructions: this.compileInstructions({
-        agent: input.agent,
-        catalog: input.catalog,
-        tools: toolsForInstructions,
-        activeService: input.activeService,
-        plan: input.plan,
-        form: input.form,
-      }),
+      instructions,
       model: govAgentModelInstance(),
       modelSettings: {
         temperature: 0,
@@ -1987,6 +2022,7 @@ export class AgentRuntimeService {
       agent,
       servers,
       submitToolNames: new Set(transactionTools.map((transaction) => transaction.platformToolName)),
+      writerInstructions: `${input.agent.instructions}\n\n${ANSWER_WRITER_RULES}`,
     };
   }
 
@@ -2091,150 +2127,21 @@ export class AgentRuntimeService {
     }
   }
 
-  private assembleKnowledgeAnswer(
-    modelText: string,
-    results: KnowledgeToolResult[],
-  ): { text: string; citations: Citation[] } {
-    const claims = new Map<string, KnowledgeClaim>();
-    const sectionClaims: Array<{ heading: string; claims: KnowledgeClaim[] }> = [];
-    const limitations: string[] = [];
-    for (const result of results) {
-      if (result.message && result.sections.length === 0) limitations.push(result.message);
-      for (const section of result.sections) {
-        const sectionList: KnowledgeClaim[] = [];
-        for (const claim of section.claims) {
-          claims.set(claim.id, claim);
-          sectionList.push(claim);
-        }
-        if (sectionList.length > 0) {
-          sectionClaims.push({ heading: section.heading, claims: sectionList });
-        }
-      }
-      limitations.push(...result.unanswered);
-    }
-    const numbering = new Map<string, { citation: Citation; referenceId: string }>();
-    const used = new Set<string>();
-    const marker = (claim: KnowledgeClaim): string => {
-      const numbers: string[] = [];
-      for (const citation of claim.citations) {
-        const key = `${citation.sourceId}:${String(citation.location["revisionId"] ?? "")}:${String(
-          citation.location["documentKey"] ?? "",
-        )}`;
-        let entry = numbering.get(key);
-        if (!entry) {
-          const referenceId = String(numbering.size + 1);
-          entry = { citation: { ...citation, referenceId }, referenceId };
-          numbering.set(key, entry);
-        }
-        numbers.push(entry.referenceId);
-      }
-      return [...new Set(numbers)].map((number) => `[${number}]`).join("");
-    };
-    const resultCitations = (): Citation[] =>
-      [...numbering.values()].map((entry) => entry.citation);
-
-    const markerPattern = /\[\[((?:[^\]]|\](?!\]))+)\]\]/g;
-    const matchedMarker = { value: false };
-    const replaced = modelText.replace(markerPattern, (_whole, inner: string) => {
-      const ids = [...inner.matchAll(/k[0-9]+(?:\.[0-9]+)+/gi)].map((match) =>
-        match[0].toUpperCase(),
-      );
-      const residue = inner.replace(/k[0-9]+(?:\.[0-9]+)+/gi, "").replace(/[\s,[\]/;]+/g, "");
-      if (ids.length === 0 || residue.length > 0) return "";
-      const resolved = ids.map((id) => claims.get(id));
-      if (resolved.some((claim) => !claim)) return "";
-      matchedMarker.value = true;
-      return "";
-    });
-
-    const uniqueLimitations = [...new Set(limitations)];
-    if (matchedMarker.value) {
-      const groups: Array<{ heading: string; claims: KnowledgeClaim[] }> = [];
-      const groupByHeading = new Map<string, (typeof groups)[number]>();
-      const seenClaims = new Set<string>();
-      for (const section of sectionClaims) {
-        let group = groupByHeading.get(section.heading);
-        if (!group) {
-          group = { heading: section.heading, claims: [] };
-          groupByHeading.set(section.heading, group);
-          groups.push(group);
-        }
-        for (const claim of section.claims) {
-          if (seenClaims.has(claim.id)) continue;
-          seenClaims.add(claim.id);
-          group.claims.push(claim);
-        }
-      }
-      const assembled = groups
-        .filter((group) => group.claims.length > 0)
-        .map((group) => {
-          const body = group.claims
-            .map((claim) => {
-              used.add(claim.id);
-              return `${claim.text} ${marker(claim)}`.trim();
-            })
-            .join(" ");
-          return group.heading ? `**${group.heading}**\n${body}` : body;
-        });
-      if (uniqueLimitations.length > 0) {
-        assembled.push(`Catatan keterbatasan: ${uniqueLimitations.join(" ")}`);
-      }
-      return {
-        text: assembled.join("\n\n").trim() || NO_EVIDENCE_TEXT,
-        citations: resultCitations(),
-      };
-    }
-
-    let replacedByText = replaced;
-    for (const claim of claims.values()) {
-      if (!claim.text || !replacedByText.includes(claim.text)) continue;
-      used.add(claim.id);
-      replacedByText = replacedByText.replace(claim.text, `${claim.text} ${marker(claim)}`.trim());
-    }
-    if (used.size > 0) {
-      return {
-        text: [replacedByText.trim(), ...uniqueLimitations.map((item) => `Catatan: ${item}`)]
-          .filter(Boolean)
-          .join("\n\n"),
-        citations: resultCitations(),
-      };
-    }
-
-    if (sectionClaims.length === 0) {
-      return {
-        text: modelText.trim() || uniqueLimitations[0] || NO_EVIDENCE_TEXT,
-        citations: [],
-      };
-    }
-
-    const assembled = sectionClaims.map((section) => {
-      const body = section.claims
-        .map((claim) => {
-          used.add(claim.id);
-          return `${claim.text} ${marker(claim)}`.trim();
-        })
-        .join(" ");
-      return section.heading ? `**${section.heading}**\n${body}` : body;
-    });
-    if (uniqueLimitations.length > 0) {
-      assembled.push(`Catatan keterbatasan: ${uniqueLimitations.join(" ")}`);
-    }
-    return { text: assembled.join("\n\n"), citations: resultCitations() };
-  }
-
   private async runSdk(input: {
     agent: Agent;
     servers: ReturnType<AgentMcpLoader["mcpServer"]>[];
     submitToolNames: Set<string>;
+    writerInstructions: string;
     history: Array<{ role: "user" | "assistant"; content: string; attachmentIds: string[] }>;
     conversationId: string;
     currentText: string;
+    writerText: string;
     currentAttachments: LoadedAttachment[];
     includeImages: boolean;
     signal: AbortSignal;
     sink: TurnSink;
     control: RunControl;
-  }): Promise<string> {
+  }): Promise<SdkAnswer> {
     const history: AgentInputItem[] = [];
     for (const message of input.history) {
       if (message.role === "assistant") {
@@ -2262,6 +2169,8 @@ export class AgentRuntimeService {
       await Promise.all(input.servers.map((server) => server.connect()));
       let currentInput = current;
       let attempts = 0;
+      let phaseOutput = "";
+      const toolOutputs: Array<{ name: string; output: string }> = [];
       for (;;) {
         try {
           const stream = await run(input.agent, [...history, currentInput], {
@@ -2269,7 +2178,33 @@ export class AgentRuntimeService {
             maxTurns: this.config.GOV_AGENT_MAX_TOOL_STEPS,
             signal: input.signal,
           });
+          const callNames = new Map<string, string>();
+          toolOutputs.length = 0;
           for await (const event of stream as AsyncIterable<RunStreamEvent>) {
+            if (event.type === "run_item_stream_event") {
+              const itemEvent = event as RunStreamEvent & {
+                name?: string | undefined;
+                item?: unknown;
+              };
+              const raw = rawItemOf(itemEvent.item);
+              if (itemEvent.name === "tool_called" && raw) {
+                const name = typeof raw["name"] === "string" ? raw["name"] : null;
+                const callId =
+                  typeof raw["callId"] === "string"
+                    ? raw["callId"]
+                    : typeof raw["id"] === "string"
+                      ? raw["id"]
+                      : null;
+                if (name && callId) callNames.set(callId, name);
+              } else if (itemEvent.name === "tool_output" && raw) {
+                const callId = typeof raw["callId"] === "string" ? raw["callId"] : null;
+                const name =
+                  typeof raw["name"] === "string"
+                    ? raw["name"]
+                    : ((callId ? callNames.get(callId) : undefined) ?? "tool");
+                toolOutputs.push({ name, output: toolOutputText(raw["output"]) });
+              }
+            }
             for (const mapped of mapSdkStreamEvent(event, { submitToolNames })) {
               if (mapped.type === "token") continue;
               input.sink.emit(mapped);
@@ -2283,7 +2218,8 @@ export class AgentRuntimeService {
               });
             }
           }
-          return typeof stream.finalOutput === "string" ? stream.finalOutput : "";
+          phaseOutput = typeof stream.finalOutput === "string" ? stream.finalOutput : "";
+          break;
         } catch (error) {
           const message = error instanceof Error ? error.message : "";
           const unknownTool =
@@ -2304,6 +2240,117 @@ export class AgentRuntimeService {
           });
         }
       }
+
+      if (input.control.pendingPrompt) {
+        return { text: phaseOutput, citations: [], streamed: false };
+      }
+
+      const writerCurrent = this.modelInput({
+        text: input.writerText,
+        attachments: input.currentAttachments,
+        includeImages: input.includeImages,
+      });
+      const writerHistory: AgentInputItem[] = [...history, writerCurrent];
+      if (toolOutputs.length > 0) {
+        const summaries = toolOutputs
+          .map(
+            (entry, index) =>
+              `[Hasil tool ${String(index + 1)}: ${entry.name}]\n${entry.output}\n[/Hasil tool ${String(index + 1)}]`,
+          )
+          .join("\n\n");
+        writerHistory.push({
+          type: "message",
+          role: "user",
+          content: [
+            {
+              type: "input_text",
+              text: `Berikut hasil tool internal untuk disusun menjadi jawaban akhir warga. Jangan menampilkan nama tool, argumen, atau identifier internal. Gunakan hanya fakta relevan untuk pertanyaan warga.\n\n${summaries}`,
+            },
+          ],
+        });
+      }
+
+      const writerAgent = new Agent({
+        name: "gov-answer-writer",
+        instructions: input.writerInstructions,
+        model: govAgentModelInstance(),
+        modelSettings: { temperature: 0 },
+      });
+      const knowledgeResults = input.control.knowledgeResults;
+      const useKnowledge = knowledgeResults.length > 0 && !input.control.serviceFailure;
+      const writerStream = await run(writerAgent, writerHistory, {
+        stream: true,
+        maxTurns: 1,
+        signal: input.signal,
+      });
+      let rawText = "";
+      let emittedText = "";
+      let streamedCitations: Citation[] = [];
+      const emitChunks = (value: string): void => {
+        for (const chunk of splitPublicChunks(value)) {
+          input.sink.emit({ version: 1, type: "token", delta: chunk });
+          input.control.streamedChars += chunk.length;
+          emittedText += chunk;
+        }
+      };
+      const emitCitations = (values: Citation[]): void => {
+        for (const citation of values) {
+          input.sink.emit({ version: 1, type: "citation", citation });
+        }
+        streamedCitations = values;
+      };
+
+      if (useKnowledge) {
+        const assembledResults: Array<ReturnType<typeof assembleKnowledgeAnswer>> = [];
+        const tryAssemble = (): void => {
+          if (assembledResults.length > 0 || !hasValidKnowledgeMarker(rawText, knowledgeResults)) {
+            return;
+          }
+          const result = assembleKnowledgeAnswer(rawText, knowledgeResults);
+          assembledResults.push(result);
+          emitCitations(result.citations);
+          emitChunks(result.text);
+        };
+        for await (const event of writerStream as AsyncIterable<RunStreamEvent>) {
+          for (const mapped of mapSdkStreamEvent(event)) {
+            if (mapped.type !== "token") continue;
+            rawText += mapped.delta;
+            tryAssemble();
+          }
+        }
+        await writerStream.completed;
+        if (!rawText && typeof writerStream.finalOutput === "string") {
+          rawText = writerStream.finalOutput;
+        }
+        if (assembledResults.length === 0) {
+          const result = assembleKnowledgeAnswer(rawText, knowledgeResults);
+          assembledResults.push(result);
+          emitCitations(result.citations);
+          emitChunks(result.text);
+        }
+        const finalAssembled = assembledResults[0];
+        if (!finalAssembled) throw new Error("ASSEMBLED_ANSWER_MISSING");
+        return { text: finalAssembled.text, citations: streamedCitations, streamed: true };
+      }
+
+      const filter = new PublicTextFilter();
+      for await (const event of writerStream as AsyncIterable<RunStreamEvent>) {
+        for (const mapped of mapSdkStreamEvent(event)) {
+          if (mapped.type !== "token") continue;
+          rawText += mapped.delta;
+          const safe = filter.push(mapped.delta);
+          if (safe) emitChunks(safe);
+        }
+      }
+      await writerStream.completed;
+      if (!rawText && typeof writerStream.finalOutput === "string") {
+        rawText = writerStream.finalOutput;
+        const safe = filter.push(rawText);
+        if (safe) emitChunks(safe);
+      }
+      const tail = filter.flush();
+      if (tail) emitChunks(tail);
+      return { text: emittedText, citations: [], streamed: true };
     } finally {
       await Promise.allSettled(input.servers.map((server) => server.close()));
     }
@@ -2629,7 +2676,7 @@ export class AgentRuntimeService {
       version: 1,
       type: "error",
       code: "MUTATION_UNKNOWN",
-      retryable: true,
+      retryable: false,
     });
     return {
       status: "unknown",
@@ -2894,6 +2941,7 @@ export class AgentRuntimeService {
     let gate: GateState = savedGate;
     let publicState: PublicWorkflowState;
     let assistantText = "";
+    let assistantTextStreamed = false;
     let rawUuidCount = 0;
     let rawBracketUuidCount = 0;
     let citations: Citation[] = [];
@@ -3562,21 +3610,26 @@ export class AgentRuntimeService {
         const serviceNote = activeEntry
           ? `${pendingOfferNote}${this.draftNote(activeOperation, liveForm)}${gateNote}`
           : pendingOfferNote;
-        assistantText = await this.runSdk({
+        const sdkAnswer = await this.runSdk({
           agent: built.agent,
           servers: built.servers,
           submitToolNames: built.submitToolNames,
+          writerInstructions: built.writerInstructions,
           history,
           conversationId: input.conversationId,
           currentText: `${userMessageText}${formContextNote}${
             formAssist ? this.formAssistInstruction(formAssist) : ""
           }${serviceNote}${accessNotice ? `\n\n${accessNotice}` : ""}${reconciliationNote}${ticketNote}`,
+          writerText: userMessageText,
           currentAttachments: attachments,
           includeImages: activeService === null,
           signal: input.signal,
           sink,
           control,
         });
+        assistantText = sdkAnswer.text;
+        assistantTextStreamed = sdkAnswer.streamed;
+        citations = sdkAnswer.citations;
 
         const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
         rawUuidCount = (assistantText.match(uuidPattern) ?? []).length;
@@ -3607,11 +3660,14 @@ export class AgentRuntimeService {
               control.serviceFailure,
               control.serviceFailurePreviousName,
             );
+            assistantTextStreamed = false;
           }
         } else if (control.knowledgeResults.length > 0) {
-          const assembled = this.assembleKnowledgeAnswer(assistantText, control.knowledgeResults);
-          assistantText = assembled.text;
-          citations = assembled.citations;
+          if (!assistantTextStreamed) {
+            const assembled = assembleKnowledgeAnswer(assistantText, control.knowledgeResults);
+            assistantText = assembled.text;
+            citations = assembled.citations;
+          }
         } else if (control.handoff) {
           publicState = "handoff";
           gate = initialGateState();
@@ -3702,12 +3758,16 @@ export class AgentRuntimeService {
       }
     }
 
-    if (!failed && !control.pendingPrompt && assistantText.trim().length > 0) {
+    if (
+      !failed &&
+      !control.pendingPrompt &&
+      !assistantTextStreamed &&
+      assistantText.trim().length > 0
+    ) {
       for (const citation of citations) {
         sink.emit({ version: 1, type: "citation", citation });
       }
-      for (let offset = 0; offset < assistantText.length; offset += 4_096) {
-        const delta = assistantText.slice(offset, offset + 4_096);
+      for (const delta of splitPublicChunks(assistantText)) {
         sink.emit({ version: 1, type: "token", delta });
         control.streamedChars += delta.length;
       }
