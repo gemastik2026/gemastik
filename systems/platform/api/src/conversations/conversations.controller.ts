@@ -146,15 +146,98 @@ export class ConversationsController {
 
     const correlationId = crypto.randomUUID();
     const abort = new AbortController();
-    request.on("close", () => {
+    const onClose = () => {
+      if (!response.writableFinished) abort.abort();
+    };
+    const onError = () => {
       abort.abort();
-    });
+    };
+    response.once("close", onClose);
+    response.once("error", onError);
+    request.once("aborted", onClose);
 
     response.status(200);
     response.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
-    response.setHeader("Cache-Control", "private, no-store");
+    response.setHeader("Cache-Control", "private, no-store, no-transform");
+    response.setHeader("X-Accel-Buffering", "no");
     response.setHeader("X-Correlation-Id", correlationId);
     response.flushHeaders();
+
+    const queue: string[] = [];
+    const waiters: Array<() => void> = [];
+    let blocked = false;
+    let closed = false;
+    const drainState: { cleanup: (() => void) | null } = { cleanup: null };
+    const notifyFlush = () => {
+      if (blocked || (queue.length > 0 && !closed)) return;
+      while (waiters.length > 0) waiters.shift()?.();
+    };
+    const pump = () => {
+      if (blocked || closed) return;
+      while (queue.length > 0) {
+        const chunk = queue.shift();
+        if (chunk === undefined) break;
+        const writable = response.write(chunk);
+        if (!writable) {
+          blocked = true;
+          const resume = () => {
+            blocked = false;
+            cleanup();
+            pump();
+            notifyFlush();
+          };
+          const fail = () => {
+            blocked = false;
+            queue.length = 0;
+            closed = true;
+            cleanup();
+            notifyFlush();
+          };
+          const cleanup = () => {
+            response.off("drain", resume);
+            response.off("close", fail);
+            response.off("error", fail);
+            drainState.cleanup = null;
+          };
+          drainState.cleanup = cleanup;
+          response.once("drain", resume);
+          response.once("close", fail);
+          response.once("error", fail);
+          return;
+        }
+      }
+      notifyFlush();
+    };
+    const write = (chunk: string) => {
+      if (closed || response.writableEnded) return;
+      queue.push(chunk);
+      const maxQueuedBytes = 512 * 1024;
+      if (queue.reduce((total, item) => total + item.length, 0) > maxQueuedBytes) {
+        abort.abort();
+        closed = true;
+        queue.length = 0;
+        notifyFlush();
+        return;
+      }
+      pump();
+    };
+    const flush = async () => {
+      pump();
+      if (queue.length === 0 && !blocked) {
+        const flushable = response as Response & { flush?: (() => void) | undefined };
+        if (typeof flushable.flush === "function") flushable.flush();
+        await new Promise<void>((resolve) => {
+          setImmediate(resolve);
+        });
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        waiters.push(resolve);
+        pump();
+      });
+      const flushable = response as Response & { flush?: (() => void) | undefined };
+      if (typeof flushable.flush === "function") flushable.flush();
+    };
 
     try {
       await this.conversations.runTurn({
@@ -163,19 +246,17 @@ export class ConversationsController {
         request: parsed.data,
         correlationId,
         signal: abort.signal,
-        write: (chunk) => response.write(chunk),
-        flush: async () =>
-          new Promise<void>((resolve) => {
-            const flushable = response as Response & { flush?: (() => void) | undefined };
-            if (typeof flushable.flush === "function") {
-              flushable.flush();
-              resolve();
-            } else {
-              setImmediate(resolve);
-            }
-          }),
+        write,
+        flush,
       });
     } finally {
+      closed = true;
+      queue.length = 0;
+      drainState.cleanup?.();
+      notifyFlush();
+      response.off("close", onClose);
+      response.off("error", onError);
+      request.off("aborted", onClose);
       if (!response.writableEnded) response.end();
     }
   }

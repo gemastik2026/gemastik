@@ -246,6 +246,195 @@ function openAiStreamFromNative(response: JsonRecord, model: string): string {
   return `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`;
 }
 
+function openAiStreamChunk(input: {
+  id: string;
+  created: number;
+  model: string;
+  delta: JsonRecord;
+  finishReason: string | null;
+  usage?: JsonRecord | undefined;
+}): string {
+  const chunk: JsonRecord = {
+    id: input.id,
+    object: "chat.completion.chunk",
+    created: input.created,
+    model: input.model,
+    choices: [
+      {
+        index: 0,
+        delta: input.delta,
+        finish_reason: input.finishReason,
+      },
+    ],
+  };
+  if (input.usage) chunk["usage"] = input.usage;
+  return `data: ${JSON.stringify(chunk)}\n\n`;
+}
+
+function streamToolCallsFromNative(value: unknown, nextIndex: () => number): JsonRecord[] {
+  if (!isArray(value)) return [];
+  const list: unknown[] = value;
+  const result: JsonRecord[] = [];
+  for (const candidate of list) {
+    if (!isRecord(candidate) || !isRecord(candidate["function"])) continue;
+    const fn = candidate["function"];
+    if (typeof fn["name"] !== "string" || fn["name"].length === 0) continue;
+    const rawArguments = fn["arguments"];
+    const args =
+      typeof rawArguments === "string" ? rawArguments : JSON.stringify(rawArguments ?? {});
+    const index = nextIndex();
+    const id =
+      typeof candidate["id"] === "string" && candidate["id"].length > 0
+        ? candidate["id"]
+        : `ollama-tool-call-${String(index + 1)}`;
+    result.push({
+      index,
+      id,
+      type: "function",
+      function: { name: fn["name"], arguments: args },
+    });
+  }
+  return result;
+}
+
+function openAiStreamResponseFromOllama(response: Response, model: string): Response {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("OLLAMA_STREAM_BODY_MISSING");
+  }
+  const decoder = new TextDecoder("utf-8");
+  const encoder = new TextEncoder();
+  const id = `ollama-${String(Date.now())}-${Math.random().toString(36).slice(2)}`;
+  const created = Math.floor(Date.now() / 1000);
+  let buffer = "";
+  let started = false;
+  let finished = false;
+  let toolCallIndex = 0;
+  let sawToolCalls = false;
+  let usage: JsonRecord | undefined;
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const enqueue = (chunk: string) => {
+        controller.enqueue(encoder.encode(chunk));
+      };
+      const processLine = (rawLine: string) => {
+        const line = rawLine.replace(/\r$/, "").trim();
+        if (!line) return;
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(line);
+        } catch {
+          throw new Error("OLLAMA_STREAM_INVALID_JSON");
+        }
+        if (!isRecord(parsed)) throw new Error("OLLAMA_STREAM_INVALID_CHUNK");
+        if (typeof parsed["error"] === "string") throw new Error(parsed["error"]);
+        const message = isRecord(parsed["message"]) ? parsed["message"] : {};
+        const delta: JsonRecord = {};
+        if (typeof message["content"] === "string" && message["content"].length > 0) {
+          delta["content"] = message["content"];
+        }
+        const streamedToolCalls = streamToolCallsFromNative(message["tool_calls"], () => {
+          const index = toolCallIndex;
+          toolCallIndex += 1;
+          return index;
+        });
+        if (streamedToolCalls.length > 0) {
+          sawToolCalls = true;
+          delta["tool_calls"] = streamedToolCalls;
+        }
+        const hasPayload = Object.keys(delta).length > 0;
+        if (hasPayload) {
+          if (!started) {
+            delta["role"] = "assistant";
+            started = true;
+          }
+          enqueue(
+            openAiStreamChunk({
+              id,
+              created,
+              model,
+              delta,
+              finishReason: null,
+            }),
+          );
+        }
+        const promptTokens = asFiniteNumber(parsed["prompt_eval_count"]);
+        const completionTokens = asFiniteNumber(parsed["eval_count"]);
+        if (promptTokens !== undefined || completionTokens !== undefined) {
+          const prompt = promptTokens ?? 0;
+          const completion = completionTokens ?? 0;
+          usage = {
+            prompt_tokens: prompt,
+            completion_tokens: completion,
+            total_tokens: prompt + completion,
+          };
+        }
+        if (parsed["done"] === true) {
+          const doneReason = typeof parsed["done_reason"] === "string" ? parsed["done_reason"] : "";
+          const finishReason =
+            doneReason === "length" ? "length" : sawToolCalls ? "tool_calls" : "stop";
+          enqueue(
+            openAiStreamChunk({
+              id,
+              created,
+              model,
+              delta: {},
+              finishReason,
+              usage,
+            }),
+          );
+          enqueue("data: [DONE]\n\n");
+          finished = true;
+        }
+      };
+
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) {
+            buffer += decoder.decode();
+            if (buffer.trim()) processLine(buffer);
+            buffer = "";
+            if (!finished) {
+              throw new Error("OLLAMA_STREAM_UNEXPECTED_EOF");
+            }
+            controller.close();
+            return;
+          }
+          buffer += decoder.decode(value, { stream: true });
+          for (;;) {
+            const newline = buffer.indexOf("\n");
+            if (newline < 0) break;
+            const line = buffer.slice(0, newline);
+            buffer = buffer.slice(newline + 1);
+            processLine(line);
+            if (finished) {
+              await reader.cancel().catch(() => undefined);
+              controller.close();
+              return;
+            }
+          }
+        }
+      } catch (error) {
+        try {
+          controller.error(error instanceof Error ? error : new Error(String(error)));
+        } catch {}
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason).catch(() => undefined);
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache",
+    },
+  });
+}
+
 function createBoundedOllamaFetch(
   baseUrl: string,
   contextLength: number,
@@ -285,34 +474,36 @@ function createBoundedOllamaFetch(
       if (value !== undefined) chatOptions[target] = value;
     }
 
+    const nativeFormat = nativeFormatFromOpenAi(body["response_format"] ?? body["format"]);
+    const streamRequested = body["stream"] === true;
+    const streamNative = streamRequested && nativeFormat === undefined;
     const nativeBody: JsonRecord = {
       model: body["model"],
       messages: nativeMessagesFromOpenAi(body["messages"]),
-      stream: false,
+      stream: streamNative,
       keep_alive: "5m",
       options: chatOptions,
     };
     if (body["tools"] !== undefined) nativeBody["tools"] = nativeToolsFromOpenAi(body["tools"]);
     if (body["tool_choice"] !== undefined) nativeBody["tool_choice"] = body["tool_choice"];
     if (body["tools"] !== undefined) nativeBody["think"] = true;
-    const nativeFormat = nativeFormatFromOpenAi(body["response_format"] ?? body["format"]);
     if (nativeFormat !== undefined) nativeBody["format"] = nativeFormat;
 
     const nativeResponse = await fetchImpl(`${baseUrl}/api/chat`, {
       ...requiredValue(init),
       body: JSON.stringify(nativeBody),
     });
-    const nativeText = await nativeResponse.text();
-    let nativeBodyResponse: JsonRecord = {};
-    try {
-      const parsed: unknown = JSON.parse(nativeText);
-      if (isRecord(parsed)) nativeBodyResponse = parsed;
-    } catch {
-      nativeBodyResponse = {
-        error: nativeText || "Ollama returned an invalid response",
-      };
-    }
     if (!nativeResponse.ok) {
+      const nativeText = await nativeResponse.text();
+      let nativeBodyResponse: JsonRecord = {};
+      try {
+        const parsed: unknown = JSON.parse(nativeText);
+        if (isRecord(parsed)) nativeBodyResponse = parsed;
+      } catch {
+        nativeBodyResponse = {
+          error: nativeText || "Ollama returned an invalid response",
+        };
+      }
       const { error: nativeError } = nativeBodyResponse;
       return new Response(
         JSON.stringify({
@@ -327,8 +518,21 @@ function createBoundedOllamaFetch(
         },
       );
     }
+    if (streamNative) {
+      return openAiStreamResponseFromOllama(nativeResponse, String(body["model"]));
+    }
+    const nativeText = await nativeResponse.text();
+    let nativeBodyResponse: JsonRecord = {};
+    try {
+      const parsed: unknown = JSON.parse(nativeText);
+      if (isRecord(parsed)) nativeBodyResponse = parsed;
+    } catch {
+      nativeBodyResponse = {
+        error: nativeText || "Ollama returned an invalid response",
+      };
+    }
     const openAiResponse = openAiResponseFromNative(nativeBodyResponse, String(body["model"]));
-    if (body["stream"] === true) {
+    if (streamRequested) {
       return new Response(openAiStreamFromNative(openAiResponse, String(body["model"])), {
         status: 200,
         headers: { "content-type": "text/event-stream" },
