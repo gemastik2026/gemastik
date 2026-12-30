@@ -7,6 +7,7 @@ import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
 import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { AdsSelect } from "@/components/ui/ads-select";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Table,
@@ -162,19 +163,20 @@ export function McpCollection({
             {ownerOptions?.length ? (
               <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} />
             ) : null}
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              {t("ui.status.bae7d5be")}
-              <select
+            <div className="flex flex-col gap-1.5 text-sm font-medium">
+              <span>{t("ui.status.bae7d5be")}</span>
+              <AdsSelect
+                ariaLabel={t("ui.status.bae7d5be")}
                 name="health"
                 defaultValue={health ?? ""}
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
-              >
-                <option value="">{t("ui.semua.42c76592")}</option>
-                <option value="healthy">{t("ui.sehat.fbdef746")}</option>
-                <option value="unhealthy">{t("ui.bermasalah.42e3efc5")}</option>
-                <option value="unknown">{t("ui.tidak-pasti.3705d721")}</option>
-              </select>
-            </label>
+                options={[
+                  { value: "", label: t("ui.semua.42c76592") },
+                  { value: "healthy", label: t("ui.sehat.fbdef746") },
+                  { value: "unhealthy", label: t("ui.bermasalah.42e3efc5") },
+                  { value: "unknown", label: t("ui.tidak-pasti.3705d721") },
+                ]}
+              />
+            </div>
           </>
         }
       />

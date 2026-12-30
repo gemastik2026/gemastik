@@ -1,38 +1,24 @@
 "use client";
 
-import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
+import ProgressBar from "@atlaskit/progress-bar";
+import type * as React from "react";
 import { cn } from "@/lib/utils";
-import { renderElement } from "@/lib/render-element";
-function Progress({ className, children, value, ...props }: ProgressPrimitive.Root.Props) {
-  return renderElement(
-    ProgressPrimitive.Root,
-    {
-      value: value,
-      "data-slot": "progress",
-      className: cn("flex flex-wrap gap-3", className),
-      ...props,
-    },
-    children,
-    <ProgressTrack>
-      <ProgressIndicator />
-    </ProgressTrack>,
+
+function Progress({
+  className,
+  value,
+  ...props
+}: Omit<React.ComponentProps<"div">, "value"> & { value?: number | null | undefined }) {
+  const numericValue = typeof value === "number" && Number.isFinite(value) ? value : null;
+  return (
+    <div data-slot="progress" className={cn("flex w-full", className)} {...props}>
+      <ProgressBar
+        ariaLabel="Kemajuan"
+        isIndeterminate={numericValue === null}
+        {...(numericValue === null ? {} : { value: Math.min(1, Math.max(0, numericValue / 100)) })}
+      />
+    </div>
   );
 }
-function ProgressTrack({ className, ...props }: ProgressPrimitive.Track.Props) {
-  return renderElement(ProgressPrimitive.Track, {
-    className: cn(
-      "relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted",
-      className,
-    ),
-    "data-slot": "progress-track",
-    ...props,
-  });
-}
-function ProgressIndicator({ className, ...props }: ProgressPrimitive.Indicator.Props) {
-  return renderElement(ProgressPrimitive.Indicator, {
-    "data-slot": "progress-indicator",
-    className: cn("h-full bg-primary transition-all", className),
-    ...props,
-  });
-}
+
 export { Progress };

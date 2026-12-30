@@ -1,57 +1,178 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@/lib/utils";
-import { renderElement } from "@/lib/render-element";
-const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary text-primary-foreground hover:bg-[#1558bc]",
-        outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
-        ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
-        destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
-        link: "text-primary underline-offset-4 hover:underline",
-      },
-      size: {
-        default:
-          "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        icon: "size-8",
-        "icon-xs":
-          "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm":
-          "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
-        "icon-lg": "size-9",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
-  },
-);
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  nativeButton,
-  render,
-  ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
-  return renderElement(ButtonPrimitive, {
-    "data-slot": "button",
-    className: cn(buttonVariants({ variant, size, className })),
-    nativeButton: nativeButton ?? !render,
-    render: render,
-    ...props,
-  });
+"use client";
+
+import AtlasButton from "@atlaskit/button/default/button";
+import LinkButton from "@atlaskit/button/link";
+import {
+  forwardRef,
+  isValidElement,
+  useCallback,
+  type ComponentProps,
+  type FocusEvent,
+  type ForwardedRef,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { isRecord } from "@/lib/validation";
+
+type ButtonVariant = "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+type ButtonSize = "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+
+type ButtonStyleProps = {
+  variant?: ButtonVariant | null | undefined;
+  size?: ButtonSize | null | undefined;
+  className?: string | undefined;
+};
+
+type NativeButtonProps = Omit<
+  ComponentProps<"button">,
+  "className" | "style" | "onClick" | "onFocus" | "onBlur" | "disabled"
+>;
+
+type ButtonProps = NativeButtonProps &
+  ButtonStyleProps & {
+    children?: ReactNode;
+    disabled?: boolean | undefined;
+    onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
+    onFocus?: ((event: FocusEvent<HTMLElement>) => void) | undefined;
+    onBlur?: ((event: FocusEvent<HTMLElement>) => void) | undefined;
+    render?: ReactElement | undefined;
+    nativeButton?: boolean | undefined;
+  };
+
+function appearanceFor(variant: ButtonVariant | null | undefined) {
+  if (variant === "destructive") return "danger" as const;
+  if (variant === "ghost" || variant === "link") return "subtle" as const;
+  if (variant === "outline" || variant === "secondary") return "default" as const;
+  return "primary" as const;
 }
+
+function variantClass(variant: ButtonVariant | null | undefined): string {
+  if (variant === "destructive") return "ads-button--danger";
+  if (variant === "ghost" || variant === "link") return "ads-button--subtle";
+  if (variant === "outline" || variant === "secondary") return "ads-button--default";
+  return "ads-button--primary";
+}
+
+function sizeClass(size: ButtonSize | null | undefined): string {
+  if (size === "sm" || size === "xs" || size === "icon-sm" || size === "icon-xs") {
+    return "ads-button--compact";
+  }
+  if (size === "icon" || size === "icon-lg") return "ads-button--icon";
+  return "";
+}
+
+function variantClassName(
+  variant: ButtonVariant | null | undefined,
+  size: ButtonSize | null | undefined,
+  className: string | undefined,
+): string {
+  return ["ads-button", variantClass(variant), sizeClass(size), className]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function buttonVariants(input: ButtonStyleProps = {}): string {
+  return variantClassName(input.variant ?? "default", input.size ?? "default", input.className);
+}
+
+function applyClassNames(node: Element | null, classNames: string): void {
+  if (!node) return;
+  node.setAttribute("data-slot", "button");
+  for (const name of classNames.split(/\s+/)) {
+    if (name) node.classList.add(name);
+  }
+}
+
+function assignRef<T>(ref: ForwardedRef<T>, node: T | null): void {
+  if (typeof ref === "function") ref(node);
+  else if (ref) ref.current = node;
+}
+
+function hasHref(render: ReactElement | undefined): { href: string; onClick: unknown } | null {
+  if (!isValidElement(render)) return null;
+  const renderProps: unknown = render.props;
+  if (!isRecord(renderProps)) return null;
+  const href = renderProps["href"];
+  if (typeof href !== "string") return null;
+  return { href, onClick: renderProps["onClick"] };
+}
+
+type EventHandler = (event: MouseEvent<HTMLElement>) => void;
+
+function isEventHandler(value: unknown): value is EventHandler {
+  return typeof value === "function";
+}
+
+function ButtonImpl(
+  {
+    className,
+    variant = "default",
+    size = "default",
+    nativeButton: _nativeButton,
+    render,
+    disabled,
+    children,
+    onClick,
+    onFocus,
+    onBlur,
+    type,
+    id,
+    title,
+    "aria-label": ariaLabel,
+    ...props
+  }: ButtonProps,
+  ref: ForwardedRef<HTMLButtonElement>,
+) {
+  const classNames = variantClassName(variant, size, className);
+  const mergedRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      assignRef(ref, node);
+      applyClassNames(node, classNames);
+    },
+    [classNames, ref],
+  );
+  const link = hasHref(render);
+  if (link) {
+    return (
+      <LinkButton
+        href={link.href}
+        role="button"
+        appearance={appearanceFor(variant)}
+        isDisabled={Boolean(disabled)}
+        {...(id !== undefined ? { id } : {})}
+        {...(title !== undefined ? { title } : {})}
+        {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
+        {...(onFocus ? { onFocus } : {})}
+        {...(onBlur ? { onBlur } : {})}
+        onClick={(event) => {
+          if (isEventHandler(link.onClick)) link.onClick(event);
+          onClick?.(event);
+        }}
+      >
+        {children}
+      </LinkButton>
+    );
+  }
+  const atlasProps: Record<string, unknown> = { ...props };
+  return (
+    <AtlasButton
+      {...atlasProps}
+      ref={mergedRef}
+      type={type ?? "button"}
+      appearance={appearanceFor(variant)}
+      isDisabled={Boolean(disabled)}
+      {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
+      onClick={(event) => {
+        onClick?.(event);
+      }}
+      {...(onFocus ? { onFocus } : {})}
+      {...(onBlur ? { onBlur } : {})}
+    >
+      {children}
+    </AtlasButton>
+  );
+}
+
+const Button = forwardRef<HTMLButtonElement, ButtonProps>(ButtonImpl);
 export { Button, buttonVariants };
