@@ -520,7 +520,6 @@ export function GovAgentDialog({
                           type="button"
                           className="topic-card"
                           disabled={isStreaming}
-                          aria-label={`${topic.title}: ${topic.description}`}
                           onClick={() => {
                             setAutoFollow(true);
                             onSend(topic.prompt);
