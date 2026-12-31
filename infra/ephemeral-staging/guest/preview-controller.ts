@@ -13,6 +13,7 @@ import type { PreviewBootstrapConfig, PreviewComposeConfig } from "./preview-boo
 
 const execFileAsync = promisify(execFile);
 const DEFAULT_BOOTSTRAP_FILE = "/run/gemastik-preview/bootstrap.json";
+const DEFAULT_DEPENDENCIES_FILE = "/run/gemastik-preview/deps.json";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -59,9 +60,47 @@ async function waitReady(check: { url: string; timeoutMs: number }): Promise<voi
   }
 }
 
-export async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapConfig> {
+export function parseDependencyState(file: string): {
+  ociArchives: Array<{ image: string; archive: string }>;
+} {
+  if (!existsSync(file)) throw new Error("Dependensi offline preview belum diverifikasi");
+  const raw: unknown = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+  if (!isRecord(raw) || raw["schemaVersion"] !== 1 || !Array.isArray(raw["ociArchives"])) {
+    throw new Error("State dependensi offline preview tidak valid");
+  }
+  const ociArchives: Array<{ image: string; archive: string }> = [];
+  for (const entry of raw["ociArchives"]) {
+    if (
+      !isRecord(entry) ||
+      typeof entry["image"] !== "string" ||
+      typeof entry["archive"] !== "string" ||
+      !path.isAbsolute(entry["archive"])
+    ) {
+      throw new Error("Entri OCI dependensi offline tidak valid");
+    }
+    ociArchives.push({ image: entry["image"], archive: entry["archive"] });
+  }
+  if (ociArchives.length === 0) throw new Error("Daftar OCI dependensi kosong");
+  return { ociArchives };
+}
+
+async function loadOfflineDependencies(stateFile: string): Promise<void> {
+  const state = parseDependencyState(stateFile);
+  for (const entry of state.ociArchives) {
+    if (!existsSync(entry.archive)) {
+      throw new Error(`Arsip OCI dependensi tidak ditemukan: ${entry.image}`);
+    }
+    await execFileAsync("docker", ["load", "--input", entry.archive], {
+      timeout: 10 * 60 * 1000,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  }
+}
+
+async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapConfig> {
   const config = validatePreviewBootstrap(input);
   verifyPreviewBootstrapFiles(config);
+  await loadOfflineDependencies(DEFAULT_DEPENDENCIES_FILE);
   const baseArgs = composeArgs(config, []);
   const rendered = await execFileAsync("docker", [...baseArgs, "config", "--format", "json"], {
     timeout: 60_000,
@@ -78,7 +117,7 @@ export async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBoot
   try {
     await execFileAsync(
       "docker",
-      [...baseArgs, "up", "-d", "--build", "--remove-orphans", "--wait"],
+      [...baseArgs, "up", "-d", "--build", "--pull", "never", "--remove-orphans", "--wait"],
       { timeout: 45 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 },
     );
     for (const check of config.readinessChecks) {

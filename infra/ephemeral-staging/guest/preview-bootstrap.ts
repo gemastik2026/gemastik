@@ -127,7 +127,12 @@ export function validatePreviewBootstrap(input: unknown): PreviewBootstrapConfig
         parsed.hostname === "platform-api" ||
         parsed.hostname === "ppid-api" ||
         parsed.hostname === "dukcapil-api" ||
-        parsed.hostname === "dpmptsp-api"
+        parsed.hostname === "dpmptsp-api" ||
+        parsed.hostname === "lightrag-adapter" ||
+        parsed.hostname === "mineru-api" ||
+        parsed.hostname === "firecrawl-api" ||
+        parsed.hostname === "ai-inference" ||
+        parsed.hostname === "ollama"
       )
     ) {
       fail("URL readiness bootstrap harus internal guest");
