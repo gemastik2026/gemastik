@@ -1218,7 +1218,6 @@ void test("API GitHub fetch membaca daftar commit status dengan paginasi dan cre
           {
             context: "trusted-quality-policy",
             state: "success",
-            sha: SHA_A,
             creator: { id: 41898282, login: "github-actions[bot]" },
             target_url: `https://github.com/${REPO}/actions/runs/555?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
             description: "lolos",
