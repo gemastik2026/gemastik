@@ -29,7 +29,7 @@
         "e2e/synthetic/tests/*.ts"
       ],
       "project": ["scripts/**/*.ts", "e2e/**/*.ts"],
-      "ignoreBinaries": ["sqlfluff", "nvidia-smi"]
+      "ignoreBinaries": ["sqlfluff", "nvidia-smi", "certutil"]
     },
     "infra/ephemeral-staging": {
       "entry": [

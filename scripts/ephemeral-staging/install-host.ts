@@ -167,7 +167,10 @@ function assetForPath(input: {
     label: input.installationId,
     installationId: input.installationId,
     sizeBytes: isDirectory ? null : stat.size,
-    checksum: isDirectory ? null : sha256File(input.location),
+    checksum:
+      isDirectory || input.kind === "credential" || input.kind === "tls"
+        ? null
+        : sha256File(input.location),
     status: "active",
     state: input.state,
     verification: isDirectory ? "direktori ada dan dapat dibaca" : "sha256 dicatat",
@@ -420,6 +423,85 @@ function recordInstalledAssets(input: {
       "hentikan, nonaktifkan, dan hapus unit saat decommission",
     );
   }
+  const credentialFiles: ReadonlyArray<{
+    kind: string;
+    name: string;
+    location: string;
+    functionText: string;
+    consumers: "nightly" | "preview" | "both";
+  }> = [
+    {
+      kind: "credential",
+      name: "verifier-app.json",
+      location: path.join(input.layout.secrets.nightly, "verifier-app.json"),
+      functionText: "Metadata App verifier nightly (identitas tanpa nilai rahasia)",
+      consumers: "nightly",
+    },
+    {
+      kind: "credential",
+      name: "verifier-app.pem",
+      location: path.join(input.layout.secrets.nightly, "verifier-app.pem"),
+      functionText: "Kunci privat App verifier nightly",
+      consumers: "nightly",
+    },
+    {
+      kind: "credential",
+      name: "preview-app.json",
+      location: path.join(input.layout.secrets.preview, "preview-app.json"),
+      functionText: "Metadata App preview (identitas tanpa nilai rahasia)",
+      consumers: "preview",
+    },
+    {
+      kind: "credential",
+      name: "preview-app.pem",
+      location: path.join(input.layout.secrets.preview, "preview-app.pem"),
+      functionText: "Kunci privat App preview",
+      consumers: "preview",
+    },
+    {
+      kind: "tls",
+      name: "preview.crt",
+      location: path.join(input.layout.secrets.tls, "preview.crt"),
+      functionText: "Sertifikat TLS preview",
+      consumers: "preview",
+    },
+    {
+      kind: "tls",
+      name: "preview.key",
+      location: path.join(input.layout.secrets.tls, "preview.key"),
+      functionText: "Kunci privat TLS preview",
+      consumers: "preview",
+    },
+  ];
+  for (const file of credentialFiles) {
+    add(
+      file.kind,
+      file.name,
+      file.location,
+      file.functionText,
+      file.consumers,
+      "installed",
+      "hapus berkas kredensial saat decommission",
+    );
+  }
+  add(
+    "image",
+    "preview-guest.qcow2",
+    path.join(input.layout.images, "preview-guest.qcow2"),
+    "Image guest preview terverifikasi",
+    "preview",
+    "installed",
+    "hapus image guest preview saat decommission",
+  );
+  add(
+    "image-manifest",
+    "preview-manifest.json",
+    path.join(input.layout.images, "preview-manifest.json"),
+    "Manifest digest image guest preview",
+    "preview",
+    "installed",
+    "hapus manifest image preview saat decommission",
+  );
   const managedLocations = new Set(managed.map((asset) => asset.location));
   const retained = input.inventory.assets
     .filter((asset) => !managedLocations.has(asset.location))
