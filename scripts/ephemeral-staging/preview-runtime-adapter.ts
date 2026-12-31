@@ -766,14 +766,30 @@ async function probeProxyIdentity(input: {
 }
 
 function createDefaultProbes(): PreviewRuntimeProbes {
-  async function probeUrl(url: string, headers?: Record<string, string>): Promise<unknown> {
+  async function probeUrl(url: string): Promise<unknown> {
     try {
-      const init: RequestInit = {
+      const parsedUrl = new URL(url);
+      if (
+        parsedUrl.protocol !== "http:" ||
+        parsedUrl.hostname !== "127.0.0.1" ||
+        parsedUrl.username !== "" ||
+        parsedUrl.password !== "" ||
+        parsedUrl.pathname !== "/api/health" ||
+        parsedUrl.search !== "" ||
+        parsedUrl.hash !== ""
+      ) {
+        return null;
+      }
+      const port = parsedUrl.port;
+      if (port !== "19190" && port !== "19191") return null;
+      const fixedUrl =
+        port === "19190"
+          ? "http://127.0.0.1:19190/api/health"
+          : "http://127.0.0.1:19191/api/health";
+      const response = await fetch(fixedUrl, {
         method: "GET",
         signal: AbortSignal.timeout(5_000),
-      };
-      if (headers) init.headers = headers;
-      const response = await fetch(url, init);
+      });
       if (!response.ok) return null;
       const text = await response.text();
       try {

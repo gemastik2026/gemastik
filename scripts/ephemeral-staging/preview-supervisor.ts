@@ -1,9 +1,9 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
-import { mintInstallationToken } from "../../infra/ephemeral-staging/scripts/github-app-token.ts";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadPreviewContract, permissionAllows } from "./preview-contract.ts";
 import type { PreviewContract } from "./preview-contract.ts";
 import { createFetchPreviewGitHubApi, flushPreviewOutbox } from "./preview-github.ts";
@@ -179,6 +179,59 @@ export function resolvePreviewGitHubCredentials(
   }
 }
 
+const APP_TOKEN_SCRIPT = fileURLToPath(
+  new URL("../../infra/ephemeral-staging/scripts/github-app-token.ts", import.meta.url),
+);
+
+interface PreviewMintedToken {
+  token: string;
+  expiresAt: string | null;
+}
+
+function mintPreviewInstallationToken(input: {
+  appId: number;
+  installationId: number;
+  privateKey: string;
+  repository: string;
+  permissions: Record<string, "read" | "write">;
+}): PreviewMintedToken {
+  const childEnv: NodeJS.ProcessEnv = {
+    PATH: process.env["PATH"] ?? "",
+    HOME: process.env["HOME"] ?? "",
+    LANG: "C.UTF-8",
+  };
+  if (typeof process.env["SystemRoot"] === "string")
+    childEnv["SystemRoot"] = process.env["SystemRoot"];
+  if (typeof process.env["SYSTEMROOT"] === "string")
+    childEnv["SYSTEMROOT"] = process.env["SYSTEMROOT"];
+  const result = spawnSync(process.execPath, [APP_TOKEN_SCRIPT, "--mint-stdin"], {
+    input: JSON.stringify(input),
+    encoding: "utf8",
+    timeout: 30_000,
+    maxBuffer: 256 * 1024,
+    env: childEnv,
+  });
+  if (result.error) throw new Error("Proses pembuatan token GitHub App gagal dijalankan");
+  if (result.status !== 0) {
+    const detail = typeof result.stderr === "string" ? result.stderr : "";
+    if (/HTTP 422/.test(detail)) throw new Error("Pembuatan token gagal dengan status HTTP 422");
+    throw new Error("Pembuatan token GitHub App gagal");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout.trim());
+  } catch {
+    throw new Error("Respons pembuatan token GitHub App tidak valid");
+  }
+  if (!isRecord(parsed)) throw new Error("Respons pembuatan token GitHub App tidak valid");
+  const token = parsed["token"];
+  const expiresAt = parsed["expiresAt"];
+  if (typeof token !== "string" || token.length === 0 || /\s/.test(token)) {
+    throw new Error("Token GitHub App tidak valid");
+  }
+  return { token, expiresAt: typeof expiresAt === "string" ? expiresAt : null };
+}
+
 export function createGitHubTokenProvider(
   env: NodeJS.ProcessEnv,
 ): (input: { repository: string }) => Promise<string> {
@@ -188,47 +241,46 @@ export function createGitHubTokenProvider(
   }
   const { appId, installationId, privateKey: privateKeyRaw } = credentials;
   const cache = new Map<string, { token: string; expiresAt: number }>();
-  return async (input) => {
-    const cached = cache.get(input.repository);
-    if (cached && cached.expiresAt - Date.now() > 60_000) return cached.token;
-    const basePermissions = {
-      metadata: "read",
-      contents: "read",
-      actions: "read",
-      checks: "read",
-      statuses: "read",
-      issues: "write",
-      deployments: "write",
-    } as const;
-    let minted: Awaited<ReturnType<typeof mintInstallationToken>>;
-    try {
-      minted = await mintInstallationToken({
-        fetchImpl: (url, init) => fetch(url, init),
-        appId,
-        installationId,
-        privateKey: privateKeyRaw,
-        repository: input.repository,
-        permissions: { ...basePermissions, pull_requests: "write" },
+  return (input) =>
+    Promise.resolve().then(() => {
+      const cached = cache.get(input.repository);
+      if (cached && cached.expiresAt - Date.now() > 60_000) return cached.token;
+      const basePermissions = {
+        metadata: "read",
+        contents: "read",
+        actions: "read",
+        checks: "read",
+        statuses: "read",
+        issues: "write",
+        deployments: "write",
+      } as const;
+      let minted: PreviewMintedToken;
+      try {
+        minted = mintPreviewInstallationToken({
+          appId,
+          installationId,
+          privateKey: privateKeyRaw,
+          repository: input.repository,
+          permissions: { ...basePermissions, pull_requests: "write" },
+        });
+      } catch (error) {
+        if (!(error instanceof Error) || !/HTTP 422/.test(error.message)) throw error;
+        minted = mintPreviewInstallationToken({
+          appId,
+          installationId,
+          privateKey: privateKeyRaw,
+          repository: input.repository,
+          permissions: { ...basePermissions, pull_requests: "read" },
+        });
+      }
+      const expiresAt =
+        minted.expiresAt === null ? Date.now() + 50 * 60 * 1000 : Date.parse(minted.expiresAt);
+      cache.set(input.repository, {
+        token: minted.token,
+        expiresAt: Number.isFinite(expiresAt) ? expiresAt : Date.now() + 50 * 60 * 1000,
       });
-    } catch (error) {
-      if (!(error instanceof Error) || !/HTTP 422/.test(error.message)) throw error;
-      minted = await mintInstallationToken({
-        fetchImpl: (url, init) => fetch(url, init),
-        appId,
-        installationId,
-        privateKey: privateKeyRaw,
-        repository: input.repository,
-        permissions: { ...basePermissions, pull_requests: "read" },
-      });
-    }
-    const expiresAt =
-      minted.expiresAt === null ? Date.now() + 50 * 60 * 1000 : Date.parse(minted.expiresAt);
-    cache.set(input.repository, {
-      token: minted.token,
-      expiresAt: Number.isFinite(expiresAt) ? expiresAt : Date.now() + 50 * 60 * 1000,
+      return minted.token;
     });
-    return minted.token;
-  };
 }
 
 function isPollerApi(api: PreviewGitHubApi): api is PreviewPollerGitHubApi {
