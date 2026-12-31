@@ -193,6 +193,7 @@ void test("proxy TLS Unix socket meneruskan host aktif, membuang header terlaran
     assert.ok(isRecord(body));
     assert.equal(body["leakedToken"], null);
     assert.equal(body["leakedIdentity"], null);
+    assert.equal(body["host"], "pr-142.preview.localhost");
     assert.equal(body["forwardedHost"], "pr-142.preview.localhost");
     assert.equal(ok.headers["cache-control"], "private, no-store");
     const cookies = ok.headers["set-cookie"];
