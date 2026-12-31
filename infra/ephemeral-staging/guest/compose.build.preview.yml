@@ -109,22 +109,28 @@ services:
         offline: /var/tmp/gemastik-preview-build/offline
   lightrag-postgres:
     build:
-      context: /opt/gemastik-preview/source
+      context: /opt/gemastik-preview/source/systems/ai-plane/postgres
       dockerfile: /opt/gemastik-preview/dockerfiles/lightrag-postgres.Dockerfile
-      target: production
+      target: runtime
+      args:
+        AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
       network: none
       pull: false
       additional_contexts:
         offline: /var/tmp/gemastik-preview-build/offline
+    image: "gemastik/lightrag-postgres:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
   lightrag-adapter:
     build:
-      context: /opt/gemastik-preview/source
+      context: /opt/gemastik-preview/source/systems/ai-plane
       dockerfile: /opt/gemastik-preview/dockerfiles/lightrag-adapter.Dockerfile
-      target: production
+      target: runtime
+      args:
+        AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
       network: none
       pull: false
       additional_contexts:
         offline: /var/tmp/gemastik-preview-build/offline
+    image: "gemastik/lightrag-adapter:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
 networks:
   default:
     name: gemastik-build-preview

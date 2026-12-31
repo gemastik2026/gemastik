@@ -119,11 +119,28 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
     throw new Error("Konfigurasi build offline preview tidak ditemukan");
   }
   try {
-    await execFileAsync(
-      "docker",
-      ["compose", "-p", config.composeProject, "-f", BUILD_COMPOSE_FILE, "build"],
-      { timeout: 60 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 },
-    );
+    const buildBaseArgs = [
+      "compose",
+      "-p",
+      config.composeProject,
+      "--env-file",
+      path.join(config.sourceRoot, config.envFile),
+      "-f",
+      BUILD_COMPOSE_FILE,
+    ];
+    const buildEnv = {
+      ...process.env,
+      COMPOSE_BAKE: "false",
+      COMPOSE_PARALLEL_LIMIT: "1",
+      DOCKER_BUILDKIT: "1",
+    };
+    for (const service of config.services) {
+      await execFileAsync("docker", [...buildBaseArgs, "build", service], {
+        env: buildEnv,
+        timeout: 60 * 60 * 1000,
+        maxBuffer: 64 * 1024 * 1024,
+      });
+    }
     await execFileAsync(
       "docker",
       [
