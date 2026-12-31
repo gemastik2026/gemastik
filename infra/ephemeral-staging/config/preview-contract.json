@@ -10,7 +10,7 @@
     {
       "kind": "workflow_run",
       "name": "pr-validation",
-      "workflowName": "PR validation",
+      "runTitlePrefix": "Validasi PR",
       "workflowPath": ".github/workflows/pr.yml",
       "event": "pull_request",
       "publisherId": 15368,

@@ -231,6 +231,7 @@ function prPayload(
 function workflowPayload(
   options: {
     name?: string;
+    displayTitle?: string;
     path?: string;
     event?: string;
     conclusion?: string;
@@ -243,12 +244,15 @@ function workflowPayload(
   } = {},
 ): Record<string, unknown> {
   const headSha = options.headSha ?? SHA_A;
+  const prNumber = options.prNumber ?? 142;
+  const title = `Validasi PR #${String(prNumber)}`;
   return {
     action: "completed",
     repository: { id: options.repositoryId ?? REPO_ID, full_name: REPO },
     workflow_run: {
       id: 12345,
-      name: options.name ?? "PR validation",
+      name: options.name ?? title,
+      display_title: options.displayTitle ?? title,
       path: options.path ?? ".github/workflows/pr.yml",
       event: options.event ?? "pull_request",
       conclusion: options.conclusion ?? "success",
@@ -540,7 +544,7 @@ void test("event pull request menangani label, push, penutupan, perubahan target
   });
 });
 
-void test("verifikasi workflow_run membutuhkan nama, path, event, penerbit, SHA, dan PR staging yang cocok", () => {
+void test("verifikasi workflow_run membutuhkan judul run, path, event, penerbit, SHA, dan PR staging yang cocok", () => {
   const valid = verifyWorkflowRunValidation(CONTRACT, workflowPayload());
   assert.equal(valid.ok, true);
   assert.equal(valid.outcome.check.name, "pr-validation");
@@ -581,6 +585,19 @@ void test("verifikasi workflow_run membutuhkan nama, path, event, penerbit, SHA,
     verifyWorkflowRunValidation(CONTRACT, {
       ...metadataPayload,
       workflow_run: { ...metadataRun, display_title: "Metadata PR #142" },
+    }).ok,
+    false,
+  );
+  assert.equal(
+    verifyWorkflowRunValidation(CONTRACT, workflowPayload({ displayTitle: "Validasi PR #143" })).ok,
+    false,
+  );
+  const missingTitleRun: Record<string, unknown> = { ...metadataRun };
+  delete missingTitleRun["display_title"];
+  assert.equal(
+    verifyWorkflowRunValidation(CONTRACT, {
+      ...metadataPayload,
+      workflow_run: missingTitleRun,
     }).ok,
     false,
   );
