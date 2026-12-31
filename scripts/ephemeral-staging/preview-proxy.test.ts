@@ -204,6 +204,7 @@ void test("proxy TLS Unix socket meneruskan host aktif, membuang header terlaran
       host: "pr-143.preview.localhost",
     });
     assert.equal(unknown.status, 404);
+    assert.equal(unknown.body, "route_absent");
     const mismatch = await new Promise<number>((resolve, reject) => {
       const request = httpsRequest(
         {
