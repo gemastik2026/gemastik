@@ -100,9 +100,10 @@ BIND_MOUNTS+=("$MNT/sys")
 
 echo "== install preview guest runtime =="
 install -d -o root -g root -m 0755 "$MNT/opt/gemastik-preview" "$MNT/opt/gemastik-preview/bin" "$MNT/opt/gemastik-preview/source" "$MNT/etc/gemastik-preview"
-install -o root -g root -m 0755 "$SCRIPT_DIR/preview-init.sh" "$MNT/opt/gemastik-preview/bin/preview-init.sh"
+install -o root -g root -m 0755 "$SCRIPT_DIR/preview-guest-init.sh" "$MNT/opt/gemastik-preview/bin/preview-guest-init.sh"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-bootstrap.ts" "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-controller.ts" "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
+install -o root -g root -m 0644 "$SCRIPT_DIR/preview-http-relay.ts" "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/gemastik-preview-guest.service" "$MNT/etc/systemd/system/gemastik-preview-guest.service"
 ln -sf /etc/systemd/system/gemastik-preview-guest.service "$MNT/etc/systemd/system/multi-user.target.wants/gemastik-preview-guest.service"
 
@@ -143,9 +144,10 @@ printf 'PermitRootLogin no\nPasswordAuthentication no\n' > "$MNT/etc/ssh/sshd_co
 rm -f "$MNT/var/cache/apt/archives/"*.deb
 
 echo "== verify guest files =="
-test -x "$MNT/opt/gemastik-preview/bin/preview-init.sh"
+test -x "$MNT/opt/gemastik-preview/bin/preview-guest-init.sh"
 test -f "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
+test -f "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
 test -L "$MNT/etc/systemd/system/multi-user.target.wants/gemastik-preview-guest.service"
 test -e "$MNT/etc/cloud/cloud-init.disabled"
 test -f "$MNT/etc/udev/rules.d/71-gemastik-preview-ports.rules"
@@ -203,9 +205,10 @@ manifest = {
         "archiveSha256": "${ACTUAL_NODE_SHA}",
     },
     "guestScripts": {
-        "previewInit": {"path": "/opt/gemastik-preview/bin/preview-init.sh", "sha256": sha(os.path.join(script_dir, "preview-init.sh"))},
+        "previewInit": {"path": "/opt/gemastik-preview/bin/preview-guest-init.sh", "sha256": sha(os.path.join(script_dir, "preview-guest-init.sh"))},
         "previewBootstrap": {"path": "/opt/gemastik-preview/bin/preview-bootstrap.ts", "sha256": sha(os.path.join(script_dir, "preview-bootstrap.ts"))},
         "previewController": {"path": "/opt/gemastik-preview/bin/preview-controller.ts", "sha256": sha(os.path.join(script_dir, "preview-controller.ts"))},
+        "previewHttpRelay": {"path": "/opt/gemastik-preview/bin/preview-http-relay.ts", "sha256": sha(os.path.join(script_dir, "preview-http-relay.ts"))},
         "systemdUnit": {"path": "/etc/systemd/system/gemastik-preview-guest.service", "sha256": sha(os.path.join(script_dir, "gemastik-preview-guest.service"))},
     },
     "isolation": {

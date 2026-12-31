@@ -678,10 +678,7 @@ void test("konfigurasi memuat profil single-public acceptance dan release dengan
       pull_requests: "read",
       statuses: "read",
     });
-    assert.equal(
-      byId["preview"].webhookUrl,
-      "https://hooks.preview.example.com/webhooks/github/preview",
-    );
+    assert.equal(Object.hasOwn(byId["preview"], "webhookUrl"), false);
     assert.ok(byId["public-verifier"].name.endsWith("-v1"));
     assert.ok(byId["status-publisher"].name.endsWith("-s1"));
     assert.ok(byId["promotion"].name.endsWith("-p1"));
@@ -851,13 +848,8 @@ void test("manifest resmi memakai POST organisasi, state acak, tanpa webhook, da
     homepageUrl: acceptance.homepageUrl,
     redirectUrl: "http://127.0.0.1:4321/callback",
   });
-  assert.match(previewManifest.default_events.join(","), /issue_comment,pull_request,workflow_run/);
-  assert.equal(
-    previewManifest.hook_attributes?.url,
-    "https://hooks.preview.example.com/webhooks/github/preview",
-  );
-  assert.ok(previewManifest.hook_attributes);
-  assert.equal(previewManifest.hook_attributes.active, true);
+  assert.deepEqual(previewManifest.default_events, []);
+  assert.equal(Object.hasOwn(previewManifest, "hook_attributes"), false);
   assert.throws(() => manifestActionUrl({ organization: "gemastik", state }), /Organisasi/);
   assert.throws(
     () =>
@@ -1355,14 +1347,8 @@ for (const profileName of ["acceptance"]) {
         assert.equal(parsed.manifest.name, app.name);
         assert.equal(parsed.manifest["public"], false);
         assert.deepEqual(parsed.manifest["default_permissions"], app.permissions);
-        if (app.id === "preview") {
-          const hook = parsed.manifest["hook_attributes"];
-          assert.ok(isRecord(hook));
-          assert.equal(hook["url"], "https://hooks.preview.example.com/webhooks/github/preview");
-          assert.equal(hook["active"], true);
-        } else {
-          assert.equal(Object.hasOwn(parsed.manifest, "hook_attributes"), false);
-        }
+        assert.deepEqual(parsed.manifest["default_events"], []);
+        assert.equal(Object.hasOwn(parsed.manifest, "hook_attributes"), false);
         assert.equal(parsed.manifest["redirect_url"], `${base}/callback`);
 
         const code = `kode-${profileName}-${String(index)}`;

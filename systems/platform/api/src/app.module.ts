@@ -14,6 +14,7 @@ import { ScrapingModule } from "./scraping/scraping.module";
 import { SkillsModule } from "./skills/skills.module";
 import { HealthController } from "./health/health.controller";
 import { PlatformHealthController } from "./health/platform-health.controller";
+import { PreviewIdentityController } from "./health/preview-identity.controller";
 
 @Module({
   imports: [
@@ -34,6 +35,6 @@ import { PlatformHealthController } from "./health/platform-health.controller";
     ScrapingModule,
     SkillsModule,
   ],
-  controllers: [HealthController, PlatformHealthController],
+  controllers: [HealthController, PlatformHealthController, PreviewIdentityController],
 })
 export class AppModule {}

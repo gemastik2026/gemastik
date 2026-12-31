@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -58,7 +58,7 @@ void test("kebijakan compose guest menolak privileged, host network, docker sock
     services: {
       "platform-web": {
         image: "gemastik/platform-web:abc",
-        environment: { APP_URL: "https://pr-142.preview.example.com" },
+        environment: { APP_URL: "https://pr-142.preview.localhost:13443" },
         volumes: ["preview-data:/data"],
       },
     },
@@ -100,12 +100,14 @@ void test("skrip guest preview menyediakan image builder, init, controller, dan 
   );
   assert.match(build, /preview-guest\.qcow2/);
   assert.match(build, /preview-controller\.ts/);
+  assert.match(build, /preview-http-relay\.ts/);
   assert.match(build, /71-gemastik-preview-ports\.rules/);
   assert.match(build, /node-v\$\{NODE_VERSION\}-linux-x64\.tar\.xz/);
   assert.match(build, /isolation/);
   assert.match(init, /preview-platform-http/);
   assert.match(init, /preview-ppid-http/);
   assert.match(init, /BOOTSTRAP_FILE/);
+  assert.match(init, /preview-http-relay\.ts/);
   assert.match(service, /preview-init\.sh/);
   assert.doesNotMatch(service, /gemastik-jit/);
 });

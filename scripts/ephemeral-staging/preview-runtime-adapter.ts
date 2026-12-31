@@ -1,4 +1,5 @@
 import { spawn as spawnProcess, execFile } from "node:child_process";
+import { request as httpRequest } from "node:http";
 import { promisify } from "node:util";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -18,6 +19,8 @@ import type {
   PreviewStopInput,
   PreviewStopResult,
 } from "./preview-runtime.ts";
+import { startPreviewChannelBridge } from "./preview-channel-bridge.ts";
+import type { PreviewChannelBridge } from "./preview-channel-bridge.ts";
 import {
   atomicWriteJson,
   isRecord,
@@ -50,8 +53,6 @@ export interface PreviewHostLauncherConfig {
   ppidTarget: string;
   platformHealthUrl: string;
   ppidHealthUrl: string;
-  ingressProbeUrl: string;
-  ingressServiceTokenEnv: string;
   gpuPassthroughDevices: readonly string[];
   readinessTimeoutMs: number;
   probeIntervalMs: number;
@@ -114,6 +115,7 @@ export interface PreviewRuntimeProbes {
     session: PreviewSession;
     spec: PreviewVmSpec;
     config: PreviewHostLauncherConfig;
+    contract: PreviewContract;
   }): Promise<PreviewReadinessProbeResult>;
 }
 
@@ -132,6 +134,13 @@ export interface IsolatedPreviewRuntimeOptions {
   now?: (() => Date) | undefined;
   processController?: PreviewProcessController | undefined;
   probes?: PreviewRuntimeProbes | undefined;
+  startChannelBridge?:
+    | ((input: {
+        channelSocketPath: string;
+        listenUrl: string;
+        readyTimeoutMs: number;
+      }) => Promise<PreviewChannelBridge>)
+    | undefined;
   createOverlay?:
     | ((input: { baseImage: string; overlayPath: string; qemuImgBinary: string }) => Promise<void>)
     | undefined;
@@ -220,8 +229,6 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     "ppidTarget",
     "platformHealthUrl",
     "ppidHealthUrl",
-    "ingressProbeUrl",
-    "ingressServiceTokenEnv",
     "gpuPassthroughDevices",
     "readinessTimeoutMs",
     "probeIntervalMs",
@@ -240,11 +247,6 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     /jit|result/.test(ppidChannelName)
   ) {
     fail("Nama kanal HTTP preview tidak valid");
-  }
-  const approach = input["ingressServiceTokenEnv"];
-  const ingressServiceTokenEnv = requireString(approach, "ingressServiceTokenEnv");
-  if (!/^[A-Z][A-Z0-9_]{2,63}$/.test(ingressServiceTokenEnv)) {
-    fail("ingressServiceTokenEnv tidak valid");
   }
   const gpuRaw = input["gpuPassthroughDevices"];
   if (!Array.isArray(gpuRaw)) fail("gpuPassthroughDevices wajib larik");
@@ -275,8 +277,6 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     ppidTarget: requireHttpUrl(input["ppidTarget"], "ppidTarget", true),
     platformHealthUrl: requireHttpUrl(input["platformHealthUrl"], "platformHealthUrl", true),
     ppidHealthUrl: requireHttpUrl(input["ppidHealthUrl"], "ppidHealthUrl", true),
-    ingressProbeUrl: requireHttpUrl(input["ingressProbeUrl"], "ingressProbeUrl", false),
-    ingressServiceTokenEnv,
     gpuPassthroughDevices,
     readinessTimeoutMs: requirePositiveInteger(input["readinessTimeoutMs"], "readinessTimeoutMs"),
     probeIntervalMs: requirePositiveInteger(input["probeIntervalMs"], "probeIntervalMs"),
@@ -599,7 +599,65 @@ async function createOverlayWithQemuImg(input: {
   );
 }
 
-function createDefaultProbes(env: NodeJS.ProcessEnv = process.env): PreviewRuntimeProbes {
+function probeProxyIdentity(input: {
+  contract: PreviewContract;
+  hostname: string;
+  target: string;
+}): Promise<unknown> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: unknown): void => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const target = new URL(input.target);
+    const request = httpRequest(
+      {
+        hostname: target.hostname,
+        port: target.port,
+        path: "/api/preview/identity",
+        method: "GET",
+        headers: {
+          host: `${input.hostname}:${String(input.contract.previewPort)}`,
+          "x-forwarded-host": input.hostname,
+        },
+        timeout: 5000,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk: Buffer | string) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8"));
+        });
+        response.on("end", () => {
+          if (response.statusCode !== 200) {
+            finish(null);
+            return;
+          }
+          try {
+            const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+            finish(parsed);
+          } catch {
+            finish(null);
+          }
+        });
+        response.on("error", () => {
+          finish(null);
+        });
+      },
+    );
+    request.on("timeout", () => {
+      request.destroy();
+      finish(null);
+    });
+    request.on("error", () => {
+      finish(null);
+    });
+    request.end();
+  });
+}
+
+function createDefaultProbes(): PreviewRuntimeProbes {
   async function probeUrl(url: string, headers?: Record<string, string>): Promise<unknown> {
     const init: RequestInit = {
       method: "GET",
@@ -617,28 +675,25 @@ function createDefaultProbes(env: NodeJS.ProcessEnv = process.env): PreviewRunti
     }
   }
   return {
-    async check({ session, spec, config }) {
+    async check({ session, spec, config, contract }) {
       const platformBody = await probeUrl(config.platformHealthUrl);
       const ppidBody = await probeUrl(config.ppidHealthUrl);
-      const token = env[config.ingressServiceTokenEnv] ?? "";
-      let ingressVerified = false;
-      if (token) {
-        const identity = await probeUrl(config.ingressProbeUrl, {
-          Authorization: `Bearer ${token}`,
-          "X-Preview-Probe-Host": spec.platformHostname,
-        });
-        ingressVerified =
-          isRecord(identity) &&
-          identity["sessionId"] === session.id &&
-          identity["generation"] === session.generation &&
-          identity["repositoryId"] === session.repositoryId &&
-          identity["prNumber"] === session.prNumber &&
-          identity["hostname"] === spec.platformHostname;
-      }
+      const identity = await probeProxyIdentity({
+        contract,
+        hostname: spec.platformHostname,
+        target: config.platformTarget,
+      });
+      const ingressIdentityVerified =
+        isRecord(identity) &&
+        identity["sessionId"] === session.id &&
+        identity["generation"] === session.generation &&
+        identity["repositoryId"] === session.repositoryId &&
+        identity["prNumber"] === session.prNumber &&
+        identity["hostname"] === spec.platformHostname;
       return {
         platformHealthy: isRecord(platformBody),
         ppidHealthy: isRecord(ppidBody),
-        ingressIdentityVerified: ingressVerified,
+        ingressIdentityVerified,
       };
     },
   };
@@ -661,6 +716,8 @@ export function createIsolatedPreviewRuntimeAdapter(
   const now = options.now ?? (() => new Date());
   const processController = options.processController ?? createDefaultProcessController();
   const probes = options.probes ?? createDefaultProbes();
+  const startChannelBridge = options.startChannelBridge ?? startPreviewChannelBridge;
+  const bridges = new Map<string, { platform: PreviewChannelBridge; ppid: PreviewChannelBridge }>();
   const createOverlay = options.createOverlay ?? createOverlayWithQemuImg;
   const sleep = options.sleep ?? sleepDefault;
 
@@ -701,11 +758,21 @@ export function createIsolatedPreviewRuntimeAdapter(
     return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };
   }
 
+  async function closeBridges(key: string): Promise<void> {
+    const active = bridges.get(key);
+    if (!active) return;
+    bridges.delete(key);
+    await active.platform.close().catch(() => undefined);
+    await active.ppid.close().catch(() => undefined);
+  }
+
   async function cleanupFailedStart(
     runtimeDir: string,
     overlayPath: string,
     pid: number | null,
+    bridgeKey: string,
   ): Promise<void> {
+    await closeBridges(bridgeKey);
     if (pid !== null) {
       await processController.stop(pid, config.processStopGraceMs);
     }
@@ -759,6 +826,8 @@ export function createIsolatedPreviewRuntimeAdapter(
         };
       }
       let spawnPid: number | null = null;
+      let platformTarget = config.platformTarget;
+      let ppidTarget = config.ppidTarget;
       try {
         if (existsSync(spec.runtimeDir)) {
           throw new Error("Direktori runtime preview sudah ada");
@@ -796,6 +865,23 @@ export function createIsolatedPreviewRuntimeAdapter(
         }
         spawnPid = spawned.pid;
         writeMarker(spec.runtimeDir, { ...marker, pid: spawned.pid });
+        const bridgeKey = `${String(input.session.id)}:${String(input.session.generation)}`;
+        const platformBridge = await startChannelBridge({
+          channelSocketPath: spec.network.privateHttpChannel.platformSocketPath,
+          listenUrl: config.platformTarget,
+          readyTimeoutMs: config.readinessTimeoutMs,
+        });
+        const ppidBridge = await startChannelBridge({
+          channelSocketPath: spec.network.privateHttpChannel.ppidSocketPath,
+          listenUrl: config.ppidTarget,
+          readyTimeoutMs: config.readinessTimeoutMs,
+        }).catch(async (error: unknown) => {
+          await platformBridge.close().catch(() => undefined);
+          throw error;
+        });
+        bridges.set(bridgeKey, { platform: platformBridge, ppid: ppidBridge });
+        platformTarget = platformBridge.target;
+        ppidTarget = ppidBridge.target;
         const deadline = now().getTime() + config.readinessTimeoutMs;
         let lastProbe: PreviewReadinessProbeResult = {
           platformHealthy: false,
@@ -807,7 +893,12 @@ export function createIsolatedPreviewRuntimeAdapter(
           if (!processController.isAlive(spawned.pid)) {
             throw new Error("QEMU preview berhenti sebelum siap");
           }
-          lastProbe = await probes.check({ session: input.session, spec, config });
+          lastProbe = await probes.check({
+            session: input.session,
+            spec,
+            config,
+            contract: input.contract,
+          });
           if (
             lastProbe.platformHealthy &&
             lastProbe.ppidHealthy &&
@@ -821,7 +912,7 @@ export function createIsolatedPreviewRuntimeAdapter(
         }
         if (!ready) {
           const reason = `Readiness preview gagal: platform=${String(lastProbe.platformHealthy)} ppid=${String(lastProbe.ppidHealthy)} ingress=${String(lastProbe.ingressIdentityVerified)}`;
-          await cleanupFailedStart(spec.runtimeDir, spec.overlayPath, spawned.pid);
+          await cleanupFailedStart(spec.runtimeDir, spec.overlayPath, spawned.pid, bridgeKey);
           return {
             ok: false,
             platformHealthy: lastProbe.platformHealthy,
@@ -835,11 +926,16 @@ export function createIsolatedPreviewRuntimeAdapter(
           platformHealthy: true,
           ppidHealthy: true,
           ingressIdentityVerified: true,
-          platformTarget: config.platformTarget,
-          ppidTarget: config.ppidTarget,
+          platformTarget,
+          ppidTarget,
         };
       } catch (error) {
-        await cleanupFailedStart(spec.runtimeDir, spec.overlayPath, spawnPid);
+        await cleanupFailedStart(
+          spec.runtimeDir,
+          spec.overlayPath,
+          spawnPid,
+          `${String(input.session.id)}:${String(input.session.generation)}`,
+        );
         return {
           ok: false,
           platformHealthy: false,
@@ -908,6 +1004,7 @@ export function createIsolatedPreviewRuntimeAdapter(
           protectedIntact: true,
         };
       }
+      await closeBridges(`${String(input.session.id)}:${String(input.session.generation)}`);
       if (marker.pid <= 1) {
         rmSync(spec.runtimeDir, { recursive: true, force: true });
         return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };

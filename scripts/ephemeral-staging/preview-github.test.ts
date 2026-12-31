@@ -195,7 +195,7 @@ function commentPayload(
       updated_at: options.updatedAt ?? "2026-01-01T00:00:00Z",
     },
     sender: {
-      id: 10,
+      id: options.senderLogin === "bot" ? 10 : 100000001,
       login: options.senderLogin ?? "reviewer",
       type: options.senderType ?? "User",
     },
@@ -280,11 +280,11 @@ void test("parser perintah menerima satu baris dan menolak multiline atau argume
   assert.equal(commandPermissionRequirement("takeover"), "maintain");
   assert.equal(commandPermissionRequirement("approve"), "maintain");
   assert.equal(commandPermissionRequirement("extend"), "manage");
-  assert.equal(authorizePreviewCommand(CONTRACT, "preview", "write"), true);
-  assert.equal(authorizePreviewCommand(CONTRACT, "preview", "triage"), false);
-  assert.equal(authorizePreviewCommand(CONTRACT, "takeover", "write"), false);
-  assert.equal(authorizePreviewCommand(CONTRACT, "takeover", "maintain"), true);
-  assert.equal(authorizePreviewCommand(CONTRACT, "approve", "admin"), true);
+  assert.equal(authorizePreviewCommand(CONTRACT, "preview", "write", 100000001), true);
+  assert.equal(authorizePreviewCommand(CONTRACT, "preview", "triage", 100000001), false);
+  assert.equal(authorizePreviewCommand(CONTRACT, "takeover", "write", 100000001), false);
+  assert.equal(authorizePreviewCommand(CONTRACT, "takeover", "maintain", 100000001), true);
+  assert.equal(authorizePreviewCommand(CONTRACT, "approve", "admin", 100000001), true);
 });
 
 void test("verifikasi tanda tangan webhook memakai HMAC atas body asli", () => {
@@ -411,8 +411,8 @@ void test("perintah extend, rebuild, takeover, approve, dan stop memakai izin ak
     queue.markSessionReady({
       sessionId: session.id,
       generation: session.generation,
-      platformHostname: "pr-142.preview.example.com",
-      ppidHostname: "ppid-pr-142.preview.example.com",
+      platformHostname: "pr-142.preview.localhost",
+      ppidHostname: "ppid-pr-142.preview.localhost",
       environment: "preview-pr-142",
       sessionTtlMs: CONTRACT.sessionTtlMs,
       maxSessionTtlMs: CONTRACT.maxSessionTtlMs,
@@ -656,8 +656,8 @@ void test("komentar tunggal menampilkan SHA aktif terpisah dari kandidat gagal s
     queue.markSessionReady({
       sessionId: session.id,
       generation: session.generation,
-      platformHostname: "pr-142.preview.example.com",
-      ppidHostname: "ppid-pr-142.preview.example.com",
+      platformHostname: "pr-142.preview.localhost",
+      ppidHostname: "ppid-pr-142.preview.localhost",
       environment: "preview-pr-142",
       sessionTtlMs: 2 * 60 * 60 * 1000,
       maxSessionTtlMs: 6 * 60 * 60 * 1000,
@@ -669,8 +669,8 @@ void test("komentar tunggal menampilkan SHA aktif terpisah dari kandidat gagal s
       activeComment,
       /🟢 Preview PR #142 aktif · commit `aaaaaaa` · berakhir pukul 23\.40 WIB/,
     );
-    assert.match(activeComment, /\[Buka Platform\]\(https:\/\/pr-142\.preview\.example\.com\)/);
-    assert.match(activeComment, /\[Buka PPID\]\(https:\/\/ppid-pr-142\.preview\.example\.com\)/);
+    assert.match(activeComment, /\[Buka Platform\]\(https:\/\/pr-142\.preview\.localhost:13443\)/);
+    assert.match(activeComment, /\[Buka PPID\]\(https:\/\/ppid-pr-142\.preview\.localhost:13443\)/);
     assert.match(activeComment, /\/preview extend/);
     queue.recordPush({
       repositoryId: REPO_ID,
@@ -823,8 +823,8 @@ void test("outbox mengirim label, satu komentar yang diperbarui, dan lifecycle d
     queue.markSessionReady({
       sessionId: session.id,
       generation: session.generation,
-      platformHostname: "pr-142.preview.example.com",
-      ppidHostname: "ppid-pr-142.preview.example.com",
+      platformHostname: "pr-142.preview.localhost",
+      ppidHostname: "ppid-pr-142.preview.localhost",
       environment: "preview-pr-142",
       sessionTtlMs: CONTRACT.sessionTtlMs,
       maxSessionTtlMs: CONTRACT.maxSessionTtlMs,
@@ -852,7 +852,7 @@ void test("outbox mengirim label, satu komentar yang diperbarui, dan lifecycle d
         sessionId: session.id,
         generation: session.generation,
         state: "success",
-        environmentUrl: "https://pr-142.preview.example.com",
+        environmentUrl: "https://pr-142.preview.localhost:13443",
         ref: SHA_A,
       },
       now: clock.value,
@@ -875,7 +875,7 @@ void test("outbox mengirim label, satu komentar yang diperbarui, dan lifecycle d
     const successStatus = api.deploymentStatuses[0];
     assert.ok(successStatus);
     assert.equal(successStatus["state"], "success");
-    assert.equal(successStatus["environmentUrl"], "https://pr-142.preview.example.com");
+    assert.equal(successStatus["environmentUrl"], "https://pr-142.preview.localhost:13443");
     assert.equal(queue.getActiveSession()?.deploymentId, 900);
     clock.value = new Date(clock.value.getTime() + 1000);
     queue.stopPreview({
@@ -967,14 +967,14 @@ void test("API GitHub fetch memakai endpoint benar, deployment nonproduksi, dan 
     deploymentId: 901,
     state: "success",
     description: "siap",
-    environmentUrl: "https://pr-142.preview.example.com",
+    environmentUrl: "https://pr-142.preview.localhost:13443",
   });
   const statusCall = calls[4];
   assert.ok(statusCall);
   assert.match(statusCall.url, /\/deployments\/901\/statuses$/);
   const statusBody = requestBody(statusCall.init);
   assert.ok(isRecord(statusBody));
-  assert.equal(statusBody["environment_url"], "https://pr-142.preview.example.com");
+  assert.equal(statusBody["environment_url"], "https://pr-142.preview.localhost:13443");
   await api.createDeploymentStatus({
     repository: REPO,
     deploymentId: 901,

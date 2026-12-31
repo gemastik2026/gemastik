@@ -32,13 +32,14 @@ export interface RequiredCheckSpec {
 }
 
 export interface PreviewProxyPolicy {
-  listener: string;
-  privateNetwork: string;
+  socketPath: string;
+  tlsCertFile: string;
+  tlsKeyFile: string;
   inactiveStatus: 404 | 410;
   revokedStatus: 404 | 410;
   allowedServices: readonly ["platform", "ppid-gateway"];
-  stripAccessTokenHeader: boolean;
-  accessIdentityHeader: string;
+  upstreamTimeoutMs: number;
+  revocationSweepMs: number;
 }
 
 export interface PreviewVmProfile {
@@ -66,10 +67,11 @@ export interface PreviewIsolatedRequirements {
 }
 
 export interface PreviewContract {
-  schemaVersion: 1;
+  schemaVersion: 2;
   repository: string;
   repositoryId: number;
   allowedRepositories: readonly string[];
+  ownerActorIds: readonly number[];
   targetBranch: "staging";
   label: "preview";
   command: "/preview";
@@ -85,7 +87,9 @@ export interface PreviewContract {
   buildTimeoutMs: number;
   startupTimeoutMs: number;
   cleanupTimeoutMs: number;
+  githubPollIntervalMs: number;
   previewDomain: string;
+  previewPort: number;
   platformHostnameTemplate: string;
   ppidHostnameTemplate: string;
   environmentTemplate: string;
@@ -200,13 +204,14 @@ function parseProxy(value: unknown): PreviewProxyPolicy {
   assertExactKeys(
     record,
     [
-      "listener",
-      "privateNetwork",
+      "socketPath",
+      "tlsCertFile",
+      "tlsKeyFile",
       "inactiveStatus",
       "revokedStatus",
       "allowedServices",
-      "stripAccessTokenHeader",
-      "accessIdentityHeader",
+      "upstreamTimeoutMs",
+      "revocationSweepMs",
     ],
     "proxy",
   );
@@ -223,21 +228,34 @@ function parseProxy(value: unknown): PreviewProxyPolicy {
   ) {
     fail("proxy.allowedServices wajib hanya platform dan ppid-gateway");
   }
-  if (record["stripAccessTokenHeader"] !== true) {
-    fail("proxy.stripAccessTokenHeader wajib true");
+  const socketPath = requireString(record["socketPath"], "proxy.socketPath");
+  if (socketPath !== "/run/gemastik-preview/web.sock") {
+    fail("proxy.socketPath wajib /run/gemastik-preview/web.sock");
   }
-  const listener = requireString(record["listener"], "proxy.listener");
-  if (!/^127\.0\.0\.1:[0-9]{2,5}$/.test(listener)) fail("proxy.listener wajib loopback");
+  const tlsCertFile = requireString(record["tlsCertFile"], "proxy.tlsCertFile");
+  const tlsKeyFile = requireString(record["tlsKeyFile"], "proxy.tlsKeyFile");
+  if (
+    !path.isAbsolute(tlsCertFile) ||
+    !path.isAbsolute(tlsKeyFile) ||
+    !tlsCertFile.startsWith("/etc/gemastik-preview/tls/") ||
+    !tlsKeyFile.startsWith("/etc/gemastik-preview/tls/")
+  ) {
+    fail("Berkas TLS proxy wajib berada di /etc/gemastik-preview/tls");
+  }
   return {
-    listener,
-    privateNetwork: requireString(record["privateNetwork"], "proxy.privateNetwork"),
+    socketPath,
+    tlsCertFile,
+    tlsKeyFile,
     inactiveStatus,
     revokedStatus,
     allowedServices: ["platform", "ppid-gateway"],
-    stripAccessTokenHeader: true,
-    accessIdentityHeader: requireString(
-      record["accessIdentityHeader"],
-      "proxy.accessIdentityHeader",
+    upstreamTimeoutMs: requirePositiveInteger(
+      record["upstreamTimeoutMs"],
+      "proxy.upstreamTimeoutMs",
+    ),
+    revocationSweepMs: requirePositiveInteger(
+      record["revocationSweepMs"],
+      "proxy.revocationSweepMs",
     ),
   };
 }
@@ -341,6 +359,7 @@ export function validatePreviewContract(input: unknown): PreviewContract {
       "repository",
       "repositoryId",
       "allowedRepositories",
+      "ownerActorIds",
       "targetBranch",
       "label",
       "command",
@@ -353,7 +372,9 @@ export function validatePreviewContract(input: unknown): PreviewContract {
       "buildTimeoutMs",
       "startupTimeoutMs",
       "cleanupTimeoutMs",
+      "githubPollIntervalMs",
       "previewDomain",
+      "previewPort",
       "platformHostnameTemplate",
       "ppidHostnameTemplate",
       "environmentTemplate",
@@ -363,7 +384,7 @@ export function validatePreviewContract(input: unknown): PreviewContract {
     ],
     "Kontrak preview",
   );
-  if (record["schemaVersion"] !== 1) fail("schemaVersion kontrak preview wajib 1");
+  if (record["schemaVersion"] !== 2) fail("schemaVersion kontrak preview wajib 2");
   const repository = requireRepository(record["repository"], "repository");
   const repositoryId = requirePositiveInteger(record["repositoryId"], "repositoryId");
   const allowedRaw = record["allowedRepositories"];
@@ -376,6 +397,11 @@ export function validatePreviewContract(input: unknown): PreviewContract {
   if (!allowedRepositories.includes(repository)) {
     fail("allowedRepositories wajib memuat repository utama");
   }
+  const ownerRaw = record["ownerActorIds"];
+  if (!isUnknownArray(ownerRaw) || ownerRaw.length !== 1) {
+    fail("ownerActorIds wajib memuat tepat satu ID akun GitHub pemilik");
+  }
+  const ownerActorIds = ownerRaw.map((entry) => requirePositiveInteger(entry, "ownerActorIds"));
   if (record["targetBranch"] !== "staging") fail("targetBranch wajib staging");
   if (record["label"] !== "preview") fail("label wajib preview");
   if (record["command"] !== "/preview") fail("command wajib /preview");
@@ -392,7 +418,11 @@ export function validatePreviewContract(input: unknown): PreviewContract {
     fail("Batas TTL preview tidak konsisten");
   }
   const previewDomain = requireString(record["previewDomain"], "previewDomain").toLowerCase();
-  if (!HOSTNAME_PATTERN.test(previewDomain)) fail("previewDomain tidak valid");
+  if (previewDomain !== "preview.localhost" || !HOSTNAME_PATTERN.test(previewDomain)) {
+    fail("previewDomain wajib preview.localhost");
+  }
+  const previewPort = requirePositiveInteger(record["previewPort"], "previewPort");
+  if (previewPort !== 13443) fail("previewPort wajib 13443");
   const platformHostnameTemplate = requireString(
     record["platformHostnameTemplate"],
     "platformHostnameTemplate",
@@ -414,10 +444,11 @@ export function validatePreviewContract(input: unknown): PreviewContract {
     fail("environmentTemplate wajib preview-pr-{pr}");
   }
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     repository,
     repositoryId,
     allowedRepositories,
+    ownerActorIds,
     targetBranch: "staging",
     label: "preview",
     command: "/preview",
@@ -430,7 +461,12 @@ export function validatePreviewContract(input: unknown): PreviewContract {
     buildTimeoutMs: requirePositiveInteger(record["buildTimeoutMs"], "buildTimeoutMs"),
     startupTimeoutMs: requirePositiveInteger(record["startupTimeoutMs"], "startupTimeoutMs"),
     cleanupTimeoutMs: requirePositiveInteger(record["cleanupTimeoutMs"], "cleanupTimeoutMs"),
+    githubPollIntervalMs: requirePositiveInteger(
+      record["githubPollIntervalMs"],
+      "githubPollIntervalMs",
+    ),
     previewDomain,
+    previewPort,
     platformHostnameTemplate,
     ppidHostnameTemplate,
     environmentTemplate,
@@ -465,6 +501,14 @@ export function previewPpidHostname(contract: PreviewContract, prNumber: number)
     .replace("{pr}", String(prNumber))
     .replace("{domain}", contract.previewDomain)
     .toLowerCase();
+}
+
+export function previewPlatformOrigin(contract: PreviewContract, prNumber: number): string {
+  return `https://${previewPlatformHostname(contract, prNumber)}:${String(contract.previewPort)}`;
+}
+
+export function previewPpidOrigin(contract: PreviewContract, prNumber: number): string {
+  return `https://${previewPpidHostname(contract, prNumber)}:${String(contract.previewPort)}`;
 }
 
 export function previewEnvironmentName(contract: PreviewContract, prNumber: number): string {

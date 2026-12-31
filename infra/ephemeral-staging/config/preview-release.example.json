@@ -11,8 +11,8 @@
   ],
   "services": {
     "supervisor": "gemastik-supervisor.service",
-    "edge": ["gemastik-preview-webhook.service", "gemastik-preview-proxy.service"],
-    "ingress": ["gemastik-preview-cloudflared.service"]
+    "edge": ["gemastik-preview-proxy.service"],
+    "ingress": []
   },
   "cleanupCommand": [
     "/opt/node22.24.0/bin/node",
