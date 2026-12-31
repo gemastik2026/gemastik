@@ -724,7 +724,7 @@ def entry_type(mode):
     if statmod.S_ISREG(mode): return "file"
     return "other"
 
-def scan_entries(root, max_entries=4000):
+def scan_entries(root, max_entries=10000):
     out = []
     if not os.path.lexists(root): return out
     count = 0
@@ -758,6 +758,9 @@ def scan_entries(root, max_entries=4000):
             out.append({"path": full, "type": kind, "sizeBytes": int(size), "target": target, "root": root, "isMount": bool(is_mount)})
             count += 1
             if kind == "directory" and depth < 8 and not is_mount:
+                releases_root = os.path.join(install_root, "releases") + os.sep
+                if full.startswith(releases_root):
+                    continue
                 walk(full, depth + 1)
     try:
         st = os.lstat(root)
