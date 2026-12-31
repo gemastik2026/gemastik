@@ -114,6 +114,8 @@
     "test:integration": "node scripts/ci/run-tests.ts --kind integration --all",
     "test:eslint-config": "node scripts/test-eslint-config.ts",
     "test:nest-modules": "node --test scripts/test-nest-modules.ts",
+    "infra:decommission": "node scripts/ephemeral-staging/decommission.ts",
+    "infra:install": "node scripts/ephemeral-staging/install-host.ts",
     "postinstall": "node scripts/ci/patch-vendor-types.ts"
   },
   "engines": {
