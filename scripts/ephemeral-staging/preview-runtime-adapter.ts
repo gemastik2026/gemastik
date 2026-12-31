@@ -744,7 +744,10 @@ async function createOverlayWithQemuImg(input: {
   );
 }
 
-async function probeProxyIdentity(input: { hostname: string; target: string }): Promise<unknown> {
+export async function probeProxyIdentity(input: {
+  hostname: string;
+  target: string;
+}): Promise<unknown> {
   try {
     const target = new URL(input.target);
     const port = Number.parseInt(target.port, 10);
