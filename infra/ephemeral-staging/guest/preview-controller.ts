@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -16,8 +16,7 @@ const logProgress = (message: string): void => {
   process.stderr.write(`[preview-controller] ${message}\n`);
 };
 const DEFAULT_BOOTSTRAP_FILE = "/run/gemastik-preview/bootstrap.json";
-const DEFAULT_DEPENDENCIES_FILE = "/run/gemastik-preview/deps.json";
-const BUILD_COMPOSE_FILE = "/opt/gemastik-preview/source/compose.build.preview.yml";
+const RUNTIME_ROOT = "/run/gemastik-preview";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -28,7 +27,7 @@ function composeArgs(config: PreviewBootstrapConfig, command: readonly string[])
   for (const file of config.composeFiles) {
     args.push("-f", path.join(config.sourceRoot, file));
   }
-  args.push("--env-file", path.join(config.sourceRoot, config.envFile));
+  args.push("--env-file", path.join(RUNTIME_ROOT, config.envFile));
   args.push(...command);
   return args;
 }
@@ -64,50 +63,9 @@ async function waitReady(check: { url: string; timeoutMs: number }): Promise<voi
   }
 }
 
-export function parseDependencyState(file: string): {
-  ociArchives: Array<{ image: string; archive: string }>;
-} {
-  if (!existsSync(file)) throw new Error("Dependensi offline preview belum diverifikasi");
-  const raw: unknown = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
-  if (!isRecord(raw) || raw["schemaVersion"] !== 1 || !Array.isArray(raw["ociArchives"])) {
-    throw new Error("State dependensi offline preview tidak valid");
-  }
-  const ociArchives: Array<{ image: string; archive: string }> = [];
-  for (const entry of raw["ociArchives"]) {
-    if (
-      !isRecord(entry) ||
-      typeof entry["image"] !== "string" ||
-      typeof entry["archive"] !== "string" ||
-      !path.isAbsolute(entry["archive"])
-    ) {
-      throw new Error("Entri OCI dependensi offline tidak valid");
-    }
-    ociArchives.push({ image: entry["image"], archive: entry["archive"] });
-  }
-  if (ociArchives.length === 0) throw new Error("Daftar OCI dependensi kosong");
-  return { ociArchives };
-}
-
-async function loadOfflineDependencies(stateFile: string): Promise<void> {
-  const state = parseDependencyState(stateFile);
-  for (const [index, entry] of state.ociArchives.entries()) {
-    if (!existsSync(entry.archive)) {
-      throw new Error(`Arsip OCI dependensi tidak ditemukan: ${entry.image}`);
-    }
-    logProgress(`memuat arsip OCI ${String(index + 1)}/${String(state.ociArchives.length)}`);
-    await execFileAsync("docker", ["load", "--input", entry.archive], {
-      timeout: 10 * 60 * 1000,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-  }
-}
-
 async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapConfig> {
   const config = validatePreviewBootstrap(input);
   verifyPreviewBootstrapFiles(config);
-  logProgress("memuat arsip OCI dependensi");
-  await loadOfflineDependencies(DEFAULT_DEPENDENCIES_FILE);
-  logProgress("arsip OCI selesai dimuat");
   const baseArgs = composeArgs(config, []);
   const rendered = await execFileAsync("docker", [...baseArgs, "config", "--format", "json"], {
     timeout: 60_000,
@@ -116,54 +74,78 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
   const composeConfig = parseComposeConfig(rendered.stdout);
   const policy = validatePreviewComposePolicy(composeConfig);
   if (!policy.ok) throw new Error(`Compose preview melanggar isolasi: ${policy.errors.join("; ")}`);
+  const buildableServices: string[] = [];
   for (const service of config.services) {
-    if (!Object.hasOwn(composeConfig.services, service)) {
+    const definition = composeConfig.services[service];
+    if (!Object.hasOwn(composeConfig.services, service) || !isRecord(definition)) {
       throw new Error(`Service preview tidak ditemukan: ${service}`);
     }
+    if (definition["build"] !== undefined) buildableServices.push(service);
   }
-  if (!existsSync(BUILD_COMPOSE_FILE)) {
-    throw new Error("Konfigurasi build offline preview tidak ditemukan");
+  const pullableServices: string[] = [];
+  for (const [name, definition] of Object.entries(composeConfig.services)) {
+    if (isRecord(definition) && definition["build"] === undefined) pullableServices.push(name);
   }
+  const buildEnv = {
+    ...process.env,
+    COMPOSE_BAKE: "false",
+    COMPOSE_PARALLEL_LIMIT: "1",
+    DOCKER_BUILDKIT: "1",
+    BUILDKIT_PROGRESS: "plain",
+  };
   try {
-    const buildBaseArgs = [
-      "compose",
-      "-p",
-      config.composeProject,
-      "--env-file",
-      path.join(config.sourceRoot, config.envFile),
-      "-f",
-      BUILD_COMPOSE_FILE,
-    ];
-    const buildEnv = {
-      ...process.env,
-      COMPOSE_BAKE: "false",
-      COMPOSE_PARALLEL_LIMIT: "1",
-      DOCKER_BUILDKIT: "1",
-    };
-    for (const service of config.services) {
+    for (const service of buildableServices) {
       logProgress(`build ${service}`);
-      await execFileAsync("docker", [...buildBaseArgs, "build", service], {
+      try {
+        await execFileAsync("docker", [...baseArgs, "build", service], {
+          env: buildEnv,
+          timeout: 60 * 60 * 1000,
+          maxBuffer: 64 * 1024 * 1024,
+        });
+      } catch (error) {
+        const failure = error as { stderr?: string; stdout?: string; message?: string };
+        const output = (failure.stderr ?? "") + (failure.stdout ?? "");
+        logProgress(`build ${service} gagal: ${output.slice(-4000) || failure.message || ""}`);
+        throw error;
+      }
+    }
+    logProgress(`menarik image runtime non-build (${String(pullableServices.length)})`);
+    if (pullableServices.length > 0) {
+      await execFileAsync("docker", [...baseArgs, "pull", ...pullableServices], {
         env: buildEnv,
         timeout: 60 * 60 * 1000,
-        maxBuffer: 64 * 1024 * 1024,
+        maxBuffer: 16 * 1024 * 1024,
       });
     }
     logProgress("build selesai; menjalankan compose");
-    await execFileAsync(
-      "docker",
-      [
-        ...baseArgs,
-        "up",
-        "-d",
-        "--no-build",
-        "--pull",
-        "never",
-        "--remove-orphans",
-        "--wait",
-        ...config.services,
-      ],
-      { timeout: 45 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 },
-    );
+    try {
+      await execFileAsync(
+        "docker",
+        [
+          ...baseArgs,
+          "up",
+          "-d",
+          "--no-build",
+          "--pull",
+          "never",
+          "--remove-orphans",
+          "--wait",
+          ...config.services,
+        ],
+        { timeout: 45 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 },
+      );
+    } catch (error) {
+      const failure = error as { stderr?: string; stdout?: string; message?: string };
+      const output = (failure.stderr ?? "") + (failure.stdout ?? "");
+      let disk = "";
+      try {
+        disk = execFileSync("df", ["-h", "/", "/var/lib/docker"], { encoding: "utf8" });
+      } catch {
+        disk = "";
+      }
+      logProgress(`compose up gagal: ${output.slice(-4000) || failure.message || ""}\n${disk}`);
+      throw error;
+    }
     logProgress("compose selesai; memeriksa readiness");
     for (const check of config.readinessChecks) {
       await waitReady(check);

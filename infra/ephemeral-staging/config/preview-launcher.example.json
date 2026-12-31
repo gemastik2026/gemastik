@@ -17,19 +17,10 @@
   "readinessTimeoutMs": 2700000,
   "probeIntervalMs": 5000,
   "processStopGraceMs": 30000,
-  "dependencyDisk": "/var/lib/gemastik-ephemeral/images/preview-dependencies.raw",
-  "dependencyDiskSha256": "0000000000000000000000000000000000000000000000000000000000000000",
-  "dependencyManifestFile": "/etc/gemastik-ephemeral/preview-dependencies.json",
-  "dependencyManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "aiChannelName": "preview-ai-http",
   "aiOllamaBaseUrl": "http://127.0.0.1:11434",
   "aiRerankBaseUrl": "http://127.0.0.1:8001",
   "aiMineruBaseUrl": "http://127.0.0.1:8000",
-  "aiAllowedModels": [
-    "gemma4:26b",
-    "bge-m3",
-    "bge-m3:latest",
-    "BAAI/bge-reranker-v2-m3"
-  ],
+  "aiAllowedModels": ["gemma4:26b", "bge-m3", "bge-m3:latest", "BAAI/bge-reranker-v2-m3"],
   "aiRequestTimeoutMs": 1800000
 }

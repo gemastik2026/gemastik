@@ -39,7 +39,6 @@
         "guest/preview-http-relay.ts",
         "guest/preview-seed.ts",
         "guest/preview-ai-relay.ts",
-        "guest/preview-dependencies.ts",
         "tests/*.test.ts"
       ],
       "project": ["**/*.ts"]

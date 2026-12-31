@@ -22,7 +22,6 @@ import type {
 import { startPreviewAiGateway } from "./preview-ai-gateway.ts";
 import type { PreviewAiGateway, PreviewAiGatewayConfig } from "./preview-ai-gateway.ts";
 import { startPreviewChannelBridge } from "./preview-channel-bridge.ts";
-import { loadPreviewDependencyManifest } from "./preview-dependencies.ts";
 import { createPreviewSeedDisk } from "./preview-seed.ts";
 import type { PreviewSeedDiskResult } from "./preview-seed.ts";
 import { defaultPreviewSourceProvider } from "./preview-source.ts";
@@ -52,10 +51,6 @@ export interface PreviewHostLauncherConfig {
   guestImage: string;
   guestImageSha256: string;
   qemuImgBinary: string;
-  dependencyDisk: string;
-  dependencyDiskSha256: string;
-  dependencyManifestFile: string;
-  dependencyManifestSha256: string;
   privateChannelSocketDir: string;
   platformChannelName: string;
   ppidChannelName: string;
@@ -258,10 +253,6 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     "guestImage",
     "guestImageSha256",
     "qemuImgBinary",
-    "dependencyDisk",
-    "dependencyDiskSha256",
-    "dependencyManifestFile",
-    "dependencyManifestSha256",
     "privateChannelSocketDir",
     "platformChannelName",
     "ppidChannelName",
@@ -333,16 +324,6 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     guestImage: requireAbsolute(input["guestImage"], "guestImage"),
     guestImageSha256: requireSha256(input["guestImageSha256"], "guestImageSha256"),
     qemuImgBinary: requireAbsolute(input["qemuImgBinary"], "qemuImgBinary"),
-    dependencyDisk: requireAbsolute(input["dependencyDisk"], "dependencyDisk"),
-    dependencyDiskSha256: requireSha256(input["dependencyDiskSha256"], "dependencyDiskSha256"),
-    dependencyManifestFile: requireAbsolute(
-      input["dependencyManifestFile"],
-      "dependencyManifestFile",
-    ),
-    dependencyManifestSha256: requireSha256(
-      input["dependencyManifestSha256"],
-      "dependencyManifestSha256",
-    ),
     privateChannelSocketDir: requireAbsolute(
       input["privateChannelSocketDir"],
       "privateChannelSocketDir",
@@ -513,7 +494,6 @@ export function buildPreviewQemuArgs(input: {
   config: PreviewHostLauncherConfig;
   spec: PreviewVmSpec;
   seedManifestSha256?: string | undefined;
-  dependencyManifestSha256?: string | undefined;
 }): string[] {
   const { config, spec } = input;
   const validation = validatePreviewVmSpec(spec);
@@ -545,7 +525,7 @@ export function buildPreviewQemuArgs(input: {
     "-device",
     "virtio-blk-pci,drive=gemastik-root,bootindex=0,serial=gemastik-root",
     "-nic",
-    "user,model=virtio-net-pci,restrict=on",
+    "user,model=virtio-net-pci,restrict=off",
     "-device",
     "virtio-rng-pci",
     "-device",
@@ -563,19 +543,6 @@ export function buildPreviewQemuArgs(input: {
     "-device",
     `virtserialport,chardev=preview-ai,name=${config.aiChannelName}`,
   ];
-  if (input.dependencyManifestSha256 !== undefined) {
-    if (!/^[0-9a-f]{64}$/.test(input.dependencyManifestSha256)) {
-      fail("Digest manifest dependensi preview tidak valid");
-    }
-    args.push(
-      "-drive",
-      `file=${config.dependencyDisk},format=raw,if=none,id=gemastik-deps,readonly=on`,
-      "-device",
-      "virtio-blk-pci,drive=gemastik-deps,serial=gemastik-deps",
-      "-fw_cfg",
-      `name=opt/gemastik/preview-deps-manifest-sha256,string=${input.dependencyManifestSha256}`,
-    );
-  }
   if (input.seedManifestSha256 !== undefined) {
     if (!/^[0-9a-f]{64}$/.test(input.seedManifestSha256)) {
       fail("Digest manifest seed preview tidak valid");
@@ -857,10 +824,32 @@ export function createIsolatedPreviewRuntimeAdapter(
     if (actual !== expectedSha256) throw new Error(`Digest ${label} tidak cocok dengan pin`);
   }
 
+  function channelSocketPaths(spec: PreviewVmSpec): string[] {
+    return [
+      spec.network.privateHttpChannel.platformSocketPath,
+      spec.network.privateHttpChannel.ppidSocketPath,
+      spec.network.privateHttpChannel.aiSocketPath,
+    ];
+  }
+
+  function removeChannelSockets(spec: PreviewVmSpec): string[] {
+    const residue: string[] = [];
+    for (const socketPath of channelSocketPaths(spec)) {
+      try {
+        if (existsSync(socketPath)) rmSync(socketPath, { force: true });
+        if (existsSync(socketPath)) residue.push(`socket:${socketPath}`);
+      } catch {
+        residue.push(`socket:${socketPath}`);
+      }
+    }
+    return residue;
+  }
+
   async function stopProcessAndCleanup(input: {
     runtimeDir: string;
     overlayPath: string;
     pid: number;
+    spec: PreviewVmSpec;
   }): Promise<PreviewStopResult> {
     const stopped = await processController.stop(input.pid, config.processStopGraceMs);
     if (!stopped || processController.isAlive(input.pid)) {
@@ -875,13 +864,10 @@ export function createIsolatedPreviewRuntimeAdapter(
     if (existsSync(input.overlayPath) && !pathInside(input.runtimeDir, input.overlayPath)) {
       rmSync(input.overlayPath, { force: true });
     }
-    if (existsSync(input.runtimeDir)) {
-      return {
-        ok: false,
-        verifiedEmpty: false,
-        residue: [`directory:${input.runtimeDir}`],
-        protectedIntact: true,
-      };
+    const residue: string[] = removeChannelSockets(input.spec);
+    if (existsSync(input.runtimeDir)) residue.push(`directory:${input.runtimeDir}`);
+    if (residue.length > 0) {
+      return { ok: false, verifiedEmpty: false, residue, protectedIntact: true };
     }
     return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };
   }
@@ -901,17 +887,26 @@ export function createIsolatedPreviewRuntimeAdapter(
   }
 
   async function cleanupFailedStart(
-    runtimeDir: string,
-    overlayPath: string,
+    spec: PreviewVmSpec,
     pid: number | null,
     bridgeKey: string,
-  ): Promise<void> {
+  ): Promise<string[]> {
     await closeBridges(bridgeKey);
+    const residue: string[] = [];
     if (pid !== null) {
-      await processController.stop(pid, config.processStopGraceMs);
+      const stopped = await processController.stop(pid, config.processStopGraceMs);
+      if (!stopped || processController.isAlive(pid)) {
+        residue.push(`process:${String(pid)}`);
+        return residue;
+      }
     }
-    rmSync(runtimeDir, { recursive: true, force: true });
-    if (!pathInside(runtimeDir, overlayPath)) rmSync(overlayPath, { force: true });
+    rmSync(spec.runtimeDir, { recursive: true, force: true });
+    if (existsSync(spec.overlayPath) && !pathInside(spec.runtimeDir, spec.overlayPath)) {
+      rmSync(spec.overlayPath, { force: true });
+    }
+    residue.push(...removeChannelSockets(spec));
+    if (existsSync(spec.runtimeDir)) residue.push(`directory:${spec.runtimeDir}`);
+    return residue;
   }
 
   return {
@@ -950,15 +945,6 @@ export function createIsolatedPreviewRuntimeAdapter(
         });
         verifyFileDigest(config.qemuBinary, config.qemuBinarySha256, "binary QEMU");
         verifyFileDigest(config.guestImage, config.guestImageSha256, "image guest preview");
-        verifyFileDigest(
-          config.dependencyDisk,
-          config.dependencyDiskSha256,
-          "disk dependensi preview",
-        );
-        loadPreviewDependencyManifest({
-          manifestFile: config.dependencyManifestFile,
-          expectedSha256: config.dependencyManifestSha256,
-        });
       } catch (error) {
         return {
           ok: false,
@@ -1024,7 +1010,6 @@ export function createIsolatedPreviewRuntimeAdapter(
           config,
           spec,
           seedManifestSha256: seed.manifestSha256,
-          dependencyManifestSha256: config.dependencyManifestSha256,
         });
         const spawned = await processController.spawn({
           command: config.qemuBinary,
@@ -1103,13 +1088,14 @@ export function createIsolatedPreviewRuntimeAdapter(
         }
         if (!ready) {
           const reason = `Readiness preview gagal: platform=${String(lastProbe.platformHealthy)} ppid=${String(lastProbe.ppidHealthy)} ingress=${String(lastProbe.ingressIdentityVerified)}`;
-          await cleanupFailedStart(spec.runtimeDir, spec.overlayPath, spawned.pid, bridgeKey);
+          const residue = await cleanupFailedStart(spec, spawned.pid, bridgeKey);
           return {
             ok: false,
             platformHealthy: lastProbe.platformHealthy,
             ppidHealthy: lastProbe.ppidHealthy,
             ingressIdentityVerified: lastProbe.ingressIdentityVerified,
             failureReason: reason,
+            residue,
           };
         }
         return {
@@ -1121,9 +1107,8 @@ export function createIsolatedPreviewRuntimeAdapter(
           ppidTarget,
         };
       } catch (error) {
-        await cleanupFailedStart(
-          spec.runtimeDir,
-          spec.overlayPath,
+        const residue = await cleanupFailedStart(
+          spec,
           spawnPid,
           `${String(input.session.id)}:${String(input.session.generation)}`,
         );
@@ -1133,6 +1118,7 @@ export function createIsolatedPreviewRuntimeAdapter(
           ppidHealthy: false,
           ingressIdentityVerified: false,
           failureReason: errorText(error),
+          residue,
         };
       }
     },
@@ -1162,7 +1148,13 @@ export function createIsolatedPreviewRuntimeAdapter(
         };
       }
       if (!existsSync(spec.runtimeDir)) {
-        return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };
+        const socketResidue = removeChannelSockets(spec);
+        return {
+          ok: socketResidue.length === 0,
+          verifiedEmpty: socketResidue.length === 0,
+          residue: socketResidue,
+          protectedIntact: true,
+        };
       }
       let marker: PreviewRunMarker | null;
       try {
@@ -1196,14 +1188,24 @@ export function createIsolatedPreviewRuntimeAdapter(
         };
       }
       await closeBridges(`${String(input.session.id)}:${String(input.session.generation)}`);
+      const socketResidueBefore = removeChannelSockets(spec);
       if (marker.pid <= 1) {
         rmSync(spec.runtimeDir, { recursive: true, force: true });
-        return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };
+        return {
+          ok: socketResidueBefore.length === 0 && !existsSync(spec.runtimeDir),
+          verifiedEmpty: socketResidueBefore.length === 0 && !existsSync(spec.runtimeDir),
+          residue: [
+            ...socketResidueBefore,
+            ...(existsSync(spec.runtimeDir) ? [`directory:${spec.runtimeDir}`] : []),
+          ],
+          protectedIntact: true,
+        };
       }
       return stopProcessAndCleanup({
         runtimeDir: spec.runtimeDir,
         overlayPath: marker.overlayPath,
         pid: marker.pid,
+        spec,
       });
     },
 
@@ -1217,8 +1219,26 @@ export function createIsolatedPreviewRuntimeAdapter(
       const residualResources: string[] = [];
       const liveProcesses: string[] = [];
       const errors: string[] = [];
+      if (existsSync(config.privateChannelSocketDir)) {
+        try {
+          for (const socketEntry of readdirSync(config.privateChannelSocketDir)) {
+            if (socketEntry.endsWith(".sock")) {
+              residualResources.push(
+                `socket:${path.join(config.privateChannelSocketDir, socketEntry)}`,
+              );
+            }
+          }
+        } catch (error) {
+          errors.push(`socketDir tidak dapat dibaca: ${errorText(error)}`);
+        }
+      }
       if (!existsSync(config.workRoot)) {
-        return { empty: true, residualResources: [], liveProcesses: [], errors: [] };
+        return {
+          empty: residualResources.length === 0 && errors.length === 0,
+          residualResources,
+          liveProcesses,
+          errors,
+        };
       }
       let entries: string[];
       try {

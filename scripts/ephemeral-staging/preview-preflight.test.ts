@@ -17,8 +17,6 @@ void test("preflight menolak akses perangkat, driver GPU, socket, TLS, dan disk 
       tlsCertReadable: true,
       tlsKeyReadable: true,
       guestImageDigestBacked: true,
-      dependencyDiskReadable: true,
-      dependencyManifestValid: true,
       freeBytes: 5000,
     },
   });
@@ -36,8 +34,6 @@ void test("preflight menolak akses perangkat, driver GPU, socket, TLS, dan disk 
       tlsCertReadable: false,
       tlsKeyReadable: false,
       guestImageDigestBacked: false,
-      dependencyDiskReadable: false,
-      dependencyManifestValid: false,
       freeBytes: 10,
     },
   });
