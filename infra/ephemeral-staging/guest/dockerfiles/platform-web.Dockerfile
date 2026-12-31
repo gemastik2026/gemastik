@@ -1,5 +1,5 @@
 FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS base
-ENV npm_config_offline=true npm_config_audit=false npm_config_fund=false
+ENV npm_config_offline=true npm_config_audit=false npm_config_fund=false NEXT_TELEMETRY_DISABLED=1
 
 WORKDIR /usr/src/app
 
@@ -32,7 +32,8 @@ COPY systems/platform/web systems/platform/web
 
 WORKDIR /usr/src/app/systems/platform/web
 ENV API_INTERNAL_URL=http://platform-api:4000
-RUN npm run build --workspace @gemastik/platform-web
+RUN --mount=type=bind,from=offline,source=fonts,target=/fonts \
+    NEXT_FONT_GOOGLE_MOCKED_RESPONSES=/fonts/google-fonts.json npm run build --workspace @gemastik/platform-web
 
 FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
 
