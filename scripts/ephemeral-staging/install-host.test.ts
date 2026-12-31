@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { installHostRelease } from "./install-host.ts";
+import { isRecord } from "./util.ts";
+
+function createSource(root: string): string {
+  const source = path.join(root, "source");
+  mkdirSync(path.join(source, "scripts", "ephemeral-staging"), { recursive: true });
+  mkdirSync(path.join(source, "infra", "ephemeral-staging", "relays"), { recursive: true });
+  mkdirSync(path.join(source, "infra", "ephemeral-staging", "config"), { recursive: true });
+  writeFileSync(
+    path.join(source, "scripts", "ephemeral-staging", "preview-preflight.ts"),
+    "export {};\n",
+  );
+  writeFileSync(
+    path.join(source, "scripts", "ephemeral-staging", "preview-preflight.test.ts"),
+    "export {};\n",
+  );
+  writeFileSync(
+    path.join(source, "infra", "ephemeral-staging", "relays", "gemastik-supervisor.service"),
+    "[Unit]\nDescription=test\n",
+  );
+  writeFileSync(
+    path.join(source, "infra", "ephemeral-staging", "relays", "gemastik-preview-proxy.service"),
+    "[Unit]\nDescription=test\n",
+  );
+  writeFileSync(path.join(source, ".env"), "SECRET=jangan-disalin\n");
+  return source;
+}
+
+void test("installer menyiapkan rilis nonaktif, direktori privat, konfigurasi user, dan symlink current", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    const xdgRuntimeDir = path.join(root, "run");
+    const xdgConfigHome = path.join(home, ".config");
+    mkdirSync(home, { recursive: true });
+    const result = installHostRelease({
+      sourceRoot: source,
+      version: "v1",
+      home,
+      xdgRuntimeDir,
+      xdgConfigHome,
+      nodeBinary: "/opt/node22.24.0/bin/node",
+      now: () => new Date("2026-12-31T00:00:00Z"),
+    });
+    assert.equal(result.activated, false);
+    assert.equal(
+      existsSync(
+        path.join(result.releaseDir, "lib", "scripts", "ephemeral-staging", "preview-preflight.ts"),
+      ),
+      true,
+    );
+    assert.equal(
+      existsSync(
+        path.join(
+          result.releaseDir,
+          "lib",
+          "scripts",
+          "ephemeral-staging",
+          "preview-preflight.test.ts",
+        ),
+      ),
+      false,
+    );
+    assert.equal(existsSync(path.join(result.releaseDir, "lib", ".env")), false);
+    assert.equal(existsSync(result.currentLink), true);
+    if (process.platform !== "win32") {
+      assert.equal(
+        statSync(path.join(result.layout.config, "preview-contract.json")).mode & 0o777,
+        0o600,
+      );
+      assert.equal(statSync(result.layout.secrets.preview).mode & 0o777, 0o700);
+    }
+    const contract: unknown = JSON.parse(
+      readFileSync(path.join(result.layout.config, "preview-contract.json"), "utf8"),
+    );
+    assert.ok(isRecord(contract));
+    const proxy = contract["proxy"];
+    assert.ok(isRecord(proxy));
+    assert.equal(proxy["socketPath"], path.join(xdgRuntimeDir, "gemastik", "web.sock"));
+    assert.equal(
+      proxy["tlsCertFile"],
+      path.join(home, ".gemastik", "secrets", "tls", "preview.crt"),
+    );
+    const wrapper = readFileSync(path.join(result.layout.bin, "staging-reserve"), "utf8");
+    assert.match(wrapper, /SSH_ORIGINAL_COMMAND='~\/\.gemastik\/bin\/staging-reserve'/);
+    assert.match(wrapper, /\/opt\/node22\.24\.0\/bin\/node/);
+    assert.match(wrapper, /preview-cli\.ts|ssh-dispatcher\.ts/);
+    assert.equal(
+      existsSync(path.join(result.layout.systemdUser, "gemastik-supervisor.service")),
+      true,
+    );
+    assert.equal(existsSync(path.join(home, ".gemastik", "releases", "v1", "package.json")), true);
+    assert.throws(
+      () =>
+        installHostRelease({
+          sourceRoot: source,
+          version: "v1",
+          home,
+          xdgRuntimeDir,
+          xdgConfigHome,
+        }),
+      /sudah terpasang/,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("installer dapat mengganti current dan aktivasi hanya memanggil systemctl --user", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    const xdgRuntimeDir = path.join(root, "run");
+    mkdirSync(home, { recursive: true });
+    installHostRelease({
+      sourceRoot: source,
+      version: "v1",
+      home,
+      xdgRuntimeDir,
+      nodeBinary: "/opt/node22.24.0/bin/node",
+    });
+    const calls: string[] = [];
+    const result = installHostRelease({
+      sourceRoot: source,
+      version: "v2",
+      home,
+      xdgRuntimeDir,
+      nodeBinary: "/opt/node22.24.0/bin/node",
+      activate: true,
+      runner: (command, args) => {
+        calls.push([command, ...args].join(" "));
+      },
+    });
+    assert.equal(result.activated, true);
+    assert.deepEqual(calls, [
+      "systemctl --user daemon-reload",
+      "systemctl --user enable gemastik-supervisor.service",
+      "systemctl --user enable gemastik-preview-proxy.service",
+    ]);
+    assert.equal(
+      existsSync(path.join(home, ".gemastik", "releases", "v1", "release-manifest.json")),
+      true,
+    );
+    assert.equal(
+      existsSync(path.join(home, ".gemastik", "releases", "v2", "release-manifest.json")),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("installer menolak versi dan source tidak aman", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    mkdirSync(home, { recursive: true });
+    assert.throws(
+      () => installHostRelease({ sourceRoot: source, version: "../x", home }),
+      /Versi rilis/,
+    );
+    assert.throws(
+      () =>
+        installHostRelease({
+          sourceRoot: path.join(root, "tidak-ada"),
+          version: "v1",
+          home,
+        }),
+      /source root/i,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
