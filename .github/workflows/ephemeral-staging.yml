@@ -222,6 +222,8 @@ jobs:
           WORKFLOW_REF: ${{ github.workflow_ref }}
           EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
           REQUEST_FILE: ${{ runner.temp }}/nightly-reservation-request.json
           RESERVATION_FILE: ${{ runner.temp }}/reservation.json
         run: |
