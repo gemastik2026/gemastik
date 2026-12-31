@@ -104,6 +104,17 @@ void test("installer menyiapkan rilis nonaktif, direktori privat, konfigurasi us
       true,
     );
     assert.equal(existsSync(path.join(home, ".gemastik", "releases", "v1", "package.json")), true);
+    assert.equal(existsSync(result.layout.installationFile), true);
+    const inventoryText = readFileSync(result.layout.installationFile, "utf8");
+    assert.equal(inventoryText.includes("SECRET="), false);
+    assert.match(inventoryText, /gemastik-workflow|preview-contract\.json/);
+    assert.equal(existsSync(result.layout.journalFile(result.installationId)), true);
+    assert.equal(
+      path
+        .relative(result.layout.installRoot, result.layout.journalFile(result.installationId))
+        .startsWith(".."),
+      true,
+    );
     assert.throws(
       () =>
         installHostRelease({
