@@ -960,6 +960,7 @@ export function previewConfigTemplates(
       kvmDevicePath: "/dev/kvm",
       egressAllowlistPath: path.join(layout.config, "receiver-egress-allowlist.json"),
       resultRelaySocket: path.join(layout.state, "receiver", "result.sock"),
+      jitSocketRoot: path.join(layout.runtimeRoot, "jit"),
       cgroupRoot: `/sys/fs/cgroup/user.slice/user-${String(uid)}.slice/user@${String(uid)}.service/app.slice`,
       memoryMaxBytes: 4294967296,
       pidsMax: 512,
