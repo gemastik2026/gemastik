@@ -1,0 +1,17 @@
+[Unit]
+Description=Gemastik PR preview guest controller
+Wants=local-fs.target
+After=local-fs.target systemd-udevd.service systemd-udev-trigger.service docker.service
+Requires=docker.service
+ConditionPathExists=/opt/gemastik-preview/bin/preview-init.sh
+
+[Service]
+Type=simple
+ExecStart=/opt/gemastik-preview/bin/preview-init.sh
+StandardInput=null
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target
