@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "repository": "gemastik2026/gemastik",
+  "repositoryId": 1279226035,
+  "allowedRepositories": ["gemastik2026/gemastik", "gemastik2026/gemastik-ci-acceptance-public"],
+  "targetBranch": "staging",
+  "label": "preview",
+  "command": "/preview",
+  "requiredChecks": [
+    {
+      "name": "pr-validation",
+      "workflowName": "PR validation",
+      "workflowPath": ".github/workflows/pr.yml",
+      "event": "pull_request",
+      "publisherId": 15368,
+      "publisherLogin": "github-actions[bot]"
+    },
+    {
+      "name": "trusted-quality-policy",
+      "workflowName": "Trusted quality policy",
+      "workflowPath": ".github/workflows/trusted-quality.yml",
+      "event": "workflow_run",
+      "publisherId": 15368,
+      "publisherLogin": "github-actions[bot]"
+    }
+  ],
+  "permissions": {
+    "manage": ["write", "maintain", "admin"],
+    "maintain": ["maintain", "admin"]
+  },
+  "sessionTtlMs": 7200000,
+  "extendTtlMs": 3600000,
+  "maxSessionTtlMs": 21600000,
+  "idleTimeoutMs": 1800000,
+  "buildTimeoutMs": 2700000,
+  "startupTimeoutMs": 900000,
+  "cleanupTimeoutMs": 1200000,
+  "previewDomain": "preview.example.com",
+  "platformHostnameTemplate": "pr-{pr}.{domain}",
+  "ppidHostnameTemplate": "ppid-pr-{pr}.{domain}",
+  "environmentTemplate": "preview-pr-{pr}",
+  "proxy": {
+    "listener": "127.0.0.1:8443",
+    "privateNetwork": "preview-private",
+    "inactiveStatus": 404,
+    "revokedStatus": 410,
+    "allowedServices": ["platform", "ppid-gateway"],
+    "stripAccessTokenHeader": true,
+    "accessIdentityHeader": "cf-access-jwt-assertion"
+  },
+  "vmProfile": {
+    "cpus": 4,
+    "memoryMiB": 8192,
+    "gpuDeviceIds": [0],
+    "diskGiB": 60,
+    "egress": "restricted",
+    "isolatedModules": ["qemu", "preview-http-channel"],
+    "allowHostDockerSocket": false,
+    "allowWritableSharedCache": false,
+    "allowProductionCredentials": false
+  },
+  "isolatedRequirements": {
+    "realAiPlane": true,
+    "officialMigrations": true,
+    "uniqueCredentialsPerRun": true,
+    "uniqueDatabasePerRun": true,
+    "uniqueBucketPerRun": true,
+    "uniqueVolumePerRun": true,
+    "blockExternalSending": true,
+    "blockProductionMutation": true,
+    "disableFixturesMocksTestRunners": true
+  }
+}

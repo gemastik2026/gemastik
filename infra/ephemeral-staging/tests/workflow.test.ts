@@ -260,12 +260,15 @@ void test("job JIT staging hanya menunggu status lewat executable tetap image pe
 void test("workflow hanya memanggil fixed command supervisor lewat stdin tanpa remote shell umum", () => {
   const lines = workflows.ephemeral.split(/\r?\n/);
   const sshLines = lines.filter((line) => /^\s*timeout \d+m ssh\s/.test(line));
-  assert.equal(sshLines.length, 4);
+  assert.equal(sshLines.length, 7);
   const expectedCommands = new Set([
+    "/opt/gemastik-ephemeral/bin/staging-reserve",
     "/opt/gemastik-ephemeral/bin/staging-broker",
     "/opt/gemastik-ephemeral/bin/jit-launcher",
     "/opt/gemastik-ephemeral/bin/staging-evidence",
     "/opt/gemastik-ephemeral/bin/staging-finalizer",
+    "/opt/gemastik-ephemeral/bin/staging-cancel",
+    "/opt/gemastik-ephemeral/bin/staging-release",
   ]);
   const seenCommands = new Set<string>();
   for (const line of sshLines) {
@@ -286,9 +289,41 @@ void test("workflow hanya memanggil fixed command supervisor lewat stdin tanpa r
   assert.doesNotMatch(workflows.ephemeral, /JIT_LAUNCHER_PATH|JIT_LAUNCHER_SHA256/);
   assert.doesNotMatch(workflows.ephemeral, /supervisor\.ts|start-jit-runner\.ts/);
   assert.doesNotMatch(workflows.ephemeral, /cat \/var\/lib\/ephemeral-staging/);
-  assert.equal((workflows.ephemeral.match(/-o ClearAllForwardings=yes/g) ?? []).length, 4);
-  assert.equal((workflows.ephemeral.match(/-o PermitLocalCommand=no/g) ?? []).length, 4);
-  assert.equal((workflows.ephemeral.match(/mode: 0o600/g) ?? []).length, 4);
+  assert.equal((workflows.ephemeral.match(/-o ClearAllForwardings=yes/g) ?? []).length, 7);
+  assert.equal((workflows.ephemeral.match(/-o PermitLocalCommand=no/g) ?? []).length, 7);
+  assert.equal((workflows.ephemeral.match(/mode: 0o600/g) ?? []).length, 7);
+});
+
+void test("reservasi nightly dilakukan sebelum registrasi runner JIT dengan pembatalan yatim", () => {
+  const provision = jobBlock(workflows.ephemeral, "provision");
+  const reserveIndex = provision.indexOf("Ajukan reservasi slot host untuk nightly");
+  const registrarIndex = provision.indexOf("Buat token pendaftar runner JIT");
+  const jitIndex = provision.indexOf("Daftarkan runner JIT satu job");
+  const provisionIndex = provision.indexOf("Kirim request provisioning tervalidasi");
+  const cancelIndex = provision.indexOf("Batalkan reservasi nightly yang tidak terpakai");
+  assert.ok(reserveIndex >= 0);
+  assert.ok(registrarIndex > reserveIndex);
+  assert.ok(jitIndex > registrarIndex);
+  assert.ok(provisionIndex > jitIndex);
+  assert.ok(cancelIndex > provisionIndex);
+  assert.match(provision, /timeout-minutes: 90/);
+  assert.match(provision, /id: reserve/);
+  assert.match(provision, /staging-reserve/);
+  assert.match(provision, /steps\.reserve\.outcome == 'success'/);
+  assert.match(provision, /steps\.broker_provision\.outcome != 'success'/);
+  assert.match(provision, /\/opt\/gemastik-ephemeral\/bin\/staging-cancel/);
+  assert.match(provision, /workflowRef:/);
+  assert.match(provision, /candidateSha:/);
+  assert.match(provision, /expectedMainSha:/);
+  const cleanup = jobBlock(workflows.ephemeral, "cleanup");
+  const finalizeIndex = cleanup.indexOf("Musnahkan runtime dan terbitkan bukti cleanup");
+  const runnerRemovalIndex = cleanup.indexOf("Hapus registrasi runner yang tersisa");
+  const releaseIndex = cleanup.indexOf("Lepas slot nightly setelah cleanup dan penghapusan runner");
+  assert.ok(finalizeIndex >= 0);
+  assert.ok(runnerRemovalIndex > finalizeIndex);
+  assert.ok(releaseIndex > runnerRemovalIndex);
+  assert.match(cleanup, /\/opt\/gemastik-ephemeral\/bin\/staging-release/);
+  assert.match(cleanup, /runnerRemoved: e\.RUNNER_REMOVED === "true"/);
 });
 
 void test("finalizer mengambil bukti staging dari supervisor via fixed command terpisah tanpa eksekusi artefak", () => {

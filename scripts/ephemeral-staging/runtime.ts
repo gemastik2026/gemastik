@@ -321,33 +321,33 @@ export function acquireHostLock(options: AcquireHostLockOptions): HostLockHandle
       }
       const expiresAt = existing ? Date.parse(existing.expiresAt) : Number.NaN;
       const expired = Number.isNaN(expiresAt) || expiresAt <= now().getTime();
-      if (!expired) {
-        if (existing && existing.owner === owner && existing.runKey === options.runKey) {
-          const renewedExpiresAt = now().getTime() + ttlMs;
-          atomicWriteJson(
-            lockFile,
-            {
-              schemaVersion: 1,
-              runKey: options.runKey,
-              owner,
-              pid: process.pid,
-              acquiredAt: existing.acquiredAt || now().toISOString(),
-              expiresAt: new Date(renewedExpiresAt).toISOString(),
-            },
-            0o600,
-          );
-          return {
-            lockFile,
+      if (expired) {
+        throw new RuntimeError("Kunci host kedaluwarsa memerlukan rekonsiliasi supervisor");
+      }
+      if (existing && existing.owner === owner && existing.runKey === options.runKey) {
+        const renewedExpiresAt = now().getTime() + ttlMs;
+        atomicWriteJson(
+          lockFile,
+          {
+            schemaVersion: 1,
             runKey: options.runKey,
             owner,
-            expiresAt: renewedExpiresAt,
-          };
-        }
-        throw new RuntimeError(
-          `Kunci host sedang dipegang oleh ${existing?.owner || "proses lain"} untuk ${existing?.runKey || "run lain"}`,
+            pid: process.pid,
+            acquiredAt: existing.acquiredAt || now().toISOString(),
+            expiresAt: new Date(renewedExpiresAt).toISOString(),
+          },
+          0o600,
         );
+        return {
+          lockFile,
+          runKey: options.runKey,
+          owner,
+          expiresAt: renewedExpiresAt,
+        };
       }
-      rmSync(lockFile, { force: true });
+      throw new RuntimeError(
+        `Kunci host sedang dipegang oleh ${existing?.owner || "proses lain"} untuk ${existing?.runKey || "run lain"}`,
+      );
     }
   }
   throw new RuntimeError("Gagal memperoleh kunci host eksklusif");
@@ -2219,7 +2219,7 @@ export function finalizeRun(options: FinalizeRunOptions): {
       clearHostQuarantine(options.stateRoot);
     }
   }
-  if (options.hostLock) releaseHostLock(options.hostLock);
+  if (options.hostLock && cleanup.ok) releaseHostLock(options.hostLock);
   return { evidence, evidenceFile, cleanup };
 }
 
@@ -2411,8 +2411,7 @@ export function runWatchdog(options: WatchdogOptions): WatchdogReport {
     }
   }
   if (isHostLockStale(options.stateRoot, now)) {
-    const lockFile = runLockFile(options.stateRoot);
-    rmSync(lockFile, { force: true });
+    errors.push("Kunci host kedaluwarsa memerlukan rekonsiliasi supervisor");
   }
   return {
     scanned,
