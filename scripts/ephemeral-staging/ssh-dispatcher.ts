@@ -140,6 +140,12 @@ export function dispatcherEnvironment(input: {
       "preview-contract.json",
     );
   }
+  if (input.command === "jit-launcher") {
+    const uid = typeof process.getuid === "function" ? process.getuid() : 0;
+    const runtimeDir = input.env?.["XDG_RUNTIME_DIR"] ?? `/run/user/${String(uid)}`;
+    minimal["XDG_RUNTIME_DIR"] = runtimeDir;
+    minimal["DBUS_SESSION_BUS_ADDRESS"] = `unix:path=${runtimeDir}/bus`;
+  }
   return minimal;
 }
 
@@ -151,7 +157,12 @@ export async function runSshDispatcher(options: SshDispatcherOptions): Promise<n
       ? resolveReleaseFile(home, path.join("scripts", "ephemeral-staging", "preview-cli.ts"))
       : resolveReleaseFile(home, path.join("scripts", "ephemeral-staging", "broker-entry.ts"));
     const spawnProcess: SpawnDispatcherProcess = options.spawnProcess ?? spawn;
-    const child = spawnProcess(process.execPath, [script, command], {
+    const spawnCommand = command === "jit-launcher" ? "/usr/bin/systemd-run" : process.execPath;
+    const spawnArgs =
+      command === "jit-launcher"
+        ? ["--user", "--scope", "--quiet", "--", process.execPath, script, command]
+        : [script, command];
+    const child = spawnProcess(spawnCommand, spawnArgs, {
       shell: false,
       stdio: ["pipe", "pipe", "pipe"],
       env: dispatcherEnvironment({ command, home, env: options.env }),
