@@ -76,11 +76,14 @@ fi
 echo "== prepare qcow2 image =="
 rm -f "$BUILD_IMG"
 cp --sparse=always "$BASE_IMG" "$BUILD_IMG"
+qemu-img resize "$BUILD_IMG" 12G
 modprobe nbd max_part=8
 qemu-nbd --disconnect "$NBD_DEV" >/dev/null 2>&1 || true
 qemu-nbd --connect="$NBD_DEV" "$BUILD_IMG"
 NBD_CONNECTED=1
 sleep 1
+growpart "$NBD_DEV" 1
+resize2fs "${NBD_DEV}p1"
 mkdir -p "$MNT"
 mount "${NBD_DEV}p1" "$MNT"
 mkdir -p "$MNT/boot"
