@@ -10,7 +10,7 @@ Group=gemastik-supervisor
 SupplementaryGroups=kvm gemastik-preview
 EnvironmentFile=/etc/gemastik-ephemeral/preview-supervisor.env
 Environment=GEMASTIK_PREVIEW_SUPERVISOR_CONFIG=/etc/gemastik-ephemeral/preview.json
-ExecStart=/opt/node22.24.0/bin/node /opt/gemastik-ephemeral/lib/preview-supervisor.ts
+ExecStart=/opt/node22.24.0/bin/node /opt/gemastik-ephemeral/lib/scripts/ephemeral-staging/preview-supervisor.ts
 RuntimeDirectory=gemastik-ephemeral/preview-channels
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
