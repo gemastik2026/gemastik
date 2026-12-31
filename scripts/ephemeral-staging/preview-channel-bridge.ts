@@ -99,6 +99,10 @@ export async function startPreviewChannelBridge(input: {
       handleFrame(type, id, payload);
     }
   });
+  channel.on("error", () => {
+    for (const client of clients.values()) client.destroy();
+    clients.clear();
+  });
   channel.on("close", () => {
     for (const client of clients.values()) client.destroy();
     clients.clear();

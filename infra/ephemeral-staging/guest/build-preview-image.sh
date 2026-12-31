@@ -133,8 +133,11 @@ printf '%s\n' \
 echo "== install docker engine in guest =="
 rm -f "$MNT/etc/resolv.conf"
 cp /etc/resolv.conf "$MNT/etc/resolv.conf"
+KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head -n1)")"
+test -n "$KERNEL_VERSION"
 chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get update
-chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 jq
+chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 jq "linux-modules-extra-${KERNEL_VERSION}"
+test -n "$(find "$MNT/usr/lib/modules/$KERNEL_VERSION" -name 'qemu_fw_cfg.ko*' -print -quit)"
 chroot "$MNT" systemctl enable docker.service
 chroot "$MNT" systemctl disable systemd-networkd.service systemd-resolved.service ssh.service ssh.socket || true
 
