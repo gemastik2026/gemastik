@@ -332,11 +332,11 @@ function response(status: number, body?: unknown): HttpResponseLike {
 
 function decodeHtml(value: string): string {
   return value
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 function isParsedManifest(value: unknown): value is ParsedManifest {
