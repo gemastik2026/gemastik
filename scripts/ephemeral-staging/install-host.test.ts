@@ -36,6 +36,10 @@ function createSource(root: string): string {
     "[Unit]\nDescription=test\n",
   );
   writeFileSync(
+    path.join(source, "infra", "ephemeral-staging", "relays", "gemastik-result-relay.service"),
+    "[Unit]\nDescription=test\n",
+  );
+  writeFileSync(
     path.join(source, "infra", "ephemeral-staging", "relays", "gemastik-ai-reranker.service"),
     "[Unit]\nDescription=test\n",
   );
@@ -47,6 +51,10 @@ function createSource(root: string): string {
   writeFileSync(
     path.join(source, "infra", "ephemeral-staging", "config", "preview-egress-allowlist.json"),
     JSON.stringify({ schemaVersion: 1, allow: [{ host: "registry.npmjs.org", port: 443 }] }),
+  );
+  writeFileSync(
+    path.join(source, "infra", "ephemeral-staging", "config", "receiver-egress-allowlist.json"),
+    JSON.stringify({ schemaVersion: 1, allow: [{ host: "api.github.com", port: 443 }] }),
   );
   writeFileSync(path.join(source, ".env"), "SECRET=jangan-disalin\n");
   writeFileSync(
@@ -188,6 +196,7 @@ void test("installer dapat mengganti current dan aktivasi hanya memanggil system
       "systemctl --user daemon-reload",
       "systemctl --user enable gemastik-supervisor.service",
       "systemctl --user enable gemastik-preview-proxy.service",
+      "systemctl --user enable gemastik-result-relay.service",
     ]);
     assert.equal(
       existsSync(path.join(home, ".gemastik", "releases", "v1", "release-manifest.json")),

@@ -129,7 +129,7 @@ function launcherConfigRecord(root: string): Record<string, unknown> {
     qemuImgPath: path.join(root, "qemu-img"),
     qemuImgSha256: "3".repeat(64),
     kvmDevicePath: path.join(root, "kvm"),
-    egressRelaySocket: path.join(root, "egress.sock"),
+    egressAllowlistPath: path.join(root, "egress-allowlist.json"),
     resultRelaySocket: path.join(root, "result.sock"),
     cgroupRoot: path.join(root, "cgroup"),
     memoryMaxBytes: 512 * 1024 * 1024,

@@ -1,0 +1,20 @@
+﻿{
+  "schemaVersion": 1,
+  "allow": [
+    { "host": "github.com", "port": 443 },
+    { "host": "github.com", "port": 80 },
+    { "host": "api.github.com", "port": 443 },
+    { "host": "api.github.com", "port": 80 },
+    { "host": "codeload.github.com", "port": 443 },
+    { "host": "objects.githubusercontent.com", "port": 443 },
+    { "host": "raw.githubusercontent.com", "port": 443 },
+    { "host": "release-assets.githubusercontent.com", "port": 443 },
+    { "host": "pipelines.actions.githubusercontent.com", "port": 443 },
+    { "host": "results-receiver.actions.githubusercontent.com", "port": 443 },
+    { "host": "token.actions.githubusercontent.com", "port": 443 },
+    { "host": "vstoken.actions.githubusercontent.com", "port": 443 },
+    { "host": "broker.actions.githubusercontent.com", "port": 443 },
+    { "host": "artifactcache.actions.githubusercontent.com", "port": 443 },
+    { "host": "functions.actions.githubusercontent.com", "port": 443 }
+  ]
+}

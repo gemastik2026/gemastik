@@ -97,6 +97,12 @@ function makeFixture(root: string, overrides: Record<string, unknown> = {}): Fix
   const qemuSystemSha256 = writeFixtureFile(qemuSystemPath, "qemu-system-fixture", 0o755);
   const qemuImgPath = path.join(root, "qemu-img");
   const qemuImgSha256 = writeFixtureFile(qemuImgPath, "qemu-img-fixture", 0o755);
+  const egressAllowlistPath = path.join(root, "egress-allowlist.json");
+  writeFixtureFile(
+    egressAllowlistPath,
+    JSON.stringify({ schemaVersion: 1, allow: [{ host: "api.github.com", port: 443 }] }),
+    0o444,
+  );
   const configRecord: Record<string, unknown> = {
     schemaVersion: 1,
     workRoot,
@@ -107,7 +113,7 @@ function makeFixture(root: string, overrides: Record<string, unknown> = {}): Fix
     qemuImgPath,
     qemuImgSha256,
     kvmDevicePath: path.join(root, "kvm"),
-    egressRelaySocket: path.join(root, "egress.sock"),
+    egressAllowlistPath,
     resultRelaySocket: path.join(root, "result.sock"),
     cgroupRoot,
     memoryMaxBytes: 512 * 1024 * 1024,
@@ -416,12 +422,8 @@ void test("validasi konfigurasi launcher penerima menolak field dan nilai tidak 
     );
     assert.throws(() => validateReceiverLauncherConfig({ ...base, memoryMiB: 4096 }), /memoryMiB/);
     assert.throws(
-      () =>
-        validateReceiverLauncherConfig({
-          ...base,
-          egressRelaySocket: base["resultRelaySocket"],
-        }),
-      /terpisah/,
+      () => validateReceiverLauncherConfig({ ...base, egressAllowlistPath: "relatif" }),
+      /path absolut/,
     );
     assert.throws(
       () => validateReceiverLauncherConfig({ ...base, smp: 0 }),
@@ -587,7 +589,7 @@ void test("probe KVM, relay terisolasi, dan kontrol resource gagal tertutup sebe
     const { probeRelays: _probeRelays, ...withoutRelayProbe } = makeHarness().deps;
     const missingRelayConfig = {
       ...fixture.configRecord,
-      egressRelaySocket: path.join(root, "missing-egress.sock"),
+      egressAllowlistPath: path.join(root, "missing-allowlist.json"),
       resultRelaySocket: path.join(root, "missing-result.sock"),
     };
     const defaultRelayHarness = makeHarness();
@@ -682,7 +684,14 @@ void test("launch QEMU/KVM memakai overlay ephemeral, kanal tetap tanpa secret d
       qemuCall.args.includes(`file=${overlayPath},format=qcow2,if=virtio,media=disk,readonly=off`),
     );
     assert.equal(qemuCommandText.includes(fixture.config.guestImagePath), false);
-    assert.ok(qemuCommandText.includes(fixture.config.egressRelaySocket));
+    assert.ok(
+      qemuCommandText.includes("user,id=egress,net=10.77.0.0/24,host=10.77.0.1,restrict=on"),
+    );
+    assert.ok(qemuCommandText.includes("guestfwd=tcp:10.77.0.100:3128-cmd:"));
+    assert.ok(
+      qemuCall.options.env["GEMASTIK_EGRESS_ALLOWLIST"] === fixture.config.egressAllowlistPath,
+    );
+    assert.ok(qemuCall.options.env["GEMASTIK_EGRESS_SEAL"]?.endsWith("egress.sealed") === true);
     assert.ok(qemuCommandText.includes(fixture.config.resultRelaySocket));
     assert.ok(qemuCommandText.includes(jitSocketPath));
     assert.ok(qemuCommandText.includes(RECEIVER_JIT_PORT_NAME));
@@ -693,7 +702,6 @@ void test("launch QEMU/KVM memakai overlay ephemeral, kanal tetap tanpa secret d
       "vfio",
       "docker.sock",
       "hostfwd",
-      "netdev user",
       "netdev tap",
       "netdev bridge",
       "chardev stdio",
