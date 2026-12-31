@@ -22,13 +22,23 @@ NBD_CONNECTED=0
 MOUNTED=0
 BIND_MOUNTS=()
 
+unmount_sys_tree() {
+  local root="$1"
+  if mountpoint -q "$root/sys/firmware/efi/efivars"; then
+    umount "$root/sys/firmware/efi/efivars" 2>/dev/null || umount -l "$root/sys/firmware/efi/efivars" 2>/dev/null || true
+  fi
+  if mountpoint -q "$root/sys"; then
+    umount "$root/sys" 2>/dev/null || umount -l "$root/sys" 2>/dev/null || true
+  fi
+}
+
 cleanup() {
   set +e
-  if mountpoint -q "$MNT/sys"; then
-    umount -R "$MNT/sys" 2>/dev/null
-  fi
+  unmount_sys_tree "$MNT"
   for ((i=${#BIND_MOUNTS[@]}-1; i>=0; i--)); do
-    umount "${BIND_MOUNTS[$i]}" 2>/dev/null
+    if mountpoint -q "${BIND_MOUNTS[$i]}"; then
+      umount "${BIND_MOUNTS[$i]}" 2>/dev/null
+    fi
   done
   if [ "$MOUNTED" -eq 1 ]; then
     umount "$MNT/boot" 2>/dev/null
@@ -183,8 +193,11 @@ KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head 
 test -n "$KERNEL_VERSION"
 
 echo "== finalize immutable image =="
+unmount_sys_tree "$MNT"
 for ((i=${#BIND_MOUNTS[@]}-1; i>=0; i--)); do
-  umount "${BIND_MOUNTS[$i]}"
+  if mountpoint -q "${BIND_MOUNTS[$i]}"; then
+    umount "${BIND_MOUNTS[$i]}"
+  fi
 done
 BIND_MOUNTS=()
 umount "$MNT/boot"
