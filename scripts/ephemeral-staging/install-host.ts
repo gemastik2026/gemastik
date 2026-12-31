@@ -690,6 +690,7 @@ export function previewConfigTemplates(
       },
       cleanupCommand: [
         nodeBinary,
+        "--preserve-symlinks-main",
         path.join(
           layout.current,
           "lib",
@@ -810,7 +811,7 @@ function writeFixedCommands(layout: HostLayout, nodeBinary: string): void {
     if (DISPATCHER_ALIAS_COMMANDS.has(name)) {
       lines.push(`export SSH_ORIGINAL_COMMAND='~/.gemastik/bin/${name}'`);
     }
-    lines.push(`exec ${shellQuote(nodeBinary)} "${scriptPath}" "$@"`);
+    lines.push(`exec ${shellQuote(nodeBinary)} --preserve-symlinks-main "${scriptPath}" "$@"`);
     const file = path.join(layout.bin, name);
     atomicWriteFile(file, `${lines.join("\n")}\n`, { mode: 0o700 });
     chmodSync(file, 0o700);
