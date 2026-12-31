@@ -1,15 +1,15 @@
 import {
   authorizePreviewCommand,
   parsePreviewCommandDetailed,
+  inspectWorkflowRunValidation,
   verifyCommitStatusValidation,
-  verifyWorkflowRunValidation,
 } from "./preview-github.ts";
 import type {
   GitHubCommitStatus,
   GitHubPullRequest,
   PreviewCommand,
   PreviewGitHubApi,
-  PreviewValidationOutcome,
+  WorkflowRunValidationCandidate,
 } from "./preview-github.ts";
 import type { PreviewContract } from "./preview-contract.ts";
 import { PreviewError } from "./preview-queue.ts";
@@ -379,6 +379,24 @@ async function pollLabels(input: {
   }
 }
 
+function compareWorkflowRunOrder(
+  left: {
+    runNumber: number;
+    runAttempt: number;
+    runId: number;
+  },
+  right: {
+    runNumber: number;
+    runAttempt: number;
+    runId: number;
+  },
+): number {
+  const leftKey = left.runNumber > 0 ? left.runNumber : left.runId;
+  const rightKey = right.runNumber > 0 ? right.runNumber : right.runId;
+  if (leftKey !== rightKey) return leftKey - rightKey;
+  if (left.runAttempt !== right.runAttempt) return left.runAttempt - right.runAttempt;
+  return left.runId - right.runId;
+}
 async function syncSubscriptions(input: {
   contract: PreviewContract;
   queue: PreviewQueueStore;
@@ -426,26 +444,37 @@ async function syncSubscriptions(input: {
     const current = queue.getSubscription(subscription.repositoryId, subscription.prNumber);
     if (!current || !current.active || current.headSha !== pr.headSha) continue;
     const runs = await api.listValidationRuns(contract.repository, pr.headSha);
+    const latestByCheck = new Map<string, WorkflowRunValidationCandidate>();
     for (const payload of runs) {
-      const verification = verifyWorkflowRunValidation(contract, payload);
-      if (!verification.ok) continue;
-      const outcome: PreviewValidationOutcome = verification.outcome;
+      const inspected = inspectWorkflowRunValidation(contract, payload);
+      if (!inspected.ok) continue;
+      const candidate = inspected.candidate;
       if (
-        outcome.repositoryId !== contract.repositoryId ||
-        outcome.prNumber !== subscription.prNumber ||
-        outcome.headSha !== pr.headSha ||
-        outcome.baseSha !== pr.baseSha
+        candidate.repositoryId !== contract.repositoryId ||
+        candidate.prNumber !== subscription.prNumber ||
+        candidate.headSha !== pr.headSha ||
+        candidate.baseSha !== pr.baseSha
       ) {
         continue;
       }
+      const existing = latestByCheck.get(candidate.check.name);
+      if (existing === undefined || compareWorkflowRunOrder(candidate, existing) > 0) {
+        latestByCheck.set(candidate.check.name, candidate);
+      }
+    }
+    for (const candidate of latestByCheck.values()) {
+      if (!candidate.completed) continue;
+      const passed = candidate.conclusion === "success";
       queue.recordValidationCheck({
-        repositoryId: outcome.repositoryId,
-        prNumber: outcome.prNumber,
-        headSha: outcome.headSha,
-        checkName: outcome.check.name,
-        passed: outcome.passed,
-        failureReason: outcome.failureReason,
-        runUrl: outcome.runUrl,
+        repositoryId: candidate.repositoryId,
+        prNumber: candidate.prNumber,
+        headSha: candidate.headSha,
+        checkName: candidate.check.name,
+        passed,
+        failureReason: passed
+          ? undefined
+          : `Workflow ${candidate.check.name} selesai dengan status ${candidate.conclusion ?? "tidak diketahui"}`,
+        runUrl: candidate.runUrl,
         requiredChecks,
         now,
       });
