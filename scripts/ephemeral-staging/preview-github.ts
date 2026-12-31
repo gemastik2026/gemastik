@@ -43,8 +43,13 @@ export interface GitHubPullRequest {
   htmlUrl: string | null;
 }
 
+export interface RepositoryAccess {
+  userId: number | null;
+  role: RepositoryPermission;
+}
+
 export interface PreviewGitHubApi {
-  getRepositoryPermission(repository: string, login: string): Promise<RepositoryPermission>;
+  getRepositoryPermission(repository: string, login: string): Promise<RepositoryAccess>;
   getPullRequest(repository: string, prNumber: number): Promise<GitHubPullRequest>;
   createComment(repository: string, prNumber: number, body: string): Promise<{ id: number }>;
   updateComment(repository: string, commentId: number, body: string): Promise<void>;
@@ -113,15 +118,16 @@ export function commandPermissionRequirement(command: PreviewCommand): "manage" 
 export function authorizePreviewCommand(
   contract: PreviewContract,
   command: PreviewCommand,
-  permission: RepositoryPermission,
+  access: RepositoryAccess,
   actorId: number,
 ): boolean {
   if (!Number.isSafeInteger(actorId) || actorId <= 0) return false;
   if (!contract.ownerActorIds.includes(actorId)) return false;
+  if (access.userId !== actorId) return false;
   const requirement = commandPermissionRequirement(command);
   return requirement === "maintain"
-    ? permissionAllows(contract.permissions.maintain, permission)
-    : permissionAllows(contract.permissions.manage, permission);
+    ? permissionAllows(contract.permissions.maintain, access.role)
+    : permissionAllows(contract.permissions.manage, access.role);
 }
 
 export function verifyWebhookSignature(
@@ -331,6 +337,12 @@ export function verifyWorkflowRunValidation(
 ): { ok: true; outcome: PreviewValidationOutcome } | { ok: false; reason: string } {
   const action = payload["action"];
   if (action !== "completed") return { ok: false, reason: "Workflow belum selesai" };
+  const displayTitle = isRecord(payload["workflow_run"])
+    ? payload["workflow_run"]["display_title"]
+    : null;
+  if (typeof displayTitle === "string" && displayTitle.startsWith("Metadata PR ")) {
+    return { ok: false, reason: "Workflow metadata PR bukan validasi kandidat" };
+  }
   const repository = payload["repository"];
   const workflowRun = payload["workflow_run"];
   if (!isRecord(repository) || !isRecord(workflowRun)) {
@@ -365,9 +377,15 @@ export function verifyWorkflowRunValidation(
     return { ok: false, reason: "Identitas workflow tidak lengkap" };
   }
   const check = contract.requiredChecks.find(
-    (entry) => entry.workflowName === name && entry.workflowPath === path && entry.event === event,
+    (entry) =>
+      entry.kind === "workflow_run" &&
+      entry.workflowName === name &&
+      entry.workflowPath === path &&
+      entry.event === event,
   );
-  if (!check) return { ok: false, reason: "Workflow tidak termasuk pemeriksaan yang diharapkan" };
+  if (!check || check.kind !== "workflow_run") {
+    return { ok: false, reason: "Workflow tidak termasuk pemeriksaan yang diharapkan" };
+  }
   const publisher = extractPublisher(workflowRun) ?? extractPublisher(payload);
   if (
     !publisher ||
@@ -438,6 +456,99 @@ export function verifyWorkflowRunValidation(
       baseSha,
       failureReason,
       runUrl,
+    },
+  };
+}
+
+export interface GitHubCommitStatus {
+  context: string;
+  state: string;
+  sha: string;
+  creatorId: number | null;
+  creatorLogin: string | null;
+  targetUrl: string | null;
+  description: string | null;
+  updatedAt: string | null;
+}
+
+export function verifyCommitStatusValidation(
+  contract: PreviewContract,
+  status: GitHubCommitStatus,
+  expected: {
+    repositoryId: number;
+    repository: string;
+    prNumber: number;
+    headSha: string;
+    baseSha: string;
+  },
+): { ok: true; outcome: PreviewValidationOutcome } | { ok: false; reason: string } {
+  const check = contract.requiredChecks.find(
+    (entry) => entry.kind === "commit_status" && entry.context === status.context,
+  );
+  if (!check || check.kind !== "commit_status") {
+    return { ok: false, reason: "Commit status tidak termasuk pemeriksaan yang diharapkan" };
+  }
+  if (status.sha !== expected.headSha)
+    return { ok: false, reason: "SHA commit status tidak cocok" };
+  if (status.creatorId !== check.creatorId || status.creatorLogin !== check.creatorLogin) {
+    return { ok: false, reason: "Penerbit commit status tidak dapat diverifikasi" };
+  }
+  if (status.state === "pending") return { ok: false, reason: "Commit status masih pending" };
+  if (!["success", "failure", "error"].includes(status.state)) {
+    return { ok: false, reason: "Status commit status tidak dikenal" };
+  }
+  if (status.targetUrl === null)
+    return { ok: false, reason: "target_url commit status wajib tersedia" };
+  let target: URL;
+  try {
+    target = new URL(status.targetUrl);
+  } catch {
+    return { ok: false, reason: "target_url commit status tidak valid" };
+  }
+  if (
+    target.protocol !== "https:" ||
+    target.hostname !== "github.com" ||
+    target.username ||
+    target.password
+  ) {
+    return { ok: false, reason: "target_url commit status harus menunjuk GitHub" };
+  }
+  const expectedPrefix = `/${expected.repository}`;
+  if (!target.pathname.startsWith(`${expectedPrefix}${check.targetRunPathPattern}`)) {
+    return { ok: false, reason: "target_url commit status bukan run repositori yang diharapkan" };
+  }
+  const runIdText = target.pathname.slice(`${expectedPrefix}${check.targetRunPathPattern}`.length);
+  if (!/^[1-9][0-9]*$/.test(runIdText)) {
+    return { ok: false, reason: "ID run pada target_url tidak valid" };
+  }
+  const query = target.searchParams;
+  if (
+    query.get("pr") !== String(expected.prNumber) ||
+    query.get("head") !== expected.headSha ||
+    query.get("base") !== expected.baseSha ||
+    !/^[1-9][0-9]*$/.test(query.get("attempt") ?? "")
+  ) {
+    return {
+      ok: false,
+      reason: "target_url tidak mengikat PR, head, base, dan attempt yang cocok",
+    };
+  }
+  const passed = status.state === "success";
+  const failureReason = passed
+    ? undefined
+    : `Commit status ${check.name} berstatus ${status.state}`;
+  return {
+    ok: true,
+    outcome: {
+      check,
+      passed,
+      repositoryId: expected.repositoryId,
+      repository: expected.repository,
+      prNumber: expected.prNumber,
+      headSha: expected.headSha,
+      baseSha: expected.baseSha,
+      failureReason,
+      runUrl: status.targetUrl,
     },
   };
 }
@@ -644,8 +755,8 @@ async function processIssueComment(
     return { status: 202, body: { accepted: true, duplicate: true } };
   }
   try {
-    const permission = await deps.api.getRepositoryPermission(repository.name, actor.login);
-    if (!authorizePreviewCommand(deps.contract, command, permission, actor.id)) {
+    const access = await deps.api.getRepositoryPermission(repository.name, actor.login);
+    if (!authorizePreviewCommand(deps.contract, command, access, actor.id)) {
       deps.queue.markCommandProcessed(commandId, now);
       return { status: 202, body: { accepted: true, ignored: "permission" } };
     }
@@ -1189,6 +1300,44 @@ export function createFetchPreviewGitHubApi(options: {
     return { id, login, type };
   }
   return {
+    async listCommitStatuses(repository, sha, page) {
+      const query = new URLSearchParams({ per_page: String(PAGE_SIZE), page: String(page) });
+      const parsed = await request(
+        repository,
+        "GET",
+        `/repos/${repository}/commits/${sha}/statuses?${query.toString()}`,
+      );
+      if (!isUnknownArray(parsed)) return [];
+      const statuses: GitHubCommitStatus[] = [];
+      for (const entry of parsed) {
+        if (!isRecord(entry)) continue;
+        const context = entry["context"];
+        const state = entry["state"];
+        const statusSha = entry["sha"];
+        if (typeof context !== "string" || typeof state !== "string" || statusSha !== sha) continue;
+        const creator = entry["creator"];
+        const creatorId =
+          isRecord(creator) &&
+          typeof creator["id"] === "number" &&
+          Number.isSafeInteger(creator["id"]) &&
+          creator["id"] > 0
+            ? creator["id"]
+            : null;
+        const creatorLogin =
+          isRecord(creator) && typeof creator["login"] === "string" ? creator["login"] : null;
+        statuses.push({
+          context,
+          state,
+          sha: statusSha,
+          creatorId,
+          creatorLogin,
+          targetUrl: typeof entry["target_url"] === "string" ? entry["target_url"] : null,
+          description: typeof entry["description"] === "string" ? entry["description"] : null,
+          updatedAt: typeof entry["updated_at"] === "string" ? entry["updated_at"] : null,
+        });
+      }
+      return statuses;
+    },
     async listIssueComments(repository, since, page) {
       const query = new URLSearchParams({
         per_page: String(PAGE_SIZE),
@@ -1302,7 +1451,7 @@ export function createFetchPreviewGitHubApi(options: {
         payloads.push({
           action: "completed",
           repository: runRepository,
-          app: { id: 15368, slug: "github-actions" },
+          app: isRecord(run["app"]) ? run["app"] : { id: 15368, slug: "github-actions" },
           workflow_run: run,
         });
       }
@@ -1314,8 +1463,19 @@ export function createFetchPreviewGitHubApi(options: {
         "GET",
         `/repos/${repository}/collaborators/${encodeURIComponent(login)}/permission`,
       );
-      if (!isRecord(parsed)) return "none";
-      return normalizeRepositoryPermission(parsed["permission"]);
+      if (!isRecord(parsed)) return { userId: null, role: "none" };
+      const user = parsed["user"];
+      const userId =
+        isRecord(user) &&
+        typeof user["id"] === "number" &&
+        Number.isSafeInteger(user["id"]) &&
+        user["id"] > 0
+          ? user["id"]
+          : null;
+      return {
+        userId,
+        role: normalizeRepositoryPermission(parsed["role_name"]),
+      };
     },
     async getPullRequest(repository, prNumber) {
       const parsed = await request(

@@ -3,11 +3,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { mintInstallationToken } from "../../infra/ephemeral-staging/scripts/github-app-token.ts";
-import {
-  loadPreviewContract,
-  normalizeRepositoryPermission,
-  permissionAllows,
-} from "./preview-contract.ts";
+import { loadPreviewContract, permissionAllows } from "./preview-contract.ts";
 import type { PreviewContract } from "./preview-contract.ts";
 import { createFetchPreviewGitHubApi, flushPreviewOutbox } from "./preview-github.ts";
 import type { PreviewGitHubApi } from "./preview-github.ts";
@@ -214,13 +210,13 @@ export async function runPreviewSupervisor(options: {
       if (!contract.ownerActorIds.includes(request.actorId)) return false;
       const repository = queue.repositoryFullName(request.repositoryId);
       if (!repository) return false;
-      const rawPermission = await api.getRepositoryPermission(repository, request.actorLogin);
-      const permission = normalizeRepositoryPermission(rawPermission);
+      const access = await api.getRepositoryPermission(repository, request.actorLogin);
+      if (access.userId !== request.actorId) return false;
       const allowed =
         request.requirement === "maintain"
           ? contract.permissions.maintain
           : contract.permissions.manage;
-      return permissionAllows(allowed, permission);
+      return permissionAllows(allowed, access.role);
     },
   });
   try {

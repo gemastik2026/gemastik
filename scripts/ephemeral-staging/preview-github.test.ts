@@ -15,9 +15,11 @@ import {
   handlePreviewWebhook,
   parsePreviewCommand,
   renderPreviewComment,
+  verifyCommitStatusValidation,
   verifyWebhookSignature,
   verifyWorkflowRunValidation,
 } from "./preview-github.ts";
+import type { GitHubCommitStatus, RepositoryAccess } from "./preview-github.ts";
 import { runPreviewSupervisor, validatePreviewSupervisorConfig } from "./preview-supervisor.ts";
 import type { GitHubPullRequest, PreviewGitHubApi, PreviewWebhookDeps } from "./preview-github.ts";
 import { PreviewQueueStore } from "./preview-queue.ts";
@@ -59,9 +61,12 @@ class FakeGitHubApi implements PreviewGitHubApi {
   failComment = false;
   failLabel = false;
 
-  getRepositoryPermission(_repository: string, login: string): Promise<RepositoryPermission> {
+  getRepositoryPermission(_repository: string, login: string): Promise<RepositoryAccess> {
     this.calls.push(`permission:${login}`);
-    return Promise.resolve(this.permissions.get(login) ?? "none");
+    return Promise.resolve({
+      role: this.permissions.get(login) ?? "none",
+      userId: login === "outsider" ? 999 : 141229114,
+    });
   }
 
   getPullRequest(): Promise<GitHubPullRequest> {
@@ -195,7 +200,7 @@ function commentPayload(
       updated_at: options.updatedAt ?? "2026-01-01T00:00:00Z",
     },
     sender: {
-      id: options.senderLogin === "bot" ? 10 : 100000001,
+      id: options.senderLogin === "bot" ? 10 : 141229114,
       login: options.senderLogin ?? "reviewer",
       type: options.senderType ?? "User",
     },
@@ -280,11 +285,29 @@ void test("parser perintah menerima satu baris dan menolak multiline atau argume
   assert.equal(commandPermissionRequirement("takeover"), "maintain");
   assert.equal(commandPermissionRequirement("approve"), "maintain");
   assert.equal(commandPermissionRequirement("extend"), "manage");
-  assert.equal(authorizePreviewCommand(CONTRACT, "preview", "write", 100000001), true);
-  assert.equal(authorizePreviewCommand(CONTRACT, "preview", "triage", 100000001), false);
-  assert.equal(authorizePreviewCommand(CONTRACT, "takeover", "write", 100000001), false);
-  assert.equal(authorizePreviewCommand(CONTRACT, "takeover", "maintain", 100000001), true);
-  assert.equal(authorizePreviewCommand(CONTRACT, "approve", "admin", 100000001), true);
+  const ownerAccess = (role: RepositoryPermission): RepositoryAccess => ({
+    role,
+    userId: 141229114,
+  });
+  assert.equal(authorizePreviewCommand(CONTRACT, "preview", ownerAccess("write"), 141229114), true);
+  assert.equal(
+    authorizePreviewCommand(CONTRACT, "preview", ownerAccess("triage"), 141229114),
+    false,
+  );
+  assert.equal(
+    authorizePreviewCommand(CONTRACT, "takeover", ownerAccess("write"), 141229114),
+    false,
+  );
+  assert.equal(
+    authorizePreviewCommand(CONTRACT, "takeover", ownerAccess("maintain"), 141229114),
+    true,
+  );
+  assert.equal(authorizePreviewCommand(CONTRACT, "approve", ownerAccess("admin"), 141229114), true);
+  assert.equal(
+    authorizePreviewCommand(CONTRACT, "preview", { role: "admin", userId: 999 }, 141229114),
+    false,
+  );
+  assert.equal(authorizePreviewCommand(CONTRACT, "preview", ownerAccess("admin"), 999), false);
 });
 
 void test("verifikasi tanda tangan webhook memakai HMAC atas body asli", () => {
@@ -540,16 +563,90 @@ void test("verifikasi workflow_run membutuhkan nama, path, event, penerbit, SHA,
   assert.equal(failed.ok, true);
   assert.equal(failed.outcome.passed, false);
   assert.match(failed.outcome.failureReason ?? "", /failure/);
-  const trusted = verifyWorkflowRunValidation(
-    CONTRACT,
-    workflowPayload({
-      name: "Trusted quality policy",
-      path: ".github/workflows/trusted-quality.yml",
-      event: "workflow_run",
-    }),
+  assert.equal(
+    verifyWorkflowRunValidation(
+      CONTRACT,
+      workflowPayload({
+        name: "Trusted quality policy",
+        path: ".github/workflows/trusted-quality.yml",
+        event: "workflow_run",
+      }),
+    ).ok,
+    false,
   );
-  assert.equal(trusted.ok, true);
-  assert.equal(trusted.outcome.check.name, "trusted-quality-policy");
+  const metadataPayload = workflowPayload();
+  const metadataRun = metadataPayload["workflow_run"];
+  assert.ok(isRecord(metadataRun));
+  assert.equal(
+    verifyWorkflowRunValidation(CONTRACT, {
+      ...metadataPayload,
+      workflow_run: { ...metadataRun, display_title: "Metadata PR #142" },
+    }).ok,
+    false,
+  );
+});
+
+void test("verifikasi commit status trusted-quality-policy mengikat penerbit, SHA, target run, PR, base, dan attempt", () => {
+  const expected = {
+    repositoryId: REPO_ID,
+    repository: REPO,
+    prNumber: 142,
+    headSha: SHA_A,
+    baseSha: BASE,
+  };
+  const baseStatus: GitHubCommitStatus = {
+    context: "trusted-quality-policy",
+    state: "success",
+    sha: SHA_A,
+    creatorId: 41898282,
+    creatorLogin: "github-actions[bot]",
+    targetUrl: `https://github.com/${REPO}/actions/runs/555?pr=142&head=${SHA_A}&base=${BASE}&attempt=2`,
+    description: "lolos",
+    updatedAt: "2026-01-01T00:00:00Z",
+  };
+  const valid = verifyCommitStatusValidation(CONTRACT, baseStatus, expected);
+  assert.equal(valid.ok, true);
+  assert.equal(valid.outcome.check.name, "trusted-quality-policy");
+  assert.equal(valid.outcome.passed, true);
+  assert.equal(valid.outcome.runUrl, baseStatus.targetUrl);
+  const rejected: GitHubCommitStatus[] = [
+    { ...baseStatus, creatorId: 15368 },
+    { ...baseStatus, creatorLogin: "penyusup" },
+    { ...baseStatus, context: "trusted-quality-policy-lain" },
+    { ...baseStatus, sha: SHA_B },
+    { ...baseStatus, targetUrl: null },
+    {
+      ...baseStatus,
+      targetUrl: `https://evil.example/${REPO}/actions/runs/555?pr=142&head=${SHA_A}&base=${BASE}&attempt=2`,
+    },
+    {
+      ...baseStatus,
+      targetUrl: `https://github.com/${REPO}/actions/runs/555?pr=143&head=${SHA_A}&base=${BASE}&attempt=2`,
+    },
+    {
+      ...baseStatus,
+      targetUrl: `https://github.com/${REPO}/actions/runs/555?pr=142&head=${SHA_A}&base=${BASE}&attempt=0`,
+    },
+    {
+      ...baseStatus,
+      targetUrl: `https://github.com/${REPO}/actions/runs/555?pr=142&head=${SHA_A}&base=${SHA_B}&attempt=1`,
+    },
+  ];
+  for (const status of rejected) {
+    assert.equal(verifyCommitStatusValidation(CONTRACT, status, expected).ok, false);
+  }
+  assert.equal(
+    verifyCommitStatusValidation(CONTRACT, { ...baseStatus, state: "pending" }, expected).ok,
+    false,
+  );
+  const failed = verifyCommitStatusValidation(
+    CONTRACT,
+    { ...baseStatus, state: "failure" },
+    expected,
+  );
+  assert.equal(failed.ok, true);
+  assert.equal(failed.outcome.passed, false);
+  assert.match(failed.outcome.failureReason ?? "", /failure/);
 });
 
 void test("dua workflow sukses diperlukan sebelum kandidat siap dan kegagalan mempertahankan preview aktif", async () => {
@@ -572,17 +669,37 @@ void test("dua workflow sukses diperlukan sebelum kandidat siap dan kegagalan me
     const first = await sendWebhook(deps, "workflow_run", "wf-1", workflowPayload());
     assert.equal(first.status, 202);
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
-    const second = await sendWebhook(
-      deps,
-      "workflow_run",
-      "wf-2",
-      workflowPayload({
-        name: "Trusted quality policy",
-        path: ".github/workflows/trusted-quality.yml",
-        event: "workflow_run",
-      }),
+    const statusVerification = verifyCommitStatusValidation(
+      CONTRACT,
+      {
+        context: "trusted-quality-policy",
+        state: "success",
+        sha: SHA_A,
+        creatorId: 41898282,
+        creatorLogin: "github-actions[bot]",
+        targetUrl: `https://github.com/${REPO}/actions/runs/777?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
+        description: "lolos",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      {
+        repositoryId: REPO_ID,
+        repository: REPO,
+        prNumber: 142,
+        headSha: SHA_A,
+        baseSha: BASE,
+      },
     );
-    assert.equal(second.status, 202);
+    assert.equal(statusVerification.ok, true);
+    queue.recordValidationCheck({
+      repositoryId: REPO_ID,
+      prNumber: 142,
+      headSha: SHA_A,
+      checkName: statusVerification.outcome.check.name,
+      passed: statusVerification.outcome.passed,
+      runUrl: statusVerification.outcome.runUrl,
+      requiredChecks: CONTRACT.requiredChecks.map((entry) => entry.name),
+      now: clock.value,
+    });
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "ci_passed");
     clock.value = new Date(clock.value.getTime() + 1000);
     queue.recordPush({
@@ -902,7 +1019,7 @@ void test("outbox mengirim label, satu komentar yang diperbarui, dan lifecycle d
 void test("API GitHub fetch memakai endpoint benar, deployment nonproduksi, dan environment_url hanya saat sukses", async () => {
   const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
   const responses: unknown[] = [
-    { permission: "write" },
+    { permission: "write", role_name: "maintain", user: { id: 141229114, login: "reviewer" } },
     {
       id: 22,
       number: 142,
@@ -941,7 +1058,10 @@ void test("API GitHub fetch memakai endpoint benar, deployment nonproduksi, dan 
     apiBaseUrl: "https://api.github.test",
     fetchImpl,
   });
-  assert.equal(await api.getRepositoryPermission(REPO, "reviewer"), "write");
+  assert.deepEqual(await api.getRepositoryPermission(REPO, "reviewer"), {
+    role: "maintain",
+    userId: 141229114,
+  });
   const pr = await api.getPullRequest(REPO, 142);
   assert.equal(pr.headSha, SHA_A);
   const comment = await api.createComment(REPO, 142, "halo");
@@ -1068,4 +1188,45 @@ void test("kegagalan komentar atau label tidak membuat sesi kedua dan tidak meng
     assert.equal(queue.getSubscription(REPO_ID, 142)?.active, false);
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
   });
+});
+
+void test("API GitHub fetch membaca daftar commit status dengan paginasi dan creator", async () => {
+  const calls: string[] = [];
+  const fetchImpl: typeof fetch = (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    calls.push(url);
+    return Promise.resolve(
+      new Response(
+        JSON.stringify([
+          {
+            context: "trusted-quality-policy",
+            state: "success",
+            sha: SHA_A,
+            creator: { id: 41898282, login: "github-actions[bot]" },
+            target_url: `https://github.com/${REPO}/actions/runs/555?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
+            description: "lolos",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+  };
+  const api = createFetchPreviewGitHubApi({
+    tokenProvider: () => Promise.resolve("token-uji"),
+    apiBaseUrl: "https://api.github.test",
+    fetchImpl,
+  });
+  const statuses = await api.listCommitStatuses(REPO, SHA_A, 2);
+  assert.equal(
+    calls[0],
+    `https://api.github.test/repos/${REPO}/commits/${SHA_A}/statuses?per_page=100&page=2`,
+  );
+  assert.equal(statuses.length, 1);
+  const firstStatus = statuses[0];
+  assert.ok(firstStatus);
+  assert.equal(firstStatus.context, "trusted-quality-policy");
+  assert.equal(firstStatus.creatorId, 41898282);
+  assert.equal(firstStatus.creatorLogin, "github-actions[bot]");
+  assert.match(firstStatus.targetUrl ?? "", /\/actions\/runs\/555/);
 });

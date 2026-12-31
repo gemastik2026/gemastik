@@ -135,5 +135,6 @@ jobs:
             echo "::error::Pasangan base/head PR #$PR_NUMBER berubah sebelum status dikirim" >&2
             exit 1
           fi
-          gh api --method POST "repos/$REPOSITORY/statuses/$CANDIDATE" -f state="$state" -f context=trusted-quality-policy -f description="$description"
+          target_url="https://github.com/$REPOSITORY/actions/runs/$GITHUB_RUN_ID?pr=$PR_NUMBER&head=$CANDIDATE&base=$BASE&attempt=$GITHUB_RUN_ATTEMPT"
+          gh api --method POST "repos/$REPOSITORY/statuses/$CANDIDATE" -f state="$state" -f context=trusted-quality-policy -f description="$description" -f target_url="$target_url"
           test "$state" = success
