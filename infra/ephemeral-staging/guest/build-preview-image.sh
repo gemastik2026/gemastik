@@ -24,6 +24,9 @@ BIND_MOUNTS=()
 
 cleanup() {
   set +e
+  if mountpoint -q "$MNT/sys"; then
+    umount -R "$MNT/sys" 2>/dev/null
+  fi
   for ((i=${#BIND_MOUNTS[@]}-1; i>=0; i--)); do
     umount "${BIND_MOUNTS[$i]}" 2>/dev/null
   done
