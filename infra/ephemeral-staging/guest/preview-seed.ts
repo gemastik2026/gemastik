@@ -204,6 +204,7 @@ function main(): void {
   let sourceRoot = "/opt/gemastik-preview/source";
   let runtimeRoot = "/run/gemastik-preview";
   let trustedWrapper = "/opt/gemastik-preview/compose.preview.yml";
+  let trustedBuildWrapper = "/opt/gemastik-preview/compose.build.preview.yml";
   for (let index = 0; index < args.length; index += 1) {
     const key = args[index];
     const value = args[++index] ?? "";
@@ -212,6 +213,7 @@ function main(): void {
     else if (key === "--source") sourceRoot = value;
     else if (key === "--runtime") runtimeRoot = value;
     else if (key === "--wrapper") trustedWrapper = value;
+    else if (key === "--build-wrapper") trustedBuildWrapper = value;
     else fail(`Argumen extractor seed tidak dikenal: ${String(key)}`);
   }
   const manifest = parseManifest(seedDir, expectedManifestSha256);
@@ -247,6 +249,9 @@ function main(): void {
   if (!existsSync(trustedWrapper)) fail("Wrapper compose tepercaya tidak ditemukan");
   copyFileSync(trustedWrapper, path.join(sourceRoot, "compose.preview.yml"));
   chmodSync(path.join(sourceRoot, "compose.preview.yml"), 0o644);
+  if (!existsSync(trustedBuildWrapper)) fail("Wrapper build compose tepercaya tidak ditemukan");
+  copyFileSync(trustedBuildWrapper, path.join(sourceRoot, "compose.build.preview.yml"));
+  chmodSync(path.join(sourceRoot, "compose.build.preview.yml"), 0o644);
   mkdirSync(runtimeRoot, { recursive: true, mode: 0o700 });
   copyFileSync(bootstrapPath, path.join(runtimeRoot, "bootstrap.json"));
   chmodSync(path.join(runtimeRoot, "bootstrap.json"), 0o600);
