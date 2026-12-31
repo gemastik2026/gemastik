@@ -5,8 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=gemastik-supervisor
-Group=gemastik-supervisor
+User=root
+Group=root
 SupplementaryGroups=kvm gemastik-preview
 EnvironmentFile=/etc/gemastik-ephemeral/preview-supervisor.env
 Environment=GEMASTIK_PREVIEW_SUPERVISOR_CONFIG=/etc/gemastik-ephemeral/preview.json
