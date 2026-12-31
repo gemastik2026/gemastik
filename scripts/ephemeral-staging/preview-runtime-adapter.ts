@@ -20,6 +20,10 @@ import type {
   PreviewStopResult,
 } from "./preview-runtime.ts";
 import { startPreviewChannelBridge } from "./preview-channel-bridge.ts";
+import { createPreviewSeedDisk } from "./preview-seed.ts";
+import type { PreviewSeedDiskResult } from "./preview-seed.ts";
+import { defaultPreviewSourceProvider } from "./preview-source.ts";
+import type { PreviewSourceProvider } from "./preview-source.ts";
 import type { PreviewChannelBridge } from "./preview-channel-bridge.ts";
 import {
   atomicWriteJson,
@@ -141,8 +145,27 @@ export interface IsolatedPreviewRuntimeOptions {
         readyTimeoutMs: number;
       }) => Promise<PreviewChannelBridge>)
     | undefined;
+  sourceProvider?: PreviewSourceProvider | undefined;
+  createSeedDisk?:
+    | ((input: {
+        contract: PreviewContract;
+        repository: string;
+        prNumber: number;
+        sessionId: number;
+        generation: number;
+        candidateSha: string;
+        baseSha: string | null;
+        archivePath: string;
+        workspaceDir: string;
+      }) => Promise<PreviewSeedDiskResult>)
+    | undefined;
   createOverlay?:
-    | ((input: { baseImage: string; overlayPath: string; qemuImgBinary: string }) => Promise<void>)
+    | ((input: {
+        baseImage: string;
+        overlayPath: string;
+        qemuImgBinary: string;
+        diskGiB: number;
+      }) => Promise<void>)
     | undefined;
   sleep?: ((ms: number) => Promise<void>) | undefined;
 }
@@ -430,6 +453,7 @@ export function validatePreviewVmSpec(input: unknown): { ok: boolean; errors: st
 export function buildPreviewQemuArgs(input: {
   config: PreviewHostLauncherConfig;
   spec: PreviewVmSpec;
+  seedManifestSha256?: string | undefined;
 }): string[] {
   const { config, spec } = input;
   const validation = validatePreviewVmSpec(spec);
@@ -455,9 +479,7 @@ export function buildPreviewQemuArgs(input: {
     "-sandbox",
     "on,observe=all",
     "-drive",
-    `file=${spec.guestImage},format=qcow2,if=virtio,readonly=on`,
-    "-drive",
-    `file=${spec.overlayPath},format=qcow2,if=virtio`,
+    `file=${spec.overlayPath},format=qcow2,if=virtio,boot=on`,
     "-nic",
     "user,model=virtio-net-pci,restrict=on",
     "-device",
@@ -473,6 +495,20 @@ export function buildPreviewQemuArgs(input: {
     "-device",
     `virtserialport,chardev=preview-ppid,name=${config.ppidChannelName}`,
   ];
+  if (input.seedManifestSha256 !== undefined) {
+    if (!/^[0-9a-f]{64}$/.test(input.seedManifestSha256)) {
+      fail("Digest manifest seed preview tidak valid");
+    }
+    const seedPath = safeJoin(spec.runtimeDir, "seed.raw");
+    args.push(
+      "-drive",
+      `file=${seedPath},format=raw,if=none,id=gemastik-seed,readonly=on`,
+      "-device",
+      "virtio-blk-pci,drive=gemastik-seed,serial=gemastik-seed",
+      "-fw_cfg",
+      `name=opt/gemastik/preview-manifest-sha256,string=${input.seedManifestSha256}`,
+    );
+  }
   for (const device of spec.gpuPassthroughDevices) {
     args.push("-device", `vfio-pci,host=${device},rombar=0`);
   }
@@ -590,11 +626,17 @@ async function createOverlayWithQemuImg(input: {
   baseImage: string;
   overlayPath: string;
   qemuImgBinary: string;
+  diskGiB: number;
 }): Promise<void> {
   const execFileAsync = promisify(execFile);
   await execFileAsync(
     input.qemuImgBinary,
     ["create", "-f", "qcow2", "-F", "qcow2", "-b", input.baseImage, input.overlayPath],
+    { windowsHide: true, timeout: 60_000, maxBuffer: 1024 * 1024 },
+  );
+  await execFileAsync(
+    input.qemuImgBinary,
+    ["resize", input.overlayPath, `${String(input.diskGiB)}G`],
     { windowsHide: true, timeout: 60_000, maxBuffer: 1024 * 1024 },
   );
 }
@@ -717,6 +759,8 @@ export function createIsolatedPreviewRuntimeAdapter(
   const processController = options.processController ?? createDefaultProcessController();
   const probes = options.probes ?? createDefaultProbes();
   const startChannelBridge = options.startChannelBridge ?? startPreviewChannelBridge;
+  const sourceProvider = options.sourceProvider ?? defaultPreviewSourceProvider;
+  const createSeedDisk = options.createSeedDisk ?? createPreviewSeedDisk;
   const bridges = new Map<string, { platform: PreviewChannelBridge; ppid: PreviewChannelBridge }>();
   const createOverlay = options.createOverlay ?? createOverlayWithQemuImg;
   const sleep = options.sleep ?? sleepDefault;
@@ -852,9 +896,36 @@ export function createIsolatedPreviewRuntimeAdapter(
           baseImage: config.guestImage,
           overlayPath: spec.overlayPath,
           qemuImgBinary: config.qemuImgBinary,
+          diskGiB: input.contract.vmProfile.diskGiB,
         });
         if (!existsSync(spec.overlayPath)) throw new Error("Overlay disk preview gagal dibuat");
-        const args = buildPreviewQemuArgs({ config, spec });
+        const source = await sourceProvider({
+          repository: input.session.repository,
+          prNumber: spec.prNumber,
+          candidateSha: spec.candidateSha,
+          workspaceDir: spec.runtimeDir,
+        });
+        let seed: PreviewSeedDiskResult;
+        try {
+          seed = await createSeedDisk({
+            contract: input.contract,
+            repository: input.session.repository,
+            prNumber: spec.prNumber,
+            sessionId: input.session.id,
+            generation: input.session.generation,
+            candidateSha: spec.candidateSha,
+            baseSha: input.session.baseSha,
+            archivePath: source.archivePath,
+            workspaceDir: spec.runtimeDir,
+          });
+        } finally {
+          await source.cleanup().catch(() => undefined);
+        }
+        const args = buildPreviewQemuArgs({
+          config,
+          spec,
+          seedManifestSha256: seed.manifestSha256,
+        });
         const spawned = await processController.spawn({
           command: config.qemuBinary,
           args,
