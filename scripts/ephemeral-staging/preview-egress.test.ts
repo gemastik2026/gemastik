@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import type { Server, Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -131,6 +133,18 @@ void test("kontrol egress menulis seal dan membalas SEALED saat BUILD_DONE", asy
       ? `\\\\.\\pipe\\gemastik-egress-${String(process.pid)}-${String(Date.now())}`
       : path.join(root, "control.sock");
   const sealFile = path.join(root, "egress.sealed");
+  const pidDir = path.join(root, "egress-pids");
+  mkdirSync(pidDir, { recursive: true });
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+    stdio: "ignore",
+  });
+  assert.equal(child.pid !== undefined, true);
+  const childPid = child.pid ?? 0;
+  writeFileSync(
+    path.join(pidDir, `${String(childPid)}-test.pid`),
+    JSON.stringify({ pid: childPid, startTime: null }),
+    "utf8",
+  );
   const state = { receivedSealed: false };
   const sockets: Socket[] = [];
   const server: Server = createServer((socket) => {
@@ -150,6 +164,7 @@ void test("kontrol egress menulis seal dan membalas SEALED saat BUILD_DONE", asy
     const control = await startPreviewEgressControl({
       socketPath,
       sealFile,
+      pidDir,
       readyTimeoutMs: 5000,
     });
     const deadline = Date.now() + 3000;
@@ -167,7 +182,20 @@ void test("kontrol egress menulis seal dan membalas SEALED saat BUILD_DONE", asy
       });
     }
     assert.equal(state.receivedSealed, true);
+    let alive = true;
+    try {
+      process.kill(childPid, 0);
+    } catch {
+      alive = false;
+    }
+    assert.equal(alive, false);
+    assert.equal(existsSync(path.join(pidDir, `${String(childPid)}-test.pid`)), false);
   } finally {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      void 0;
+    }
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((resolve) => {
       server.close(() => {
@@ -176,4 +204,60 @@ void test("kontrol egress menulis seal dan membalas SEALED saat BUILD_DONE", asy
     });
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+void test("proxy egress terdaftar, menolak IP literal, dan patuh pada seal", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "preview-egress-proxy-"));
+  const script = fileURLToPath(new URL("./preview-egress.ts", import.meta.url));
+  const allowlistFile = path.join(root, "allowlist.json");
+  const sealFile = path.join(root, "egress.sealed");
+  const pidDir = path.join(root, "egress-pids");
+  mkdirSync(pidDir, { recursive: true });
+  writeFileSync(
+    allowlistFile,
+    `\uFEFF${JSON.stringify({ schemaVersion: 1, allow: [{ host: "registry.npmjs.org", port: 443 }] })}`,
+    "utf8",
+  );
+  const env = {
+    ...process.env,
+    GEMASTIK_EGRESS_ALLOWLIST: allowlistFile,
+    GEMASTIK_EGRESS_SEAL: sealFile,
+    GEMASTIK_EGRESS_PIDS: pidDir,
+  };
+  const run = (request: string): Promise<{ code: number | null; stdout: string; stderr: string }> =>
+    new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [script], {
+        env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdout += chunk.toString("utf8");
+      });
+      child.stderr.on("data", (chunk: Buffer) => {
+        stderr += chunk.toString("utf8");
+      });
+      child.once("error", reject);
+      child.once("exit", (code) => {
+        resolve({ code, stdout, stderr });
+      });
+      child.stdin.end(request);
+    });
+
+  const denied = await run("CONNECT 127.0.0.1:443 HTTP/1.1\r\nHost: 127.0.0.1:443\r\n\r\n");
+  assert.match(denied.stdout, /403 Forbidden/);
+  assert.match(denied.stdout, /IP literal/);
+  assert.deepEqual(
+    readdirSync(pidDir).filter((name) => name.endsWith(".pid")),
+    [],
+  );
+
+  writeFileSync(`${sealFile}.requested`, "seal\n", "utf8");
+  const sealed = await run(
+    "CONNECT registry.npmjs.org:443 HTTP/1.1\r\nHost: registry.npmjs.org:443\r\n\r\n",
+  );
+  assert.match(sealed.stdout, /403 Forbidden/);
+  assert.match(sealed.stdout, /sudah dicabut/);
+  rmSync(root, { recursive: true, force: true });
 });

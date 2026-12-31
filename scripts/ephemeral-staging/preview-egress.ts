@@ -1,7 +1,16 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { connect } from "node:net";
+import { isIP } from "node:net";
 import type { Socket } from "node:net";
 import path from "node:path";
 import process from "node:process";
@@ -18,7 +27,7 @@ export interface PreviewEgressAllowlist {
 }
 
 export interface PreviewEgressControl {
-  seal(): void;
+  seal(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -32,6 +41,9 @@ export type EgressLookup = (host: string) => Promise<readonly EgressLookupResult
 const HOST_PATTERN =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const MAX_PROXY_HEADER_BYTES = 64 * 1024;
+const CONNECT_TIMEOUT_MS = 15_000;
+const PROXY_TERM_GRACE_MS = 1_500;
+const PROXY_KILL_GRACE_MS = 3_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -39,6 +51,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function fail(message: string): never {
   throw new Error(message);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function parseIpv4(address: string): number[] | null {
@@ -135,18 +153,15 @@ export function validatePreviewEgressAllowlist(input: unknown): PreviewEgressAll
 }
 
 export function loadPreviewEgressAllowlist(file: string): PreviewEgressAllowlist {
-  return validatePreviewEgressAllowlist(JSON.parse(readFileSync(file, "utf8")));
+  return validatePreviewEgressAllowlist(
+    JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as unknown,
+  );
 }
 
 export function parseEgressAuthority(authority: string): { host: string; port: number } {
   const text = authority.trim();
   if (text.length === 0 || text.length > 300) fail("Authority proxy tidak valid");
-  const bracket = /^\[([^\]]+)\]:([0-9]{1,5})$/.exec(text);
-  if (bracket) {
-    const host = bracket[1] ?? "";
-    if (isIP(host) === 0) fail("Host literal tidak diizinkan");
-    fail("Alamat IP literal tidak diizinkan");
-  }
+  if (/^\[[^\]]+\]:[0-9]{1,5}$/.test(text)) fail("Alamat IP literal tidak diizinkan");
   const match = /^([^:/\s]+):([0-9]{1,5})$/.exec(text);
   if (!match) fail("Authority proxy wajib host:port");
   const host = (match[1] ?? "").toLowerCase();
@@ -190,23 +205,185 @@ export async function resolveAllowedEgressTarget(input: {
   return results;
 }
 
-function isSealed(sealFile: string): boolean {
-  if (existsSync(sealFile)) return true;
+function sealRequestedFile(sealFile: string): string {
+  return `${sealFile}.requested`;
+}
+
+function isEgressBlocked(sealFile: string): boolean {
+  if (existsSync(sealRequestedFile(sealFile)) || existsSync(sealFile)) return true;
   return !existsSync(path.dirname(sealFile));
 }
 
-function writeSealed(sealFile: string): void {
+interface ProcStat {
+  state: string;
+  startTime: number | null;
+}
+
+function readProcStat(pid: number): ProcStat | null {
   try {
-    if (!existsSync(path.dirname(sealFile))) return;
-    if (!existsSync(sealFile)) writeFileSync(sealFile, "sealed\n", { mode: 0o600 });
+    const text = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
+    const close = text.lastIndexOf(")");
+    if (close < 0) return null;
+    const fields = text.slice(close + 2).split(" ");
+    const state = fields[0] ?? "";
+    const rawStart = fields[19];
+    const parsed = rawStart === undefined ? null : Number.parseInt(rawStart, 10);
+    return {
+      state,
+      startTime: parsed !== null && Number.isFinite(parsed) ? parsed : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function hasProcFs(): boolean {
+  return existsSync("/proc/self/stat");
+}
+
+function isRegisteredProcessAlive(pid: number, startTime: number | null): boolean {
+  const stat = readProcStat(pid);
+  if (stat !== null) {
+    if (stat.state === "Z" || stat.state === "X") return false;
+    if (startTime !== null && stat.startTime !== null && stat.startTime !== startTime) return false;
+    return true;
+  }
+  if (hasProcFs()) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface ProxyPidRecord {
+  pid: number;
+  startTime: number | null;
+}
+
+interface RegisteredProxy {
+  file: string;
+  record: ProxyPidRecord;
+}
+
+function unlinkQuietly(file: string): void {
+  try {
+    unlinkSync(file);
   } catch {
     void 0;
+  }
+}
+
+function registerProxyProcess(pidDir: string, sealFile: string): () => void {
+  if (isEgressBlocked(sealFile)) fail("Egress build sudah dicabut");
+  if (!existsSync(pidDir)) fail("Registry proses egress tidak tersedia");
+  const stat = readProcStat(process.pid);
+  if (hasProcFs() && stat === null) fail("Registry proses egress tidak terbaca");
+  const record: ProxyPidRecord = {
+    pid: process.pid,
+    startTime: stat?.startTime ?? null,
+  };
+  const finalFile = path.join(
+    pidDir,
+    `${String(process.pid)}-${randomBytes(8).toString("hex")}.pid`,
+  );
+  const tempFile = `${finalFile}.tmp`;
+  writeFileSync(tempFile, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+  try {
+    renameSync(tempFile, finalFile);
+  } catch (error) {
+    unlinkQuietly(tempFile);
+    throw error;
+  }
+  if (isEgressBlocked(sealFile)) {
+    unlinkQuietly(finalFile);
+    fail("Egress build sudah dicabut");
+  }
+  return () => {
+    unlinkQuietly(finalFile);
+  };
+}
+
+function readRegisteredProxies(pidDir: string): RegisteredProxy[] {
+  if (!existsSync(pidDir)) return [];
+  const records: RegisteredProxy[] = [];
+  for (const name of readdirSync(pidDir)) {
+    if (!name.endsWith(".pid")) continue;
+    const file = path.join(pidDir, name);
+    try {
+      const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
+      if (!isRecord(raw)) continue;
+      const pid = raw["pid"];
+      const startTime = raw["startTime"];
+      if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1) continue;
+      if (startTime !== null && (typeof startTime !== "number" || !Number.isInteger(startTime))) {
+        continue;
+      }
+      records.push({ file, record: { pid, startTime } });
+    } catch {
+      void 0;
+    }
+  }
+  return records;
+}
+
+function signalProxy(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(pid, signal);
+  } catch {
+    void 0;
+  }
+}
+
+async function terminateRegisteredProxies(pidDir: string): Promise<void> {
+  if (!existsSync(pidDir)) throw new Error("Registry proses egress tidak tersedia");
+  const startedAt = Date.now();
+  let sentTerm = false;
+  let sentKill = false;
+  let stableEmptyScans = 0;
+  for (;;) {
+    const records = readRegisteredProxies(pidDir);
+    const alive = records.filter((entry) =>
+      isRegisteredProcessAlive(entry.record.pid, entry.record.startTime),
+    );
+    if (alive.length === 0) {
+      stableEmptyScans += 1;
+      if (stableEmptyScans >= 2) {
+        for (const entry of records) rmSync(entry.file, { force: true });
+        return;
+      }
+    } else {
+      stableEmptyScans = 0;
+      const elapsed = Date.now() - startedAt;
+      if (!sentTerm) {
+        for (const entry of alive) signalProxy(entry.record.pid, "SIGTERM");
+        sentTerm = true;
+      } else if (!sentKill && elapsed >= PROXY_TERM_GRACE_MS) {
+        for (const entry of alive) signalProxy(entry.record.pid, "SIGKILL");
+        sentKill = true;
+      } else if (elapsed >= PROXY_TERM_GRACE_MS + PROXY_KILL_GRACE_MS) {
+        throw new Error("Proxy egress masih aktif saat seal");
+      }
+    }
+    await sleep(25);
+  }
+}
+
+function createSealRequested(sealFile: string): void {
+  try {
+    writeFileSync(sealRequestedFile(sealFile), "seal\n", { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+    if (code !== "EEXIST") throw error;
   }
 }
 
 export async function startPreviewEgressControl(input: {
   socketPath: string;
   sealFile: string;
+  pidDir: string;
   readyTimeoutMs: number;
 }): Promise<PreviewEgressControl> {
   const deadline = Date.now() + Math.max(500, input.readyTimeoutMs);
@@ -230,18 +407,33 @@ export async function startPreviewEgressControl(input: {
     });
     if (socket !== null) break;
     if (Date.now() >= deadline) throw new Error("Kanal kontrol egress build tidak tersedia");
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 100);
-    });
+    await sleep(100);
   }
   const active = socket;
   let pending = "";
-  let sealed = false;
-  const seal = (): void => {
-    if (sealed) return;
-    sealed = true;
-    writeSealed(input.sealFile);
+  let sealPromise: Promise<void> | null = null;
+
+  const performSeal = async (): Promise<void> => {
+    if (!existsSync(path.dirname(input.sealFile))) {
+      throw new Error("Direktori seal egress tidak tersedia");
+    }
+    createSealRequested(input.sealFile);
+    await terminateRegisteredProxies(input.pidDir);
+    writeFileSync(input.sealFile, "sealed\n", { mode: 0o600 });
+    if (!existsSync(input.sealFile)) throw new Error("Marker seal egress gagal dibuat");
   };
+
+  const seal = (): Promise<void> => {
+    if (sealPromise === null) {
+      sealPromise = performSeal().catch((error: unknown) => {
+        if (!active.destroyed) active.write("SEAL_FAILED\n");
+        active.destroy();
+        throw error instanceof Error ? error : new Error(String(error));
+      });
+    }
+    return sealPromise;
+  };
+
   active.on("data", (chunk: Buffer) => {
     pending += chunk.toString("utf8");
     while (pending.includes("\n")) {
@@ -249,8 +441,13 @@ export async function startPreviewEgressControl(input: {
       const line = pending.slice(0, index).trim();
       pending = pending.slice(index + 1);
       if (line === "BUILD_DONE") {
-        seal();
-        if (!active.destroyed) active.write("SEALED\n");
+        void seal()
+          .then(() => {
+            if (!active.destroyed) active.write("SEALED\n");
+          })
+          .catch(() => {
+            void 0;
+          });
       }
     }
   });
@@ -258,14 +455,15 @@ export async function startPreviewEgressControl(input: {
     void 0;
   });
   active.on("close", () => {
-    void 0;
+    void seal().catch(() => {
+      void 0;
+    });
   });
   return {
     seal,
-    close() {
-      seal();
+    async close() {
+      await seal().catch(() => undefined);
       active.destroy();
-      return Promise.resolve();
     },
   };
 }
@@ -323,8 +521,6 @@ function parseProxyTarget(header: string): {
   method: string;
   host: string;
   port: number;
-  path: string;
-  version: string;
   rewriteHeader: string;
 } {
   const lines = header.split("\r\n");
@@ -343,8 +539,6 @@ function parseProxyTarget(header: string): {
       method,
       host: authority.host,
       port: authority.port,
-      path: "",
-      version,
       rewriteHeader: header,
     };
   }
@@ -358,69 +552,99 @@ function parseProxyTarget(header: string): {
   const host = url.hostname.toLowerCase();
   const port = url.port === "" ? 80 : Number.parseInt(url.port, 10);
   if (isIP(host) !== 0 || !HOST_PATTERN.test(host)) throw new Error("Host tujuan HTTP tidak valid");
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("Port tujuan HTTP tidak valid");
+  }
   const rewrittenLine = `${method} ${url.pathname}${url.search} ${version}`;
-  const restLines = lines.slice(1);
+  const restLines = lines.slice(1).filter((line) => !/^(?:proxy-)?connection\s*:/i.test(line));
   return {
     method,
     host,
     port,
-    path: url.pathname,
-    version,
-    rewriteHeader: [rewrittenLine, ...restLines].join("\r\n"),
+    rewriteHeader: [rewrittenLine, ...restLines, "Connection: close"].join("\r\n"),
   };
 }
 
-async function connectSocket(address: string, port: number): Promise<Socket> {
+function connectSocket(target: EgressLookupResult, port: number): Promise<Socket> {
   return new Promise<Socket>((resolve, reject) => {
-    const socket = connect({ host: address, port });
-    socket.once("connect", () => {
-      socket.off("error", reject);
+    const socket = connect({ host: target.address, port });
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new Error("Koneksi ke tujuan egress timeout"));
+    }, CONNECT_TIMEOUT_MS);
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      socket.off("error", onError);
+      socket.off("connect", onConnect);
+    };
+    const onError = (error: Error): void => {
+      cleanup();
+      socket.destroy();
+      reject(error);
+    };
+    const onConnect = (): void => {
+      cleanup();
       resolve(socket);
-    });
-    socket.once("error", reject);
+    };
+    socket.once("error", onError);
+    socket.once("connect", onConnect);
   });
+}
+
+async function connectAnyTarget(
+  targets: readonly EgressLookupResult[],
+  port: number,
+): Promise<Socket> {
+  let lastError: Error = new Error("Tujuan egress kosong");
+  for (const target of targets) {
+    try {
+      return await connectSocket(target, port);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+    }
+  }
+  throw lastError;
 }
 
 async function main(): Promise<void> {
   const allowlistFile = process.env["GEMASTIK_EGRESS_ALLOWLIST"];
   const sealFile = process.env["GEMASTIK_EGRESS_SEAL"];
-  if (!allowlistFile || !sealFile) {
+  const pidDir = process.env["GEMASTIK_EGRESS_PIDS"];
+  if (!allowlistFile || !sealFile || !pidDir) {
     denyResponse("proxy_misconfigured");
     process.exitCode = 1;
     return;
   }
-  let allowlist: PreviewEgressAllowlist;
+  let unregister: (() => void) | null = null;
   try {
-    if (isSealed(sealFile)) throw new Error("egress_sealed");
-    allowlist = loadPreviewEgressAllowlist(allowlistFile);
-  } catch (error) {
-    denyResponse(error instanceof Error ? error.message : "egress_unavailable");
-    process.exitCode = 0;
-    return;
-  }
-  let parsed: ReturnType<typeof parseProxyTarget>;
-  try {
+    if (isEgressBlocked(sealFile)) throw new Error("Egress build sudah dicabut");
+    const allowlist = loadPreviewEgressAllowlist(allowlistFile);
+    unregister = registerProxyProcess(pidDir, sealFile);
+    process.once("exit", () => {
+      unregister?.();
+    });
     const { header, rest } = await readProxyHeader(process.stdin);
-    parsed = parseProxyTarget(header);
+    const parsed = parseProxyTarget(header);
+    if (isEgressBlocked(sealFile)) throw new Error("Egress build sudah dicabut");
     const resolved = await resolveAllowedEgressTarget({
       host: parsed.host,
       port: parsed.port,
       allowlist,
     });
-    const target = resolved[0];
-    if (target === undefined) throw new Error("Tujuan egress kosong");
-    if (isSealed(sealFile)) throw new Error("Egress build sudah dicabut");
-    const upstream = await connectSocket(target.address, parsed.port);
+    if (isEgressBlocked(sealFile)) throw new Error("Egress build sudah dicabut");
+    const upstream = await connectAnyTarget(resolved, parsed.port);
+    if (isEgressBlocked(sealFile)) {
+      upstream.destroy();
+      throw new Error("Egress build sudah dicabut");
+    }
     const monitor = setInterval(() => {
-      if (isSealed(sealFile)) {
+      if (isEgressBlocked(sealFile)) {
         upstream.destroy();
         process.stdin.unpipe(upstream);
         process.stdin.destroy();
         process.exitCode = 0;
       }
-    }, 200);
+    }, 100);
     const finish = (): void => {
       clearInterval(monitor);
       upstream.destroy();
@@ -456,6 +680,7 @@ async function main(): Promise<void> {
       }, 50).unref();
     });
   } catch (error) {
+    unregister?.();
     denyResponse(error instanceof Error ? error.message : "egress_denied");
     process.exitCode = 0;
   }

@@ -53,6 +53,9 @@ async function sealBuildEgress(): Promise<void> {
         pending += buffer.subarray(0, bytes).toString("utf8");
         for (const line of pending.split("\n")) {
           if (line.trim() === "SEALED") return;
+          if (line.trim() === "SEAL_FAILED") {
+            throw new Error("Host menolak seal egress build");
+          }
         }
       }
       await sleep(100);

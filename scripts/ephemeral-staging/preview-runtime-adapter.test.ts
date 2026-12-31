@@ -184,7 +184,7 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     startAiGateway: () => Promise.resolve({ close: () => Promise.resolve() }),
     startEgressControl: ({ sealFile }) => {
       writeFileSync(sealFile, "sealed\\n", "utf8");
-      return Promise.resolve({ seal: () => undefined, close: () => Promise.resolve() });
+      return Promise.resolve({ seal: () => Promise.resolve(), close: () => Promise.resolve() });
     },
     sourceProvider: ({ workspaceDir }) => {
       const archivePath = path.join(workspaceDir, "source.tar");
@@ -313,7 +313,7 @@ void test("spesifikasi VM preview dan argumen QEMU mempertahankan isolasi serta 
     assert.match(joined, /-machine q35,accel=kvm/);
     assert.match(
       joined,
-      /-netdev user,id=preview-net,restrict=on,guestfwd=tcp:10\.0\.2\.100:3128-cmd:/,
+      /-netdev user,id=preview-net,restrict=on,ipv4=on,ipv6=off,guestfwd=tcp:10\.0\.2\.100:3128-cmd:/,
     );
     assert.match(joined, /-device virtio-net-pci,netdev=preview-net/);
     assert.match(joined, /preview-build-control/);
