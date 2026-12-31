@@ -46,6 +46,48 @@ describe("mcpEndpointOptions", () => {
   });
 });
 
+describe("internal production MCP allowlist", () => {
+  it("reads comma-separated internal endpoints from environment", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv(
+      "MCP_INTERNAL_ALLOWED_ENDPOINTS",
+      "http://ppid-mcp-server:8001/mcp, http://dukcapil-mcp-server:8101/mcp",
+    );
+    const opts = mcpEndpointOptions(false);
+    expect(opts.internalAllowedEndpoints).toEqual([
+      "http://ppid-mcp-server:8001/mcp",
+      "http://dukcapil-mcp-server:8101/mcp",
+    ]);
+  });
+
+  it("allows only exact configured internal endpoint resolving to private network in production", async () => {
+    const options = {
+      nodeEnv: "production",
+      referenceAdapter: false,
+      internalAllowedEndpoints: ["http://dukcapil-mcp-server:8101/mcp"],
+      dnsLookup: () => Promise.resolve([{ address: "172.20.0.8", family: 4 }]),
+    };
+    await expect(
+      validateMcpEndpoint("http://dukcapil-mcp-server:8101/mcp", options),
+    ).resolves.toMatchObject({ hostname: "dukcapil-mcp-server", port: "8101" });
+    await expect(
+      validateMcpEndpoint("http://ppid-mcp-server:8001/mcp", options),
+    ).rejects.toBeInstanceOf(McpEndpointError);
+    await expect(
+      validateMcpEndpoint("http://dukcapil-mcp-server:8101/mcp", {
+        ...options,
+        dnsLookup: () => Promise.resolve([{ address: "8.8.8.8", family: 4 }]),
+      }),
+    ).rejects.toMatchObject({ code: "MCP_PRIVATE_ADDRESS" });
+    await expect(
+      validateMcpEndpoint("http://dukcapil-mcp-server:8101/mcp", {
+        ...options,
+        dnsLookup: () => Promise.resolve([{ address: "169.254.169.254", family: 4 }]),
+      }),
+    ).rejects.toMatchObject({ code: "MCP_PRIVATE_ADDRESS" });
+  });
+});
+
 describe("validateMcpEndpoint", () => {
   it("only allows the explicitly configured development reference adapter loopback endpoint", async () => {
     await expect(
