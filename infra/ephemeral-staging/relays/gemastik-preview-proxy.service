@@ -11,12 +11,13 @@ EnvironmentFile=/etc/gemastik-ephemeral/preview-proxy.env
 ExecStart=/opt/node22.24.0/bin/node /opt/gemastik-ephemeral/lib/preview-proxy.ts
 RuntimeDirectory=gemastik-preview
 RuntimeDirectoryMode=0750
+UMask=0007
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/run/gemastik-preview
+ReadWritePaths=/run/gemastik-preview /var/lib/gemastik-ephemeral/preview
 ReadOnlyPaths=/etc/gemastik-preview/tls
 
 [Install]

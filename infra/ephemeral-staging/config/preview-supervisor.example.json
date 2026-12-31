@@ -2,6 +2,6 @@
   "schemaVersion": 1,
   "stateRoot": "/var/lib/gemastik-ephemeral",
   "contractFile": "/etc/gemastik-ephemeral/preview-contract.json",
-  "adapterModule": "/opt/gemastik-ephemeral/lib/preview-host-adapter.mjs",
+  "adapterModule": "/opt/gemastik-ephemeral/lib/preview-host-adapter.ts",
   "intervalMs": 10000
 }
