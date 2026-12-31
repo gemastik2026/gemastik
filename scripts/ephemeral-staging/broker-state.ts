@@ -536,10 +536,7 @@ export function acquireOrResumeBrokerHostLock(
 ): HostLockHandle {
   const owner = brokerOwner(runKey);
   const snapshot = readHostLockSnapshot(stateRoot);
-  if (snapshot && hostLockIsCurrent(snapshot, now)) {
-    if (snapshot.runKey !== runKey || snapshot.owner !== owner) {
-      fail("Kunci host broker dipegang run lain yang masih aktif");
-    }
+  if (snapshot && snapshot.runKey === runKey && snapshot.owner === owner) {
     const handle: HostLockHandle = {
       lockFile: runLockFile(stateRoot),
       runKey,
@@ -548,6 +545,9 @@ export function acquireOrResumeBrokerHostLock(
     };
     heartbeatHostLock(handle, ttlMs, nowFn);
     return handle;
+  }
+  if (snapshot && hostLockIsCurrent(snapshot, now)) {
+    fail("Kunci host broker dipegang run lain yang masih aktif");
   }
   return acquireHostLock({
     stateRoot,

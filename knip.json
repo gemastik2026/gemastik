@@ -17,6 +17,8 @@
         "scripts/test-browser-*.ts",
         "scripts/mcp-ownership-fixtures.ts",
         "scripts/ephemeral-staging/broker-entry.ts",
+        "scripts/ephemeral-staging/preview-cli.ts",
+        "scripts/ephemeral-staging/preview-supervisor.ts",
         "e2e/synthetic/playwright.config.ts",
         "e2e/synthetic/tests/*.ts"
       ],
