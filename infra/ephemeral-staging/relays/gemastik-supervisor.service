@@ -7,7 +7,7 @@ Wants=default.target
 Type=simple
 EnvironmentFile=%h/.gemastik/config/preview-supervisor.env
 Environment=GEMASTIK_PREVIEW_SUPERVISOR_CONFIG=%h/.gemastik/config/preview-supervisor.json
-ExecStart=/opt/node22.24.0/bin/node %h/.gemastik/current/lib/scripts/ephemeral-staging/preview-supervisor.ts
+ExecStart=/opt/node22.24.0/bin/node --preserve-symlinks-main %h/.gemastik/current/lib/scripts/ephemeral-staging/preview-supervisor.ts
 RuntimeDirectory=gemastik/preview-channels
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes

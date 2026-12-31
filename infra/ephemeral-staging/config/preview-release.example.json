@@ -17,6 +17,7 @@
   },
   "cleanupCommand": [
     "/opt/node22.24.0/bin/node",
+    "--preserve-symlinks-main",
     "/home/faishal/.gemastik/current/lib/scripts/ephemeral-staging/preview-release-cleanup.ts"
   ],
   "schedulerProcessPattern": "preview-supervisor.ts"
