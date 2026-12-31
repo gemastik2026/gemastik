@@ -3,8 +3,10 @@ set -u
 
 PREVIEW_ROOT=/opt/gemastik-preview
 RUNTIME_ROOT=/run/gemastik-preview
+SEED_DIR="$RUNTIME_ROOT/seed"
 BOOTSTRAP_FILE="$RUNTIME_ROOT/bootstrap.json"
 READY_MARKER="$RUNTIME_ROOT/guest-ready"
+SEED_DEVICE=/dev/disk/by-id/virtio-gemastik-seed
 
 log() {
   printf '[gemastik-preview] %s\n' "$*" >&2
@@ -59,19 +61,62 @@ prepare_channels() {
   return 0
 }
 
+read_manifest_digest() {
+  local path="/sys/firmware/qemu_fw_cfg/by_name/opt/gemastik/preview-manifest-sha256/raw"
+  local attempt
+  modprobe qemu_fw_cfg 2>/dev/null || true
+  for attempt in $(seq 1 50); do
+    if [ -r "$path" ]; then
+      tr -d ' \r\n' < "$path"
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
+apply_seed_disk() {
+  local attempt
+  for attempt in $(seq 1 100); do
+    if [ -b "$SEED_DEVICE" ]; then
+      break
+    fi
+    sleep 0.1
+  done
+  if [ ! -b "$SEED_DEVICE" ]; then
+    log "seed preview disk missing"
+    return 1
+  fi
+  mkdir -p "$SEED_DIR"
+  if ! mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$SEED_DEVICE" "$SEED_DIR"; then
+    log "seed preview mount failed"
+    return 1
+  fi
+  local manifest_digest
+  if ! manifest_digest="$(read_manifest_digest)"; then
+    log "manifest digest fw_cfg missing"
+    umount "$SEED_DIR" || true
+    return 1
+  fi
+  if ! /opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-seed.ts" \
+    --seed "$SEED_DIR" \
+    --manifest-sha256 "$manifest_digest" \
+    --source "$PREVIEW_ROOT/source" \
+    --runtime "$RUNTIME_ROOT" \
+    --wrapper "$PREVIEW_ROOT/compose.preview.yml"; then
+    log "seed preview apply failed"
+    umount "$SEED_DIR" || true
+    return 1
+  fi
+  umount "$SEED_DIR" || true
+  rmdir "$SEED_DIR" 2>/dev/null || true
+  chown -R 1000:1000 "$PREVIEW_ROOT/ai-plane" 2>/dev/null || true
+  return 0
+}
+
 mkdir -p "$RUNTIME_ROOT"
 chmod 0700 "$RUNTIME_ROOT"
 configure_isolated_network
-prepare_channels || true
-
-if [ ! -e /dev/virtio-ports/preview-platform-http ] || [ ! -e /dev/virtio-ports/preview-ppid-http ]; then
-  log "private HTTP channels unavailable"
-  poweroff_clean
-  exit 0
-fi
-
-/opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-http-relay.ts"   --platform /dev/virtio-ports/preview-platform-http   --ppid /dev/virtio-ports/preview-ppid-http &
-RELAY_PID=$!
 
 if [ -e "$PREVIEW_ROOT/test-probe" ]; then
   "$PREVIEW_ROOT/test-probe" || true
@@ -79,14 +124,26 @@ if [ -e "$PREVIEW_ROOT/test-probe" ]; then
   exit 0
 fi
 
-for attempt in $(seq 1 600); do
-  if [ -s "$BOOTSTRAP_FILE" ]; then
-    break
-  fi
-  sleep 0.5
-done
+if ! apply_seed_disk; then
+  poweroff_clean
+  exit 0
+fi
+
+prepare_channels || true
+if [ ! -e /dev/virtio-ports/preview-platform-http ] || [ ! -e /dev/virtio-ports/preview-ppid-http ]; then
+  log "private HTTP channels unavailable"
+  poweroff_clean
+  exit 0
+fi
+
+/opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-http-relay.ts" \
+  --platform /dev/virtio-ports/preview-platform-http \
+  --ppid /dev/virtio-ports/preview-ppid-http &
+RELAY_PID=$!
+
 if [ ! -s "$BOOTSTRAP_FILE" ]; then
-  log "bootstrap preview tidak diterima; mematikan guest"
+  log "bootstrap preview tidak tersedia setelah seed"
+  kill "$RELAY_PID" 2>/dev/null || true
   poweroff_clean
   exit 0
 fi

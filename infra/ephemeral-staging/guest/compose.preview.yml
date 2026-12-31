@@ -1,0 +1,15 @@
+include:
+  - path: compose.yml
+  - path: systems/ai-plane/compose.yml
+  - path: systems/ai-plane/compose.firecrawl.yml
+services:
+  ai-inference:
+    gpus:
+      - driver: nvidia
+        device_ids: ["0"]
+        capabilities: ["gpu"]
+  mineru-api:
+    gpus:
+      - driver: nvidia
+        device_ids: ["0"]
+        capabilities: ["gpu"]

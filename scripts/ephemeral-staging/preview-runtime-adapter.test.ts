@@ -169,6 +169,33 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     probes,
     startChannelBridge: ({ listenUrl }) =>
       Promise.resolve({ target: listenUrl, close: () => Promise.resolve() }),
+    sourceProvider: ({ workspaceDir }) => {
+      const archivePath = path.join(workspaceDir, "source.tar");
+      writeFileSync(archivePath, "source-uji", "utf8");
+      return Promise.resolve({ archivePath, cleanup: () => Promise.resolve() });
+    },
+    createSeedDisk: ({ workspaceDir }) => {
+      const seedPath = path.join(workspaceDir, "seed.raw");
+      writeFileSync(seedPath, "seed-uji", "utf8");
+      return Promise.resolve({
+        contentDir: workspaceDir,
+        manifest: {
+          schemaVersion: 1,
+          repository: REPO,
+          repositoryId: REPO_ID,
+          prNumber: 142,
+          sessionId: 1,
+          generation: 1,
+          candidateSha: SHA,
+          baseSha: BASE,
+          files: [],
+        },
+        manifestSha256: "a".repeat(64),
+        seedPath,
+        seedSha256: sha256File(seedPath),
+        sizeBytes: 8,
+      });
+    },
     createOverlay: ({ overlayPath }) => {
       mkdirSync(path.dirname(overlayPath), { recursive: true });
       writeFileSync(overlayPath, "overlay", "utf8");
@@ -258,8 +285,15 @@ void test("spesifikasi VM preview dan argumen QEMU mempertahankan isolasi serta 
       validatePreviewVmSpec({ ...spec, network: { ...spec.network, hostNetwork: true } }).ok,
       false,
     );
-    const args = buildPreviewQemuArgs({ config: ctx.config, spec });
+    const args = buildPreviewQemuArgs({
+      config: ctx.config,
+      spec,
+      seedManifestSha256: "b".repeat(64),
+    });
     const joined = args.join(" ");
+    assert.match(joined, /serial=gemastik-seed/);
+    assert.match(joined, /preview-manifest-sha256,string=b{64}/);
+    assert.doesNotMatch(joined, /file=.*guest\.qcow2.*if=virtio/);
     assert.match(joined, /-machine q35,accel=kvm/);
     assert.match(joined, /-nic user,model=virtio-net-pci,restrict=on/);
     assert.match(joined, /-sandbox on,observe=all/);
@@ -297,6 +331,8 @@ void test("adapter runtime preview menjalankan QEMU terisolasi, memeriksa readin
     assert.ok(spawned);
     assert.equal(spawned.command, ctx.config.qemuBinary);
     assert.match(spawned.args.join(" "), /preview-platform-http/);
+    assert.match(spawned.args.join(" "), /serial=gemastik-seed/);
+    assert.match(spawned.args.join(" "), /preview-manifest-sha256/);
     const inspection = await ctx.adapter.inspect({ contract: CONTRACT, stateRoot: ctx.stateRoot });
     assert.equal(inspection.empty, false);
     assert.equal(inspection.liveProcesses.length, 1);
