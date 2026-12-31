@@ -2,12 +2,16 @@
   "schemaVersion": 2,
   "repository": "gemastik2026/gemastik",
   "repositoryId": 1279226035,
-  "allowedRepositories": ["gemastik2026/gemastik", "gemastik2026/gemastik-ci-acceptance-public"],
+  "allowedRepositories": [
+    "gemastik2026/gemastik",
+    "gemastik2026/gemastik-ci-acceptance-public"
+  ],
   "targetBranch": "staging",
   "label": "preview",
   "command": "/preview",
   "requiredChecks": [
     {
+      "kind": "workflow_run",
       "name": "pr-validation",
       "workflowName": "PR validation",
       "workflowPath": ".github/workflows/pr.yml",
@@ -16,17 +20,25 @@
       "publisherLogin": "github-actions[bot]"
     },
     {
+      "kind": "commit_status",
       "name": "trusted-quality-policy",
-      "workflowName": "Trusted quality policy",
+      "context": "trusted-quality-policy",
+      "creatorId": 41898282,
+      "creatorLogin": "github-actions[bot]",
       "workflowPath": ".github/workflows/trusted-quality.yml",
-      "event": "workflow_run",
-      "publisherId": 15368,
-      "publisherLogin": "github-actions[bot]"
+      "targetRunPathPattern": "/actions/runs/"
     }
   ],
   "permissions": {
-    "manage": ["write", "maintain", "admin"],
-    "maintain": ["maintain", "admin"]
+    "manage": [
+      "write",
+      "maintain",
+      "admin"
+    ],
+    "maintain": [
+      "maintain",
+      "admin"
+    ]
   },
   "sessionTtlMs": 7200000,
   "extendTtlMs": 3600000,
@@ -45,17 +57,25 @@
     "tlsKeyFile": "/etc/gemastik-preview/tls/preview.key",
     "inactiveStatus": 404,
     "revokedStatus": 410,
-    "allowedServices": ["platform", "ppid-gateway"],
+    "allowedServices": [
+      "platform",
+      "ppid-gateway"
+    ],
     "upstreamTimeoutMs": 30000,
     "revocationSweepMs": 250
   },
   "vmProfile": {
     "cpus": 4,
     "memoryMiB": 8192,
-    "gpuDeviceIds": [0],
+    "gpuDeviceIds": [
+      0
+    ],
     "diskGiB": 60,
     "egress": "restricted",
-    "isolatedModules": ["qemu", "preview-http-channel"],
+    "isolatedModules": [
+      "qemu",
+      "preview-http-channel"
+    ],
     "allowHostDockerSocket": false,
     "allowWritableSharedCache": false,
     "allowProductionCredentials": false
@@ -71,7 +91,9 @@
     "blockProductionMutation": true,
     "disableFixturesMocksTestRunners": true
   },
-  "ownerActorIds": [100000001],
+  "ownerActorIds": [
+    141229114
+  ],
   "githubPollIntervalMs": 60000,
   "previewPort": 13443
 }

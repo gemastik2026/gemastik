@@ -695,6 +695,7 @@ CREATE TABLE IF NOT EXISTS validation_checks (
   repository_id INTEGER NOT NULL,
   pr_number INTEGER NOT NULL,
   head_sha TEXT NOT NULL,
+  base_sha TEXT NOT NULL DEFAULT '',
   check_name TEXT NOT NULL,
   passed INTEGER NOT NULL,
   failure_reason TEXT,
@@ -731,6 +732,14 @@ export class PreviewQueueStore {
       "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 10000;",
     );
     this.db.exec(SCHEMA_SQL);
+    const validationColumns = this.db.prepare("PRAGMA table_info(validation_checks)").all();
+    if (
+      !validationColumns.some(
+        (row) => "name" in row && typeof row["name"] === "string" && row["name"] === "base_sha",
+      )
+    ) {
+      this.db.exec("ALTER TABLE validation_checks ADD COLUMN base_sha TEXT NOT NULL DEFAULT ''");
+    }
     this.setMetaIfAbsent("schemaVersion", "1");
     this.setMetaIfAbsent("slotBlocked", "0");
     this.setMetaIfAbsent("generation", "0");
@@ -1328,7 +1337,7 @@ export class PreviewQueueStore {
         this.stopPreviewInternal(repositoryId, prNumber, "target_changed", input.now);
         return this.getSubscription(repositoryId, prNumber);
       }
-      if (existing.headSha === headSha) return existing;
+      if (existing.headSha === headSha && existing.baseSha === baseSha) return existing;
       this.replaceCandidate(existing, {
         headSha,
         baseSha,
@@ -1365,12 +1374,14 @@ export class PreviewQueueStore {
     return this.transaction(() => {
       const subscription = this.getSubscription(repositoryId, prNumber);
       if (!subscription || !subscription.active || subscription.headSha !== headSha) return null;
+      const baseSha = subscription.baseSha;
       const timestamp = iso(input.now);
       this.db
         .prepare(
-          `INSERT INTO validation_checks (repository_id, pr_number, head_sha, check_name, passed, failure_reason, run_url, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO validation_checks (repository_id, pr_number, head_sha, base_sha, check_name, passed, failure_reason, run_url, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(repository_id, pr_number, head_sha, check_name) DO UPDATE SET
+             base_sha = excluded.base_sha,
              passed = excluded.passed,
              failure_reason = excluded.failure_reason,
              run_url = excluded.run_url,
@@ -1380,6 +1391,7 @@ export class PreviewQueueStore {
           repositoryId,
           prNumber,
           headSha,
+          baseSha,
           checkName,
           input.passed ? 1 : 0,
           input.failureReason ?? null,
@@ -1388,9 +1400,9 @@ export class PreviewQueueStore {
         );
       const checks = this.db
         .prepare(
-          "SELECT check_name, passed, failure_reason, run_url FROM validation_checks WHERE repository_id = ? AND pr_number = ? AND head_sha = ?",
+          "SELECT check_name, passed, failure_reason, run_url FROM validation_checks WHERE repository_id = ? AND pr_number = ? AND head_sha = ? AND base_sha = ?",
         )
-        .all(repositoryId, prNumber, headSha);
+        .all(repositoryId, prNumber, headSha, baseSha);
       const byName = new Map<
         string,
         { passed: boolean; failureReason: string | null; runUrl: string | null }
