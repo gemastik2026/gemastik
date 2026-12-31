@@ -417,8 +417,10 @@ function recordInstalledAssets(input: {
     "preview-launcher.json",
     "preview-supervisor.json",
     "preview-release.json",
+    "receiver-launcher.json",
     "broker.json",
     "preview-egress-allowlist.json",
+    "receiver-egress-allowlist.json",
     "preview-proxy.env",
     "preview-supervisor.env",
     "broker.env",
@@ -448,6 +450,11 @@ function recordInstalledAssets(input: {
       name: "gemastik-preview-proxy.service",
       functionText: "Unit systemd user untuk proxy preview",
       consumers: "preview",
+    },
+    {
+      name: "gemastik-result-relay.service",
+      functionText: "Unit systemd user untuk relay hasil penerima JIT nightly",
+      consumers: "nightly",
     },
     {
       name: "gemastik-ai-reranker.service",
@@ -613,6 +620,24 @@ function recordInstalledAssets(input: {
     "installed",
     "hapus manifest image preview saat decommission",
   );
+  add(
+    "image",
+    "receiver.qcow2",
+    path.join(input.layout.images, "receiver.qcow2"),
+    "Image guest penerima JIT nightly terverifikasi",
+    "nightly",
+    "installed",
+    "hapus image guest penerima nightly saat decommission",
+  );
+  add(
+    "image-manifest",
+    "manifest.json",
+    path.join(input.layout.images, "manifest.json"),
+    "Manifest digest image guest penerima JIT nightly",
+    "nightly",
+    "installed",
+    "hapus manifest image penerima nightly saat decommission",
+  );
   const managedLocations = new Set(managed.map((asset) => asset.location));
   const retained = input.inventory.assets
     .filter((asset) => !managedLocations.has(asset.location))
@@ -738,10 +763,39 @@ function replaceStringDeep(value: unknown, replacements: ReadonlyArray<[string, 
   return value;
 }
 
+function receiverManifestDigests(layout: HostLayout): {
+  guestImageSha256: string;
+  qemuSystemSha256: string;
+  qemuImgSha256: string;
+} {
+  const zero = "0".repeat(64);
+  const file = path.join(layout.images, "manifest.json");
+  if (!existsSync(file))
+    return { guestImageSha256: zero, qemuSystemSha256: zero, qemuImgSha256: zero };
+  try {
+    const raw = readJsonFile(file);
+    if (!isRecord(raw))
+      return { guestImageSha256: zero, qemuSystemSha256: zero, qemuImgSha256: zero };
+    const guest = isRecord(raw["guestImage"]) ? raw["guestImage"] : null;
+    const qemu = isRecord(raw["qemu"]) ? raw["qemu"] : null;
+    const digest = (value: unknown): string =>
+      typeof value === "string" && /^[0-9a-f]{64}$/.test(value) ? value : zero;
+    return {
+      guestImageSha256: digest(guest?.["sha256"]),
+      qemuSystemSha256: digest(qemu?.["systemSha256"]),
+      qemuImgSha256: digest(qemu?.["imgSha256"]),
+    };
+  } catch {
+    return { guestImageSha256: zero, qemuSystemSha256: zero, qemuImgSha256: zero };
+  }
+}
+
 export function previewConfigTemplates(
   layout: HostLayout,
   nodeBinary: string,
 ): Record<string, unknown> {
+  const receiverDigests = receiverManifestDigests(layout);
+  const uid = layout.uid ?? (typeof process.getuid === "function" ? process.getuid() : 0);
   const replacements: ReadonlyArray<[string, string]> = [
     ["/home/faishal", layout.home],
     ["/run/user/1004/gemastik/web.sock", layout.runtimeSocket],
@@ -764,7 +818,7 @@ export function previewConfigTemplates(
           {
             kind: "workflow_run",
             name: "pr-validation",
-            workflowName: "PR validation",
+            runTitlePrefix: "Validasi PR",
             workflowPath: ".github/workflows/pr.yml",
             event: "pull_request",
             publisherId: 15368,
@@ -894,6 +948,28 @@ export function previewConfigTemplates(
       ],
       schedulerProcessPattern: "preview-supervisor.ts",
     },
+    "receiver-launcher.json": {
+      schemaVersion: 1,
+      workRoot: path.join(layout.runs, "receiver"),
+      guestImagePath: path.join(layout.images, "receiver.qcow2"),
+      guestImageSha256: receiverDigests.guestImageSha256,
+      qemuSystemPath: "/usr/bin/qemu-system-x86_64",
+      qemuSystemSha256: receiverDigests.qemuSystemSha256,
+      qemuImgPath: "/usr/bin/qemu-img",
+      qemuImgSha256: receiverDigests.qemuImgSha256,
+      kvmDevicePath: "/dev/kvm",
+      egressAllowlistPath: path.join(layout.config, "receiver-egress-allowlist.json"),
+      resultRelaySocket: path.join(layout.state, "receiver", "result.sock"),
+      cgroupRoot: `/sys/fs/cgroup/user.slice/user-${String(uid)}.slice/user@${String(uid)}.service/app.slice`,
+      memoryMaxBytes: 4294967296,
+      pidsMax: 512,
+      cpuQuotaMicros: 200000,
+      cpuPeriodMicros: 100000,
+      memoryMiB: 2048,
+      smp: 2,
+      jitDeliveryTimeoutMs: 60000,
+      terminateTimeoutMs: 10000,
+    },
     "broker.json": {
       schemaVersion: 1,
       target: { repository: "gemastik2026/gemastik", repositoryId: 1279226035 },
@@ -950,6 +1026,9 @@ function ensurePrivateDirectories(layout: HostLayout): void {
     layout.queueDir,
     path.join(layout.runs, "previews"),
     path.join(layout.runs, "nightly"),
+    path.join(layout.runs, "receiver"),
+    path.join(layout.state, "receiver"),
+    path.join(layout.state, "results"),
   ]) {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     chmodSync(directory, 0o700);
@@ -963,19 +1042,17 @@ function writeConfigsIfMissing(
   installationId: string,
   sourceRoot: string,
 ): void {
-  const allowlistFile = path.join(layout.config, "preview-egress-allowlist.json");
-  if (!existsSync(allowlistFile)) {
-    const bundled = path.join(
-      sourceRoot,
-      "infra",
-      "ephemeral-staging",
-      "config",
-      "preview-egress-allowlist.json",
-    );
+  for (const [name, label] of [
+    ["preview-egress-allowlist.json", "preview"],
+    ["receiver-egress-allowlist.json", "penerima"],
+  ] as const) {
+    const target = path.join(layout.config, name);
+    if (existsSync(target)) continue;
+    const bundled = path.join(sourceRoot, "infra", "ephemeral-staging", "config", name);
     if (!existsSync(bundled)) {
-      throw new Error("Allowlist egress preview bawaan tidak ditemukan");
+      throw new Error(`Allowlist egress ${label} bawaan tidak ditemukan`);
     }
-    atomicWriteJson(allowlistFile, loadPreviewEgressAllowlist(bundled), 0o600);
+    atomicWriteJson(target, loadPreviewEgressAllowlist(bundled), 0o600);
   }
   for (const [name, value] of Object.entries(previewConfigTemplates(layout, nodeBinary))) {
     const file = path.join(layout.config, name);
@@ -1072,6 +1149,7 @@ function installSystemdUnits(sourceRoot: string, layout: HostLayout): void {
   for (const unit of [
     "gemastik-supervisor.service",
     "gemastik-preview-proxy.service",
+    "gemastik-result-relay.service",
     "gemastik-ai-reranker.service",
     "gemastik-ai-mineru.service",
   ]) {
@@ -1205,6 +1283,7 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     runner("systemctl", ["--user", "daemon-reload"]);
     runner("systemctl", ["--user", "enable", "gemastik-supervisor.service"]);
     runner("systemctl", ["--user", "enable", "gemastik-preview-proxy.service"]);
+    runner("systemctl", ["--user", "enable", "gemastik-result-relay.service"]);
     activated = true;
   }
   return {

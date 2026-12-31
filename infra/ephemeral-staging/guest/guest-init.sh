@@ -122,6 +122,12 @@ runuser -u jit -- env -i \
   LOGNAME=jit \
   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
   LANG=C.UTF-8 \
+  HTTP_PROXY=http://10.77.0.100:3128 \
+  HTTPS_PROXY=http://10.77.0.100:3128 \
+  http_proxy=http://10.77.0.100:3128 \
+  https_proxy=http://10.77.0.100:3128 \
+  NO_PROXY=localhost,127.0.0.1,::1,10.77.0.1,10.77.0.100 \
+  no_proxy=localhost,127.0.0.1,::1,10.77.0.1,10.77.0.100 \
   "$JIT_ROOT/runner/run.sh" --jitconfig "$JIT_LINE" < /dev/null
 runner_rc=$?
 log "runner exited with code $runner_rc"
