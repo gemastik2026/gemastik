@@ -6,9 +6,15 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=gemastik-supervisor
+Group=gemastik-supervisor
+SupplementaryGroups=kvm gemastik-preview
 EnvironmentFile=/etc/gemastik-ephemeral/preview-supervisor.env
 Environment=GEMASTIK_PREVIEW_SUPERVISOR_CONFIG=/etc/gemastik-ephemeral/preview.json
 ExecStart=/opt/node22.24.0/bin/node /opt/gemastik-ephemeral/lib/preview-supervisor.ts
+RuntimeDirectory=gemastik-ephemeral/preview-channels
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0007
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

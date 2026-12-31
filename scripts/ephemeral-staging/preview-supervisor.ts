@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { mintInstallationToken } from "../../infra/ephemeral-staging/scripts/github-app-token.ts";
+import { mintInstallationToken } from "./github-app-token.ts";
 import { loadPreviewContract, permissionAllows } from "./preview-contract.ts";
 import type { PreviewContract } from "./preview-contract.ts";
 import { createFetchPreviewGitHubApi, flushPreviewOutbox } from "./preview-github.ts";
