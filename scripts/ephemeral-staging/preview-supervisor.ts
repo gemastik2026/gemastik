@@ -200,7 +200,7 @@ export function createGitHubTokenProvider(
       permissions: {
         metadata: "read",
         contents: "read",
-        pull_requests: "read",
+        pull_requests: "write",
         actions: "read",
         checks: "read",
         statuses: "read",
