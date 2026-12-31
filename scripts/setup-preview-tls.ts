@@ -54,6 +54,37 @@ const REMOTE_INSTALL_SCRIPT = [
   "print(json.dumps({'ok': True, 'files': written}))",
 ].join("\n");
 
+function caTrustedOnWindows(caCertFile: string): boolean {
+  try {
+    const certificate = new X509Certificate(readFileSync(caCertFile));
+    const thumbprint = certificate.fingerprint.replace(/:/g, "").toLowerCase();
+    execFileSync("certutil", ["-user", "-store", "Root", thumbprint], {
+      stdio: ["ignore", "ignore", "ignore"],
+      windowsHide: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function installLocalCa(): void {
+  let installError: unknown = null;
+  try {
+    run("mkcert", ["-install"], true);
+    return;
+  } catch (error) {
+    installError = error;
+  }
+  if (process.platform === "win32") {
+    const caRoot = run("mkcert", ["-CAROOT"]).trim();
+    if (caRoot.length > 0 && caTrustedOnWindows(path.join(caRoot, "rootCA.pem"))) {
+      return;
+    }
+  }
+  throw installError instanceof Error ? installError : new Error("Gagal mempercayai CA mkcert");
+}
+
 function certNeedsRenewal(certFile: string, keyFile: string, now = Date.now()): boolean {
   if (!existsSync(certFile) || !existsSync(keyFile)) return true;
   try {
@@ -76,7 +107,7 @@ function main(): void {
   const keyFile = path.join(tlsDir, "preview.key");
   const metadataFile = path.join(tlsDir, "preview.meta.json");
   mkdirSync(tlsDir, { recursive: true, mode: 0o700 });
-  run("mkcert", ["-install"], true);
+  installLocalCa();
   const stale = certNeedsRenewal(certFile, keyFile);
   if (stale) {
     run(
