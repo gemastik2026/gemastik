@@ -166,8 +166,12 @@ function gatherFacts(input: {
     }
   }
   let freeBytes = 0;
+  let existingPath = path.dirname(input.launcher.workRoot);
+  while (existingPath.length > 1 && !existsSync(existingPath)) {
+    existingPath = path.dirname(existingPath);
+  }
   try {
-    const stats = statfsSync(input.launcher.workRoot, { bigint: false });
+    const stats = statfsSync(existingPath, { bigint: false });
     freeBytes = stats.bavail * stats.bsize;
   } catch {
     freeBytes = 0;
