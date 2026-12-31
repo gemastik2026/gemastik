@@ -71,6 +71,7 @@ const FIXED_COMMANDS: Readonly<Record<string, string>> = {
   "install-verifier-app": "infra/ephemeral-staging/provisioning/install-verifier-app.ts",
   "infra-decommission": "scripts/ephemeral-staging/decommission.ts",
 };
+const RUNTIME_DEPENDENCIES: Readonly<Record<string, string>> = { yaml: "yaml" };
 const DISPATCHER_ALIAS_COMMANDS = new Set([
   "staging-reserve",
   "staging-broker",
@@ -479,6 +480,44 @@ function copyReleaseTree(sourceRoot: string, destination: string): void {
   }
 }
 
+function copyRuntimeDependencies(sourceRoot: string, libDir: string): void {
+  const packageFile = path.join(sourceRoot, "package.json");
+  if (!existsSync(packageFile)) throw new Error("package.json sumber tidak ditemukan");
+  const rootPackage = readJsonFile(packageFile);
+  if (!isRecord(rootPackage)) throw new Error("package.json sumber tidak valid");
+  const sections = [rootPackage["dependencies"], rootPackage["devDependencies"]];
+  for (const [name, directoryName] of Object.entries(RUNTIME_DEPENDENCIES)) {
+    const spec = sections
+      .filter(isRecord)
+      .map((section) => section[name])
+      .find((value): value is string => typeof value === "string");
+    if (spec === undefined)
+      throw new Error(`Dependensi runtime ${name} tidak dipatok di package.json`);
+    const sourceDependency = path.join(sourceRoot, "node_modules", directoryName);
+    const manifestFile = path.join(sourceDependency, "package.json");
+    if (!existsSync(manifestFile)) {
+      throw new Error(`Dependensi runtime ${name} tidak terpasang di node_modules`);
+    }
+    const dependencyPackage = readJsonFile(manifestFile);
+    if (!isRecord(dependencyPackage) || typeof dependencyPackage["version"] !== "string") {
+      throw new Error(`Manifest dependensi runtime ${name} tidak valid`);
+    }
+    const installedVersion = dependencyPackage["version"];
+    if (/^[0-9]+\.[0-9]+\.[0-9]+$/.test(spec) && installedVersion !== spec) {
+      throw new Error(
+        `Versi dependensi runtime ${name} tidak cocok: ${installedVersion} != ${spec}`,
+      );
+    }
+    const target = path.join(libDir, "node_modules", directoryName);
+    mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+    cpSync(sourceDependency, target, {
+      recursive: true,
+      dereference: false,
+      filter: (candidate) => !/(^|[/\\])(?:\.cache|__pycache__)$/.test(candidate),
+    });
+  }
+}
+
 function listFiles(root: string, prefix = ""): InstalledReleaseFile[] {
   const result: InstalledReleaseFile[] = [];
   for (const entry of readdirSync(path.join(root, prefix)).sort()) {
@@ -883,6 +922,7 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     const libDir = path.join(stagingDir, "lib");
     mkdirSync(libDir, { recursive: true, mode: 0o700 });
     copyReleaseTree(sourceRoot, libDir);
+    copyRuntimeDependencies(sourceRoot, libDir);
     atomicWriteFile(
       path.join(stagingDir, "package.json"),
       `${JSON.stringify({ name: "gemastik-host-release", private: true, type: "module", version }, null, 2)}\n`,

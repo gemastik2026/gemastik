@@ -36,6 +36,19 @@ function createSource(root: string): string {
     "[Unit]\nDescription=test\n",
   );
   writeFileSync(path.join(source, ".env"), "SECRET=jangan-disalin\n");
+  writeFileSync(
+    path.join(source, "package.json"),
+    JSON.stringify({ name: "source", devDependencies: { yaml: "2.9.1" } }),
+  );
+  mkdirSync(path.join(source, "node_modules", "yaml", "dist"), { recursive: true });
+  writeFileSync(
+    path.join(source, "node_modules", "yaml", "package.json"),
+    JSON.stringify({ name: "yaml", version: "2.9.1" }),
+  );
+  writeFileSync(
+    path.join(source, "node_modules", "yaml", "dist", "index.js"),
+    "module.exports={};\n",
+  );
   return source;
 }
 
