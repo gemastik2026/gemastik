@@ -60,13 +60,15 @@ write_files:
       mount -t 9p -o trans=virtio,version=9p2000.L gemastik-share /mnt/share
       export WORK_DIR=/var/lib/gemastik-builder-work
       export OUTPUT_DIR=/var/lib/gemastik-builder-out
-      if bash /mnt/share/guest/build-preview-image.sh; then
+      if bash -x /mnt/share/guest/build-preview-image.sh; then
         mkdir -p /mnt/share/out
         cp "$OUTPUT_DIR/preview-guest.qcow2" /mnt/share/out/preview-guest.qcow2
         cp "$OUTPUT_DIR/preview-manifest.json" /mnt/share/out/preview-manifest.json
         chmod 0644 /mnt/share/out/preview-guest.qcow2 /mnt/share/out/preview-manifest.json
         touch /mnt/share/done
       else
+        sync
+        cp /var/log/gemastik-builder.log /mnt/share/build-failure.log 2>/dev/null || true
         touch /mnt/share/failed
       fi
 runcmd:
