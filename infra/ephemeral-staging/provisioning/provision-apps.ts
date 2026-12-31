@@ -8,7 +8,7 @@ import { startProvisioningServer } from "./server.ts";
 const USAGE = [
   "Pemakaian: node provisioning/provision-apps.ts [--profile <acceptance|release>] [--port <0-65535>]",
   "",
-  "Menjalankan server loopback 127.0.0.1 lokal untuk mendaftarkan empat GitHub App",
+  "Menjalankan server loopback 127.0.0.1 lokal untuk mendaftarkan lima GitHub App",
   "pada profil penerimaan atau rilis single-public lewat manifest resmi GitHub",
   "dengan nama unik pendek (v1/jit/s1/p1), memverifikasi instalasi selected",
   "repositories dan gate API read-only kebijakan branch main pada tiap Environment,",
@@ -63,7 +63,7 @@ async function main(): Promise<void> {
     storeHostVerifier: createSshHostVerifierStore(),
   });
   process.stdout.write(
-    `[provisioning] Profil ${config.profile} target ${config.repository.fullName}. Buka ${instance.url} di browser lokal untuk empat App: ${config.apps
+    `[provisioning] Profil ${config.profile} target ${config.repository.fullName}. Buka ${instance.url} di browser lokal untuk lima App: ${config.apps
       .map((app) => app.name)
       .join(", ")}\n`,
   );
@@ -91,7 +91,7 @@ async function main(): Promise<void> {
         )}. Tidak ada kunci host yang disimpan ke GitHub dan provisioning belum lengkap.\n`,
     );
   } else {
-    process.stdout.write("[provisioning] Semua empat GitHub App selesai diprovisioning.\n");
+    process.stdout.write("[provisioning] Semua lima GitHub App selesai diprovisioning.\n");
   }
   await stop(0);
 }

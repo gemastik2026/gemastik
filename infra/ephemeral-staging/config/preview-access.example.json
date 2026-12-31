@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "teamDomain": "https://team.cloudflareaccess.example",
+  "issuer": "https://team.cloudflareaccess.example",
+  "audience": "0000000000000000000000000000000000000000000000000000000000000000",
+  "allowedEmails": ["reviewer@example.com", "maintainer@example.com"],
+  "allowedEmailDomains": ["example.com"],
+  "jwksUrl": "https://team.cloudflareaccess.example/cdn-cgi/access/certs",
+  "allowedAlgorithms": ["RS256"],
+  "clockToleranceSeconds": 30,
+  "stripHeaders": [
+    "cf-access-jwt-assertion",
+    "cf-access-authenticated-user-email",
+    "cf-access-client-id",
+    "cf-access-client-secret",
+    "cf-authorization"
+  ],
+  "cookie": {
+    "domain": "preview.example.com",
+    "secure": true,
+    "sameSite": "lax",
+    "httpOnly": true
+  }
+}

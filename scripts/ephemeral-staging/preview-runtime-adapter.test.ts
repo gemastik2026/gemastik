@@ -1,0 +1,446 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { loadPreviewContract } from "./preview-contract.ts";
+import { createPreviewRuntimeAdapter } from "./preview-host-adapter.ts";
+import { loadPreviewHostLauncherConfig } from "./preview-runtime-adapter.ts";
+import { PreviewQueueStore } from "./preview-queue.ts";
+import { acquireHostLock } from "./runtime.ts";
+import {
+  buildPreviewQemuArgs,
+  buildPreviewVmSpec,
+  createIsolatedPreviewRuntimeAdapter,
+  validatePreviewHostLauncherConfig,
+  validatePreviewVmSpec,
+} from "./preview-runtime-adapter.ts";
+import type {
+  PreviewHostLauncherConfig,
+  PreviewProcessController,
+  PreviewRuntimeProbes,
+} from "./preview-runtime-adapter.ts";
+import { sha256File } from "./util.ts";
+
+const CONTRACT = loadPreviewContract(
+  fileURLToPath(
+    new URL("../../infra/ephemeral-staging/config/preview-contract.json", import.meta.url),
+  ),
+);
+const REPO = "gemastik2026/gemastik";
+const REPO_ID = 1279226035;
+const SHA = "a".repeat(40);
+const BASE = "d".repeat(40);
+const QEMU_CONTENT = "qemu-binary-uji";
+const GUEST_CONTENT = "preview-guest-image-uji";
+
+interface FakeProcessController extends PreviewProcessController {
+  spawned: Array<{ command: string; args: readonly string[]; pid: number }>;
+  stopped: number[];
+  alive: Set<number>;
+}
+
+function fakeProcessController(): FakeProcessController {
+  const spawned: Array<{ command: string; args: readonly string[]; pid: number }> = [];
+  const stopped: number[] = [];
+  const alive = new Set<number>();
+  let nextPid = 5000;
+  return {
+    spawned,
+    stopped,
+    alive,
+    spawn(input) {
+      const pid = nextPid;
+      nextPid += 1;
+      spawned.push({ command: input.command, args: input.args, pid });
+      alive.add(pid);
+      return Promise.resolve({ pid });
+    },
+    stop(pid) {
+      stopped.push(pid);
+      alive.delete(pid);
+      return Promise.resolve(true);
+    },
+    isAlive(pid) {
+      return alive.has(pid);
+    },
+  };
+}
+
+function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } = {}): {
+  root: string;
+  stateRoot: string;
+  queue: PreviewQueueStore;
+  session: NonNullable<ReturnType<PreviewQueueStore["getActiveSession"]>>;
+  config: PreviewHostLauncherConfig;
+  processController: FakeProcessController;
+  adapter: ReturnType<typeof createIsolatedPreviewRuntimeAdapter>;
+  close: () => void;
+} {
+  const root = mkdtempSync(path.join(tmpdir(), "preview-runtime-adapter-"));
+  const stateRoot = path.join(root, "state");
+  mkdirSync(stateRoot, { recursive: true });
+  const qemuBinary = path.join(root, "qemu-system-x86_64");
+  const guestImage = path.join(root, "guest.qcow2");
+  writeFileSync(qemuBinary, QEMU_CONTENT, "utf8");
+  writeFileSync(guestImage, GUEST_CONTENT, "utf8");
+  const config = validatePreviewHostLauncherConfig({
+    schemaVersion: 1,
+    stateRoot,
+    workRoot: path.join(root, "previews"),
+    qemuBinary,
+    qemuBinarySha256: options.qemuSha256 ?? sha256File(qemuBinary),
+    guestImage,
+    guestImageSha256: sha256File(guestImage),
+    qemuImgBinary: path.join(root, "qemu-img"),
+    privateChannelSocketDir: path.join(root, "sockets"),
+    platformChannelName: "preview-platform-http",
+    ppidChannelName: "preview-ppid-http",
+    platformTarget: "http://10.200.0.2:3000",
+    ppidTarget: "http://10.200.0.2:8080",
+    platformHealthUrl: "http://10.200.0.2:3000/api/health",
+    ppidHealthUrl: "http://10.200.0.2:8080/api/health",
+    ingressProbeUrl: "https://probe.preview.example.com/identity",
+    ingressServiceTokenEnv: "GEMASTIK_PREVIEW_PROBE_TOKEN",
+    gpuPassthroughDevices: ["0000:01:00.0"],
+    readinessTimeoutMs: 50,
+    probeIntervalMs: 10,
+    processStopGraceMs: 50,
+  });
+  const clock = { value: new Date("2026-01-01T00:00:00Z") };
+  const queue = new PreviewQueueStore({ stateRoot, now: () => clock.value });
+  queue.subscribePreview({
+    repositoryId: REPO_ID,
+    repository: REPO,
+    prNumber: 142,
+    headSha: SHA,
+    baseSha: BASE,
+    targetBranch: "staging",
+    headRepositoryId: REPO_ID,
+    headRepository: REPO,
+    isFork: false,
+    actorId: 10,
+    actorLogin: "reviewer",
+    source: "label",
+    now: clock.value,
+  });
+  for (const check of CONTRACT.requiredChecks) {
+    queue.recordValidationCheck({
+      repositoryId: REPO_ID,
+      prNumber: 142,
+      headSha: SHA,
+      checkName: check.name,
+      passed: true,
+      requiredChecks: CONTRACT.requiredChecks.map((entry) => entry.name),
+      now: clock.value,
+    });
+  }
+  const session = queue.reserveSession({
+    kind: "preview",
+    repositoryId: REPO_ID,
+    repository: REPO,
+    prNumber: 142,
+    candidateSha: SHA,
+    baseSha: BASE,
+    owner: "preview:142",
+    hostLockOwner: "preview:142",
+    hostLockRunKey: "preview-142",
+    now: clock.value,
+  });
+  acquireHostLock({
+    stateRoot,
+    runKey: session.hostLockRunKey,
+    owner: session.hostLockOwner,
+    ttlMs: 60_000,
+    now: () => clock.value,
+  });
+  const processController = fakeProcessController();
+  const probes: PreviewRuntimeProbes = options.probes ?? {
+    check: () =>
+      Promise.resolve({
+        platformHealthy: true,
+        ppidHealthy: true,
+        ingressIdentityVerified: true,
+      }),
+  };
+  const adapter = createIsolatedPreviewRuntimeAdapter({
+    config,
+    now: () => clock.value,
+    processController,
+    probes,
+    createOverlay: ({ overlayPath }) => {
+      mkdirSync(path.dirname(overlayPath), { recursive: true });
+      writeFileSync(overlayPath, "overlay", "utf8");
+      return Promise.resolve();
+    },
+    sleep: (ms) => {
+      clock.value = new Date(clock.value.getTime() + ms);
+      return Promise.resolve();
+    },
+  });
+  return {
+    root,
+    stateRoot,
+    queue,
+    session,
+    config,
+    processController,
+    adapter,
+    close: () => {
+      queue.close();
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+void test("konfigurasi launcher preview ketat dan menolak kanal JIT atau path relatif", () => {
+  const ctx = setup();
+  try {
+    assert.throws(
+      () =>
+        validatePreviewHostLauncherConfig({
+          ...ctx.config,
+          workRoot: "relatif",
+        }),
+      /absolut/,
+    );
+    assert.throws(
+      () =>
+        validatePreviewHostLauncherConfig({
+          ...ctx.config,
+          platformChannelName: "gemastik-jit",
+        }),
+      /kanal HTTP/,
+    );
+    assert.throws(
+      () =>
+        validatePreviewHostLauncherConfig({
+          ...ctx.config,
+          gpuPassthroughDevices: ["all"],
+        }),
+      /PCI GPU/,
+    );
+    assert.throws(
+      () =>
+        validatePreviewHostLauncherConfig({
+          ...ctx.config,
+          platformTarget: "https://publik.example.com",
+        }),
+      /kanal privat/,
+    );
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("spesifikasi VM preview dan argumen QEMU mempertahankan isolasi serta kanal HTTP privat", () => {
+  const ctx = setup();
+  try {
+    const spec = buildPreviewVmSpec({
+      config: ctx.config,
+      contract: CONTRACT,
+      session: ctx.session,
+    });
+    assert.equal(validatePreviewVmSpec(spec).ok, true);
+    assert.equal(spec.kind, "preview-vm");
+    assert.equal(spec.privileged, false);
+    assert.equal(spec.dockerSocket, false);
+    assert.equal(spec.jitChannel, false);
+    assert.equal(spec.network.hostNetwork, false);
+    assert.equal(spec.network.productionLan, false);
+    assert.equal(spec.network.egress, "restricted");
+    assert.deepEqual(spec.hostMounts, []);
+    assert.deepEqual(spec.cacheMounts, []);
+    assert.deepEqual(spec.gpuPassthroughDevices, ["0000:01:00.0"]);
+    assert.equal(validatePreviewVmSpec({ ...spec, privileged: true }).ok, false);
+    assert.equal(
+      validatePreviewVmSpec({ ...spec, network: { ...spec.network, hostNetwork: true } }).ok,
+      false,
+    );
+    const args = buildPreviewQemuArgs({ config: ctx.config, spec });
+    const joined = args.join(" ");
+    assert.match(joined, /-machine q35,accel=kvm/);
+    assert.match(joined, /-nic user,model=virtio-net-pci,restrict=on/);
+    assert.match(joined, /-sandbox on,observe=all/);
+    assert.match(joined, /vfio-pci,host=0000:01:00\.0/);
+    assert.match(joined, /virtserialport,chardev=preview-platform,name=preview-platform-http/);
+    assert.match(joined, /virtserialport,chardev=preview-ppid,name=preview-ppid-http/);
+    assert.doesNotMatch(joined, /hostfwd|virtfs|9p|docker\.sock|gemastik-jit|gemastik-result/);
+    assert.equal(spec.network.privateHttpChannel.platformSocketPath.endsWith(".sock"), true);
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("adapter runtime preview menjalankan QEMU terisolasi, memeriksa readiness, dan cleanup idempoten", async () => {
+  const ctx = setup();
+  try {
+    const started = await ctx.adapter.start({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(started.ok, true, started.failureReason);
+    assert.equal(started.platformHealthy, true);
+    assert.equal(started.ppidHealthy, true);
+    assert.equal(started.ingressIdentityVerified, true);
+    assert.equal(started.platformTarget, "http://10.200.0.2:3000");
+    assert.equal(started.ppidTarget, "http://10.200.0.2:8080");
+    assert.equal(ctx.processController.spawned.length, 1);
+    const spawned = ctx.processController.spawned[0];
+    assert.ok(spawned);
+    assert.equal(spawned.command, ctx.config.qemuBinary);
+    assert.match(spawned.args.join(" "), /preview-platform-http/);
+    const inspection = await ctx.adapter.inspect({ contract: CONTRACT, stateRoot: ctx.stateRoot });
+    assert.equal(inspection.empty, false);
+    assert.equal(inspection.liveProcesses.length, 1);
+    const stopped = await ctx.adapter.stop({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(stopped.ok, true);
+    assert.equal(stopped.verifiedEmpty, true);
+    assert.equal(ctx.processController.stopped.includes(spawned.pid), true);
+    const after = await ctx.adapter.inspect({ contract: CONTRACT, stateRoot: ctx.stateRoot });
+    assert.equal(after.empty, true);
+    assert.equal(after.residualResources.length, 0);
+    const stoppedAgain = await ctx.adapter.stop({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(stoppedAgain.ok, true);
+    assert.equal(stoppedAgain.verifiedEmpty, true);
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("loader konfigurasi launcher dan adapter host memakai path state yang cocok", async () => {
+  const exampleFile = fileURLToPath(
+    new URL("../../infra/ephemeral-staging/config/preview-launcher.example.json", import.meta.url),
+  );
+  const example = loadPreviewHostLauncherConfig(exampleFile);
+  assert.equal(example.schemaVersion, 1);
+  assert.equal(example.platformChannelName, "preview-platform-http");
+  const ctx = setup();
+  try {
+    const launcherFile = path.join(ctx.root, "launcher.json");
+    writeFileSync(launcherFile, JSON.stringify(ctx.config), "utf8");
+    const previous = process.env["GEMASTIK_PREVIEW_LAUNCHER_CONFIG"];
+    process.env["GEMASTIK_PREVIEW_LAUNCHER_CONFIG"] = launcherFile;
+    try {
+      const adapter = createPreviewRuntimeAdapter({
+        config: { stateRoot: ctx.stateRoot },
+      });
+      const inspection = await adapter.inspect({ contract: CONTRACT, stateRoot: ctx.stateRoot });
+      assert.equal(inspection.empty, true);
+      const mismatch = createPreviewRuntimeAdapter({
+        config: { stateRoot: path.join(ctx.root, "lain") },
+      });
+      const failed = await mismatch.start({
+        session: ctx.session,
+        contract: CONTRACT,
+        hostLock: {
+          lockFile: path.join(ctx.stateRoot, "host.lock"),
+          runKey: ctx.session.hostLockRunKey,
+          owner: ctx.session.hostLockOwner,
+          expiresAt: 0,
+        },
+      });
+      assert.equal(failed.ok, false);
+      assert.match(failed.failureReason ?? "", /tidak ditemukan|tidak cocok|tidak valid/);
+    } finally {
+      if (previous === undefined) delete process.env["GEMASTIK_PREVIEW_LAUNCHER_CONFIG"];
+      else process.env["GEMASTIK_PREVIEW_LAUNCHER_CONFIG"] = previous;
+    }
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("adapter gagal tertutup untuk digest salah, probe gagal, dan kunci host tidak cocok", async () => {
+  const wrongDigest = setup({ qemuSha256: "0".repeat(64) });
+  try {
+    const result = await wrongDigest.adapter.start({
+      session: wrongDigest.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(wrongDigest.stateRoot, "host.lock"),
+        runKey: wrongDigest.session.hostLockRunKey,
+        owner: wrongDigest.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.failureReason ?? "", /Digest binary QEMU/);
+    assert.equal(wrongDigest.processController.spawned.length, 0);
+  } finally {
+    wrongDigest.close();
+  }
+  const failingProbe = setup({
+    probes: {
+      check: () =>
+        Promise.resolve({
+          platformHealthy: true,
+          ppidHealthy: false,
+          ingressIdentityVerified: false,
+        }),
+    },
+  });
+  try {
+    const result = await failingProbe.adapter.start({
+      session: failingProbe.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(failingProbe.stateRoot, "host.lock"),
+        runKey: failingProbe.session.hostLockRunKey,
+        owner: failingProbe.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.failureReason ?? "", /Readiness preview gagal/);
+    assert.equal(failingProbe.processController.stopped.length, 1);
+    assert.equal(
+      existsSync(
+        path.join(
+          failingProbe.config.workRoot,
+          `gemastik-preview-142-${String(failingProbe.session.generation)}-${SHA.slice(0, 8)}`,
+        ),
+      ),
+      false,
+    );
+    const wrongOwner = await failingProbe.adapter.start({
+      session: failingProbe.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(failingProbe.stateRoot, "host.lock"),
+        runKey: failingProbe.session.hostLockRunKey,
+        owner: "preview:lain",
+        expiresAt: 0,
+      },
+    });
+    assert.equal(wrongOwner.ok, false);
+    assert.match(wrongOwner.failureReason ?? "", /kunci host/i);
+  } finally {
+    failingProbe.close();
+  }
+});

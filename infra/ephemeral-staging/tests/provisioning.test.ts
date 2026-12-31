@@ -1,4 +1,4 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
@@ -51,6 +51,7 @@ interface RawApp {
   secretName: string;
   environments: string[];
   hostOnly?: boolean;
+  webhookUrl?: string;
 }
 
 interface RawProfile {
@@ -58,7 +59,7 @@ interface RawProfile {
   settingsRepository?: string;
   repositories?: unknown;
   repository?: unknown;
-  apps: [RawApp, RawApp, RawApp, RawApp];
+  apps: [RawApp, RawApp, RawApp, RawApp, RawApp];
   [key: string]: unknown;
 }
 
@@ -220,6 +221,7 @@ function parseRawApp(value: unknown): RawApp {
   const secretName = value["secretName"];
   const environmentsRaw = value["environments"];
   const hostOnly = value["hostOnly"];
+  const webhookUrl = value["webhookUrl"];
   if (
     typeof id !== "string" ||
     typeof name !== "string" ||
@@ -255,22 +257,27 @@ function parseRawApp(value: unknown): RawApp {
     if (typeof hostOnly !== "boolean") throw new Error("hostOnly fixture tidak valid");
     app.hostOnly = hostOnly;
   }
+  if (webhookUrl !== undefined) {
+    if (typeof webhookUrl !== "string") throw new Error("webhookUrl fixture tidak valid");
+    app.webhookUrl = webhookUrl;
+  }
   return app;
 }
 
 function parseRawProfile(value: unknown): RawProfile {
   if (!isRecord(value)) throw new Error("profil fixture tidak valid");
   const rawApps = value["apps"];
-  if (!isUnknownArray(rawApps) || rawApps.length !== 4) {
+  if (!isUnknownArray(rawApps) || rawApps.length !== 5) {
     throw new Error("apps fixture tidak valid");
   }
   const a0 = parseRawApp(rawApps[0]);
   const a1 = parseRawApp(rawApps[1]);
   const a2 = parseRawApp(rawApps[2]);
   const a3 = parseRawApp(rawApps[3]);
+  const a4 = parseRawApp(rawApps[4]);
   const profile: RawProfile = {
     target: parseRawTarget(value["target"]),
-    apps: [a0, a1, a2, a3],
+    apps: [a0, a1, a2, a3, a4],
   };
   const settingsRepository = value["settingsRepository"];
   if (settingsRepository !== undefined) {
@@ -621,16 +628,17 @@ void test("konfigurasi memuat profil single-public acceptance dan release dengan
     assert.equal(config.settingsRepository, expectedTargets[profileName]);
     assert.equal(config.repositories.length, 1);
     assert.deepEqual(at(config.repositories, 0), config.repository);
-    assert.equal(config.apps.length, 4);
+    assert.equal(config.apps.length, 5);
     assert.deepEqual(
       config.apps.map((app) => app.id),
-      ["public-verifier", "jit-registrar", "status-publisher", "promotion"],
+      ["public-verifier", "jit-registrar", "status-publisher", "promotion", "preview"],
     );
     const byId = {
       "public-verifier": requireApp(config, "public-verifier"),
       "jit-registrar": requireApp(config, "jit-registrar"),
       "status-publisher": requireApp(config, "status-publisher"),
       promotion: requireApp(config, "promotion"),
+      preview: requireApp(config, "preview"),
     };
     assert.deepEqual(byId["public-verifier"].environments, []);
     assert.equal(byId["public-verifier"].hostOnly, true);
@@ -658,6 +666,22 @@ void test("konfigurasi memuat profil single-public acceptance dan release dengan
       workflows: "write",
     });
     assert.equal(Object.hasOwn(byId["promotion"].permissions, "administration"), false);
+    assert.deepEqual(byId["preview"].environments, []);
+    assert.equal(byId["preview"].hostOnly, true);
+    assert.deepEqual(byId["preview"].permissions, {
+      actions: "read",
+      checks: "read",
+      contents: "read",
+      deployments: "write",
+      issues: "write",
+      metadata: "read",
+      pull_requests: "read",
+      statuses: "read",
+    });
+    assert.equal(
+      byId["preview"].webhookUrl,
+      "https://hooks.preview.example.com/webhooks/github/preview",
+    );
     assert.ok(byId["public-verifier"].name.endsWith("-v1"));
     assert.ok(byId["status-publisher"].name.endsWith("-s1"));
     assert.ok(byId["promotion"].name.endsWith("-p1"));
@@ -822,6 +846,18 @@ void test("manifest resmi memakai POST organisasi, state acak, tanpa webhook, da
     assert.deepEqual(manifest["default_events"], []);
     assert.equal(Object.hasOwn(manifest, "hook_attributes"), false);
   }
+  const previewManifest = buildManifest({
+    app: requireApp(acceptance, "preview"),
+    homepageUrl: acceptance.homepageUrl,
+    redirectUrl: "http://127.0.0.1:4321/callback",
+  });
+  assert.match(previewManifest.default_events.join(","), /issue_comment,pull_request,workflow_run/);
+  assert.equal(
+    previewManifest.hook_attributes?.url,
+    "https://hooks.preview.example.com/webhooks/github/preview",
+  );
+  assert.ok(previewManifest.hook_attributes);
+  assert.equal(previewManifest.hook_attributes.active, true);
   assert.throws(() => manifestActionUrl({ organization: "gemastik", state }), /Organisasi/);
   assert.throws(
     () =>
@@ -1298,7 +1334,7 @@ for (const profileName of ["acceptance"]) {
       const home = await fetch(`${base}/`);
       assert.equal(home.status, 200);
       const homeHtml = await home.text();
-      assert.match(homeHtml, /empat GitHub App/i);
+      assert.match(homeHtml, /lima GitHub App/i);
       assert.ok(homeHtml.includes(config.repository.fullName));
       assert.match(homeHtml, /host-only/);
       assert.equal(homeHtml.includes("PRIVATE KEY"), false);
@@ -1319,7 +1355,14 @@ for (const profileName of ["acceptance"]) {
         assert.equal(parsed.manifest.name, app.name);
         assert.equal(parsed.manifest["public"], false);
         assert.deepEqual(parsed.manifest["default_permissions"], app.permissions);
-        assert.equal(Object.hasOwn(parsed.manifest, "hook_attributes"), false);
+        if (app.id === "preview") {
+          const hook = parsed.manifest["hook_attributes"];
+          assert.ok(isRecord(hook));
+          assert.equal(hook["url"], "https://hooks.preview.example.com/webhooks/github/preview");
+          assert.equal(hook["active"], true);
+        } else {
+          assert.equal(Object.hasOwn(parsed.manifest, "hook_attributes"), false);
+        }
         assert.equal(parsed.manifest["redirect_url"], `${base}/callback`);
 
         const code = `kode-${profileName}-${String(index)}`;
@@ -1495,7 +1538,7 @@ for (const profileName of ["acceptance"]) {
         true,
       );
       assert.equal(
-        logs.some((line) => /Keempat GitHub App selesai/i.test(line)),
+        logs.some((line) => /Kelima GitHub App selesai/i.test(line)),
         false,
       );
       const environmentCalls = fake.calls.filter((call) =>
@@ -1893,7 +1936,7 @@ void test("verifier host-only tidak menulis kredensial ke GitHub Actions saat ve
     assert.equal(body.includes("PRIVATE KEY"), false);
     assert.match(body, /host-only/i);
     assert.match(body, /pending pemasangan host/i);
-    assert.doesNotMatch(body, /Keempat GitHub App selesai/i);
+    assert.doesNotMatch(body, /Kelima GitHub App selesai/i);
     assert.equal(
       logs.some((line) => line.includes("PRIVATE KEY")),
       false,

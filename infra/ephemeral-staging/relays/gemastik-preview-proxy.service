@@ -1,0 +1,19 @@
+[Unit]
+Description=Gemastik PR preview loopback reverse proxy
+After=network-online.target gemastik-supervisor.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gemastik-preview-proxy
+EnvironmentFile=/etc/gemastik-ephemeral/preview-proxy.env
+ExecStart=/opt/node22.24.0/bin/node /opt/gemastik-ephemeral/lib/preview-proxy.ts
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/run/gemastik-ephemeral
+
+[Install]
+WantedBy=multi-user.target

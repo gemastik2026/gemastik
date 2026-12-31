@@ -1,0 +1,20 @@
+[Unit]
+Description=Gemastik ephemeral preview supervisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gemastik-supervisor
+EnvironmentFile=/etc/gemastik-ephemeral/preview-supervisor.env
+Environment=GEMASTIK_PREVIEW_SUPERVISOR_CONFIG=/etc/gemastik-ephemeral/preview.json
+ExecStart=/opt/node22.24.0/bin/node /opt/gemastik-ephemeral/lib/preview-supervisor.ts
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gemastik-ephemeral /srv/ephemeral-staging/previews /run/gemastik-ephemeral
+
+[Install]
+WantedBy=multi-user.target

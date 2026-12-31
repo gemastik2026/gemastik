@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "stateRoot": "/var/lib/gemastik-ephemeral",
+  "workRoot": "/srv/ephemeral-staging/previews",
+  "qemuBinary": "/usr/bin/qemu-system-x86_64",
+  "qemuBinarySha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "guestImage": "/var/lib/gemastik-ephemeral/images/preview-guest.qcow2",
+  "guestImageSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "qemuImgBinary": "/usr/bin/qemu-img",
+  "privateChannelSocketDir": "/run/gemastik-ephemeral/preview-channels",
+  "platformChannelName": "preview-platform-http",
+  "ppidChannelName": "preview-ppid-http",
+  "platformTarget": "http://10.200.0.2:3000",
+  "ppidTarget": "http://10.200.0.2:8080",
+  "platformHealthUrl": "http://10.200.0.2:3000/api/health",
+  "ppidHealthUrl": "http://10.200.0.2:8080/api/health",
+  "ingressProbeUrl": "https://pr-healthcheck.preview.example.com/__preview/identity",
+  "ingressServiceTokenEnv": "GEMASTIK_PREVIEW_PROBE_TOKEN",
+  "gpuPassthroughDevices": ["0000:01:00.0"],
+  "readinessTimeoutMs": 2700000,
+  "probeIntervalMs": 5000,
+  "processStopGraceMs": 30000
+}
