@@ -224,8 +224,7 @@ function mintPreviewInstallationToken(input: {
     throw new Error("Respons pembuatan token GitHub App tidak valid");
   }
   if (!isRecord(parsed)) throw new Error("Respons pembuatan token GitHub App tidak valid");
-  const token = parsed["token"];
-  const expiresAt = parsed["expiresAt"];
+  const { token, expiresAt } = parsed;
   if (typeof token !== "string" || token.length === 0 || /\s/.test(token)) {
     throw new Error("Token GitHub App tidak valid");
   }
