@@ -9,6 +9,7 @@ export interface PreviewStartInput {
   session: PreviewSession;
   contract: PreviewContract;
   hostLock: HostLockHandle;
+  signal?: AbortSignal | undefined;
 }
 
 export interface PreviewStartResult {

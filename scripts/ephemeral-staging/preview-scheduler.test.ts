@@ -43,6 +43,7 @@ class FakeRuntime implements PreviewRuntimeAdapter {
   concurrent = 0;
   maxConcurrent = 0;
   startMode: "ok" | "fail" | "unhealthy" = "ok";
+  pendingStart = false;
   stopMode: "ok" | "fail" = "ok";
   inspectResult: PreviewHostInspection = {
     empty: true,
@@ -80,6 +81,23 @@ class FakeRuntime implements PreviewRuntimeAdapter {
     };
     this.concurrent += 1;
     this.maxConcurrent = Math.max(this.maxConcurrent, this.concurrent);
+    if (this.pendingStart) {
+      return new Promise<PreviewStartResult>((resolve) => {
+        input.signal?.addEventListener(
+          "abort",
+          () => {
+            resolve({
+              ok: false,
+              platformHealthy: false,
+              ppidHealthy: false,
+              ingressIdentityVerified: false,
+              failureReason: "Provisioning preview dibatalkan",
+            });
+          },
+          { once: true },
+        );
+      });
+    }
     return Promise.resolve({
       ok: true,
       platformHealthy: true,
@@ -597,6 +615,63 @@ void test("kunci host kedaluwarsa saja tidak membuat slot dianggap kosong", asyn
     assert.equal(ctx.runtime.stops.length, 0);
     const lock = readPreviewHostLock(ctx.root);
     assert.ok(previewLockMatchesSession(lock, active));
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("pembatalan saat build menghentikan provisioning dan membebaskan slot", async () => {
+  const ctx = setup();
+  try {
+    subscribePr(ctx.queue, 142, SHA_A, ctx.clock);
+    validatePr(ctx.queue, 142, SHA_A, ctx.clock);
+    ctx.runtime.pendingStart = true;
+    const tickPromise = ctx.scheduler.tick();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 150);
+    });
+    assert.equal(ctx.queue.getActiveSession()?.status, "provisioning");
+    ctx.queue.stopPreview({
+      repositoryId: REPO_ID,
+      prNumber: 142,
+      reason: "stop",
+      now: ctx.clock.value,
+    });
+    await tickPromise;
+    assert.equal(ctx.queue.getActiveSession(), null);
+    assert.equal(ctx.runtime.stops.length, 1);
+    assert.equal(ctx.runtime.stops[0]?.session.stopReason, "stop");
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("reservasi nightly membatalkan build preview yang sedang berjalan", async () => {
+  const ctx = setup();
+  try {
+    subscribePr(ctx.queue, 142, SHA_A, ctx.clock);
+    validatePr(ctx.queue, 142, SHA_A, ctx.clock);
+    ctx.runtime.pendingStart = true;
+    const tickPromise = ctx.scheduler.tick();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 150);
+    });
+    ctx.queue.registerNightlyReservation({
+      repositoryId: REPO_ID,
+      repository: REPO,
+      runId: 704,
+      runAttempt: 1,
+      candidateSha: SHA_B,
+      expectedMainSha: SHA_A,
+      now: ctx.clock.value,
+    });
+    await tickPromise;
+    assert.equal(ctx.runtime.stops.length, 1);
+    assert.equal(ctx.runtime.stops[0]?.session.stopReason, "nightly_preempt");
+    assert.equal(ctx.queue.getActiveSession(), null);
+    ctx.runtime.pendingStart = false;
+    await ctx.scheduler.tick();
+    assert.equal(ctx.queue.getActiveSession()?.kind, "nightly");
   } finally {
     ctx.close();
   }
