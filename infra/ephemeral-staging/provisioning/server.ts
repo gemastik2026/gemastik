@@ -228,7 +228,7 @@ function renderHome(records: readonly ProvisioningRecord[], config: ServerConfig
   return page(
     "Provisioning GitHub App profil " + config.profile,
     joinLines([
-      "<h1>Provisioning empat GitHub App profil " + escapeHtml(config.profile) + "</h1>",
+      "<h1>Provisioning lima GitHub App profil " + escapeHtml(config.profile) + "</h1>",
       "<p>Organisasi: <code>" +
         escapeHtml(config.organization) +
         "</code>. Satu target publik: <code>" +
@@ -372,7 +372,7 @@ function renderDone(
       '<p class="warn"><strong>Verifikasi API selesai untuk App yang memakai kredensial GitHub; verifier host-only masih pending pemasangan host. Provisioning belum lengkap dan belum dinyatakan siap produksi.</strong> Tutup halaman ini atau hentikan proses tool.</p>';
   } else if (allTerminal) {
     finished =
-      '<p class="ok"><strong>Keempat GitHub App selesai diprovisioning.</strong> Tutup halaman ini atau hentikan proses tool.</p>';
+      '<p class="ok"><strong>Kelima GitHub App selesai diprovisioning.</strong> Tutup halaman ini atau hentikan proses tool.</p>';
   } else {
     finished = '<p><a href="/">Lanjutkan ke App berikutnya</a></p>';
   }
@@ -735,6 +735,7 @@ export async function startProvisioningServer(
           repositoryId: verified.repositoryId,
           repository: verified.repository,
           privateKey,
+          credentialKind: record.app.id === "preview" ? "preview" : "verifier",
         });
       } catch (error) {
         const message = safeErrorText(error);

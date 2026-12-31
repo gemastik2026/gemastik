@@ -122,7 +122,7 @@ async function loadRuntimeAdapter(config: PreviewSupervisorConfig): Promise<Prev
   }
 }
 
-function tokenProviderFromEnv(
+export function createGitHubTokenProvider(
   env: NodeJS.ProcessEnv,
 ): (input: { repository: string }) => Promise<string> {
   const direct = env["GEMASTIK_PREVIEW_GITHUB_TOKEN"];
@@ -195,7 +195,7 @@ export async function runPreviewSupervisor(options: {
   const api =
     options.api ??
     createFetchPreviewGitHubApi({
-      tokenProvider: tokenProviderFromEnv(env),
+      tokenProvider: createGitHubTokenProvider(env),
     });
   const scheduler = new PreviewScheduler({
     queue,

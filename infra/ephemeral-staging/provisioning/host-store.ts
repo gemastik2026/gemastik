@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
 import process from "node:process";
 
+export type HostCredentialKind = "verifier" | "preview";
+
 export interface HostVerifierInstallInput {
   readonly appId: number;
   readonly installationId: number;
   readonly repositoryId: number;
   readonly repository: string;
   readonly privateKey: Buffer;
+  readonly credentialKind?: HostCredentialKind | undefined;
 }
 
 export interface HostVerifierInstallResult {
@@ -25,10 +28,22 @@ export interface SshHostVerifierOptions {
   readonly timeoutMs?: number | undefined;
 }
 
-const KEY_PATH = "/etc/gemastik-ephemeral/verifier-app.pem";
-const METADATA_PATH = "/etc/gemastik-ephemeral/verifier-app.json";
-const REMOTE_COMMAND =
-  "sudo -n /opt/node22.24.0/bin/node /opt/gemastik-ephemeral/bin/install-verifier-app.ts";
+const CREDENTIAL_PATHS: Readonly<
+  Record<HostCredentialKind, { keyPath: string; metadataPath: string; remoteCommand: string }>
+> = {
+  verifier: {
+    keyPath: "/etc/gemastik-ephemeral/verifier-app.pem",
+    metadataPath: "/etc/gemastik-ephemeral/verifier-app.json",
+    remoteCommand:
+      "sudo -n /opt/node22.24.0/bin/node /opt/gemastik-ephemeral/bin/install-verifier-app.ts",
+  },
+  preview: {
+    keyPath: "/etc/gemastik-ephemeral/preview-app.pem",
+    metadataPath: "/etc/gemastik-ephemeral/preview-app.json",
+    remoteCommand:
+      "sudo -n /opt/node22.24.0/bin/node /opt/gemastik-ephemeral/bin/install-preview-app.ts",
+  },
+};
 const TARGET_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 
 function safeErrorOutput(text: string, privateKey: string): string {
@@ -61,13 +76,16 @@ export function createSshHostVerifierStore(
   }
   return (input) =>
     new Promise<HostVerifierInstallResult>((resolve, reject) => {
+      const credentialKind = input.credentialKind ?? "verifier";
+      const paths = CREDENTIAL_PATHS[credentialKind];
       const privateKeyText = input.privateKey.toString("utf8");
       if (!privateKeyText.includes("-----BEGIN ") || !privateKeyText.includes("PRIVATE KEY-----")) {
-        reject(new Error("Kunci privat App verifier tidak valid"));
+        reject(new Error("Kunci privat App host-only tidak valid"));
         return;
       }
       const payload = JSON.stringify({
         schemaVersion: 1,
+        kind: credentialKind,
         appId: input.appId,
         installationId: input.installationId,
         repositoryId: input.repositoryId,
@@ -92,7 +110,7 @@ export function createSshHostVerifierStore(
         "RequestTTY=no",
       ];
       if (user !== undefined) args.push("-l", user);
-      args.push(host, REMOTE_COMMAND);
+      args.push(host, paths.remoteCommand);
       let child: ReturnType<typeof spawn>;
       try {
         child = spawn(sshCommand, args, {
@@ -125,13 +143,13 @@ export function createSshHostVerifierStore(
         if (
           !isRecord(parsed) ||
           parsed["ok"] !== true ||
-          parsed["keyPath"] !== KEY_PATH ||
-          parsed["metadataPath"] !== METADATA_PATH
+          parsed["keyPath"] !== paths.keyPath ||
+          parsed["metadataPath"] !== paths.metadataPath
         ) {
           reject(new Error("Respons pemasangan kredensial host tidak sesuai kontrak"));
           return;
         }
-        resolve({ keyPath: KEY_PATH, metadataPath: METADATA_PATH });
+        resolve({ keyPath: paths.keyPath, metadataPath: paths.metadataPath });
       };
       const timer = setTimeout(() => {
         try {

@@ -10,8 +10,21 @@ export interface AppManifest {
   readonly public: false;
   readonly default_permissions: Record<string, ManifestPermissionLevel>;
   readonly default_events: string[];
+  readonly hook_attributes?: { readonly url: string; readonly active: true };
   readonly request_oauth_on_install: false;
 }
+
+const PREVIEW_EVENTS = [
+  "issue_comment",
+  "pull_request",
+  "workflow_run",
+  "check_run",
+  "check_suite",
+  "status",
+  "push",
+  "installation",
+  "installation_repositories",
+];
 
 function requireHttpsUrl(value: unknown, label: string): string {
   if (typeof value !== "string") fail(`${label} wajib berupa URL`);
@@ -98,14 +111,29 @@ export function buildManifest({
     permissions[permissionName] = level;
   }
   const description = app["description"];
-  return {
+  const isPreview = app["id"] === "preview";
+  const webhookUrl = app["webhookUrl"];
+  const base: AppManifest = {
     name,
     description: typeof description === "string" ? description : "",
     url: requireHttpsUrl(homepageUrl, "homepageUrl"),
     redirect_url: requireLoopbackRedirect(redirectUrl),
     public: false,
     default_permissions: permissions,
-    default_events: [],
+    default_events: isPreview ? [...PREVIEW_EVENTS] : [],
     request_oauth_on_install: false,
+  };
+  if (!isPreview) return base;
+  if (typeof webhookUrl !== "string") fail("webhookUrl preview wajib tersedia");
+  const parsedWebhook = requireHttpsUrl(webhookUrl, "webhookUrl");
+  if (new URL(parsedWebhook).pathname !== "/webhooks/github/preview") {
+    fail("Path webhook preview tidak valid");
+  }
+  return {
+    ...base,
+    hook_attributes: {
+      url: parsedWebhook,
+      active: true,
+    },
   };
 }

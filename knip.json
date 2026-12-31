@@ -19,6 +19,9 @@
         "scripts/ephemeral-staging/broker-entry.ts",
         "scripts/ephemeral-staging/preview-cli.ts",
         "scripts/ephemeral-staging/preview-supervisor.ts",
+        "scripts/ephemeral-staging/preview-webhook.ts",
+        "scripts/ephemeral-staging/preview-host-adapter.ts",
+        "scripts/ephemeral-staging/preview-proxy.ts",
         "e2e/synthetic/playwright.config.ts",
         "e2e/synthetic/tests/*.ts"
       ],
@@ -29,6 +32,7 @@
       "entry": [
         "scripts/public-rulesets.ts",
         "provisioning/install-verifier-app.ts",
+        "provisioning/install-preview-app.ts",
         "tests/*.test.ts"
       ],
       "project": ["**/*.ts"]

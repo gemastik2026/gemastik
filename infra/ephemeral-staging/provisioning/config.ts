@@ -30,6 +30,7 @@ export interface ProvisioningApp {
   readonly secretName: string;
   readonly environments: readonly string[];
   readonly hostOnly: boolean;
+  readonly webhookUrl: string | null;
 }
 
 export interface ProfileDefinition {
@@ -140,6 +141,23 @@ export const APP_CONTRACT: readonly AppContractEntry[] = Object.freeze([
     environments: ["promotion"],
     hostOnly: false,
   },
+  {
+    id: "preview",
+    permissions: {
+      actions: "read",
+      checks: "read",
+      contents: "read",
+      deployments: "write",
+      issues: "write",
+      metadata: "read",
+      pull_requests: "read",
+      statuses: "read",
+    },
+    variablePrefix: "PREVIEW",
+    secretName: "PREVIEW_APP_PRIVATE_KEY",
+    environments: [],
+    hostOnly: true,
+  },
 ]);
 
 function isProfileName(value: unknown): value is ProfileName {
@@ -187,6 +205,7 @@ function isProvisioningApp(value: unknown): value is ProvisioningApp {
   const variableNames = value["variableNames"];
   const environments = value["environments"];
   const hostOnly = value["hostOnly"];
+  const webhookUrl = value["webhookUrl"];
   if (
     typeof id !== "string" ||
     typeof name !== "string" ||
@@ -200,7 +219,8 @@ function isProvisioningApp(value: unknown): value is ProvisioningApp {
     typeof variableNames["appId"] !== "string" ||
     typeof variableNames["installationId"] !== "string" ||
     !isStringArray(environments) ||
-    typeof hostOnly !== "boolean"
+    typeof hostOnly !== "boolean" ||
+    (webhookUrl !== null && typeof webhookUrl !== "string")
   ) {
     return false;
   }
@@ -390,6 +410,27 @@ function validateProfile(
     } else if (value["hostOnly"] !== undefined && value["hostOnly"] !== false) {
       fail(`app ${id} tidak boleh host-only`);
     }
+    let webhookUrl: string | null = null;
+    if (appContract.id === "preview") {
+      const rawWebhookUrl = requireString(value["webhookUrl"], "apps.webhookUrl");
+      let parsedWebhook: URL;
+      try {
+        parsedWebhook = new URL(rawWebhookUrl);
+      } catch {
+        fail("apps.webhookUrl tidak valid");
+      }
+      if (
+        parsedWebhook.protocol !== "https:" ||
+        parsedWebhook.pathname !== "/webhooks/github/preview" ||
+        parsedWebhook.username ||
+        parsedWebhook.password
+      ) {
+        fail("apps.webhookUrl preview tidak valid");
+      }
+      webhookUrl = parsedWebhook.toString();
+    } else if (value["webhookUrl"] !== undefined && value["webhookUrl"] !== null) {
+      fail(`app ${id} tidak boleh memakai webhookUrl`);
+    }
     for (const environment of appContract.environments) {
       if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(environment)) {
         fail(`nama environment tidak valid: ${environment}`);
@@ -417,6 +458,7 @@ function validateProfile(
         secretName: appContract.secretName,
         environments: Object.freeze([...appContract.environments]),
         hostOnly: appContract.hostOnly,
+        webhookUrl,
       }),
     );
   }
