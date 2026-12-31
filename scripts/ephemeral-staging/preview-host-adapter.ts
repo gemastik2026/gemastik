@@ -1,0 +1,49 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import {
+  createIsolatedPreviewRuntimeAdapter,
+  loadPreviewHostLauncherConfig,
+} from "./preview-runtime-adapter.ts";
+import { createFailClosedPreviewRuntime } from "./preview-runtime.ts";
+import type { PreviewRuntimeAdapter } from "./preview-runtime.ts";
+
+const DEFAULT_LAUNCHER_CONFIG = "/etc/gemastik-ephemeral/preview-launcher.json";
+
+export function createPreviewRuntimeAdapter(input: {
+  config: { stateRoot: string };
+}): PreviewRuntimeAdapter {
+  const configured = process.env["GEMASTIK_PREVIEW_LAUNCHER_CONFIG"];
+  const candidates: string[] = [];
+  if (configured !== undefined && configured.length > 0) {
+    if (!path.isAbsolute(configured) || /[\0\r\n]/.test(configured)) {
+      return createFailClosedPreviewRuntime("GEMASTIK_PREVIEW_LAUNCHER_CONFIG wajib absolut");
+    }
+    candidates.push(path.normalize(configured));
+  } else {
+    candidates.push(
+      path.join(input.config.stateRoot, "preview-launcher.json"),
+      DEFAULT_LAUNCHER_CONFIG,
+    );
+  }
+  const file = candidates.find((candidate) => existsSync(candidate));
+  if (file === undefined) {
+    return createFailClosedPreviewRuntime(
+      `Konfigurasi launcher preview tidak ditemukan: ${candidates.join(", ")}`,
+    );
+  }
+  let launcherConfig;
+  try {
+    launcherConfig = loadPreviewHostLauncherConfig(file);
+  } catch (error) {
+    return createFailClosedPreviewRuntime(
+      `Konfigurasi launcher preview tidak valid: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (launcherConfig.stateRoot !== path.resolve(input.config.stateRoot)) {
+    return createFailClosedPreviewRuntime(
+      "stateRoot launcher preview tidak cocok dengan supervisor",
+    );
+  }
+  return createIsolatedPreviewRuntimeAdapter({ config: launcherConfig });
+}

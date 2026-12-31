@@ -1,0 +1,972 @@
+import { spawn as spawnProcess, execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import {
+  previewEnvironmentName,
+  previewPlatformHostname,
+  previewPpidHostname,
+} from "./preview-contract.ts";
+import type { PreviewContract } from "./preview-contract.ts";
+import type { PreviewSession } from "./preview-queue.ts";
+import { previewLockMatchesSession, readPreviewHostLock } from "./preview-runtime.ts";
+import type {
+  PreviewRuntimeAdapter,
+  PreviewStartInput,
+  PreviewStartResult,
+  PreviewStopInput,
+  PreviewStopResult,
+} from "./preview-runtime.ts";
+import {
+  atomicWriteJson,
+  isRecord,
+  pathInside,
+  readJsonFile,
+  safeJoin,
+  sha256File,
+} from "./util.ts";
+
+const SHA256_PATTERN = /^[0-9a-f]{64}$/;
+const PCI_PATTERN = /^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/;
+const CHANNEL_NAME_PATTERN = /^[a-z][a-z0-9-]{1,39}$/;
+const VM_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const MARKER_FILE = ".preview-run.json";
+
+export interface PreviewHostLauncherConfig {
+  schemaVersion: 1;
+  stateRoot: string;
+  workRoot: string;
+  qemuBinary: string;
+  qemuBinarySha256: string;
+  guestImage: string;
+  guestImageSha256: string;
+  qemuImgBinary: string;
+  privateChannelSocketDir: string;
+  platformChannelName: string;
+  ppidChannelName: string;
+  platformTarget: string;
+  ppidTarget: string;
+  platformHealthUrl: string;
+  ppidHealthUrl: string;
+  ingressProbeUrl: string;
+  ingressServiceTokenEnv: string;
+  gpuPassthroughDevices: readonly string[];
+  readinessTimeoutMs: number;
+  probeIntervalMs: number;
+  processStopGraceMs: number;
+}
+
+export interface PreviewVmPrivateHttpChannel {
+  platformChannelName: string;
+  ppidChannelName: string;
+  platformSocketPath: string;
+  ppidSocketPath: string;
+}
+
+export interface PreviewVmSpec {
+  schemaVersion: 1;
+  kind: "preview-vm";
+  runKey: string;
+  vmName: string;
+  sessionId: number;
+  generation: number;
+  repositoryId: number;
+  prNumber: number;
+  candidateSha: string;
+  baseSha: string | null;
+  environment: string;
+  platformHostname: string;
+  ppidHostname: string;
+  cpus: number;
+  memoryMiB: number;
+  diskGiB: number;
+  gpuPassthroughDevices: readonly string[];
+  guestImage: string;
+  guestImageSha256: string;
+  overlayPath: string;
+  runtimeDir: string;
+  logPath: string;
+  disposable: true;
+  privileged: false;
+  hostMounts: readonly string[];
+  cacheMounts: readonly string[];
+  dockerSocket: false;
+  jitChannel: false;
+  network: {
+    mode: "isolated-preview";
+    hostNetwork: false;
+    productionLan: false;
+    egress: "restricted";
+    privateHttpChannel: PreviewVmPrivateHttpChannel;
+  };
+}
+
+export interface PreviewReadinessProbeResult {
+  platformHealthy: boolean;
+  ppidHealthy: boolean;
+  ingressIdentityVerified: boolean;
+}
+
+export interface PreviewRuntimeProbes {
+  check(input: {
+    session: PreviewSession;
+    spec: PreviewVmSpec;
+    config: PreviewHostLauncherConfig;
+  }): Promise<PreviewReadinessProbeResult>;
+}
+
+export interface PreviewProcessController {
+  spawn(input: {
+    command: string;
+    args: readonly string[];
+    logPath: string;
+  }): Promise<{ pid: number }>;
+  stop(pid: number, graceMs: number): Promise<boolean>;
+  isAlive(pid: number): boolean;
+}
+
+export interface IsolatedPreviewRuntimeOptions {
+  config: PreviewHostLauncherConfig;
+  now?: (() => Date) | undefined;
+  processController?: PreviewProcessController | undefined;
+  probes?: PreviewRuntimeProbes | undefined;
+  createOverlay?:
+    | ((input: { baseImage: string; overlayPath: string; qemuImgBinary: string }) => Promise<void>)
+    | undefined;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
+}
+
+interface PreviewRunMarker {
+  schemaVersion: 1;
+  vmName: string;
+  runKey: string;
+  sessionId: number;
+  generation: number;
+  repositoryId: number;
+  prNumber: number;
+  candidateSha: string;
+  pid: number;
+  overlayPath: string;
+  createdAt: string;
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+function requireString(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0) fail(`${label} wajib berupa string`);
+  return value;
+}
+
+function requirePositiveInteger(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+    fail(`${label} wajib berupa bilangan bulat positif`);
+  }
+  return value;
+}
+
+function requireAbsolute(value: unknown, label: string): string {
+  const text = requireString(value, label);
+  if (!path.isAbsolute(text) || /[\0\r\n]/.test(text)) fail(`${label} wajib path absolut`);
+  return path.normalize(text);
+}
+
+function requireSha256(value: unknown, label: string): string {
+  const text = requireString(value, label);
+  if (!SHA256_PATTERN.test(text)) fail(`${label} wajib SHA-256 64 heksadesimal`);
+  return text;
+}
+
+function requireHttpUrl(value: unknown, label: string, privateOnly: boolean): string {
+  const text = requireString(value, label);
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    fail(`${label} tidak valid`);
+  }
+  if (parsed.username || parsed.password) fail(`${label} tidak boleh memuat kredensial`);
+  if (privateOnly) {
+    if (parsed.protocol !== "http:") fail(`${label} wajib HTTP kanal privat`);
+    const host = parsed.hostname;
+    if (!(host === "127.0.0.1" || host.startsWith("10.") || host === "[::1]" || host === "::1")) {
+      fail(`${label} wajib menunjuk kanal privat`);
+    }
+  } else if (parsed.protocol !== "https:") {
+    fail(`${label} wajib HTTPS`);
+  }
+  return text;
+}
+
+export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLauncherConfig {
+  if (!isRecord(input)) fail("Konfigurasi launcher preview wajib berupa objek");
+  if (input["schemaVersion"] !== 1) fail("schemaVersion launcher preview wajib 1");
+  const allowed = new Set([
+    "schemaVersion",
+    "stateRoot",
+    "workRoot",
+    "qemuBinary",
+    "qemuBinarySha256",
+    "guestImage",
+    "guestImageSha256",
+    "qemuImgBinary",
+    "privateChannelSocketDir",
+    "platformChannelName",
+    "ppidChannelName",
+    "platformTarget",
+    "ppidTarget",
+    "platformHealthUrl",
+    "ppidHealthUrl",
+    "ingressProbeUrl",
+    "ingressServiceTokenEnv",
+    "gpuPassthroughDevices",
+    "readinessTimeoutMs",
+    "probeIntervalMs",
+    "processStopGraceMs",
+  ]);
+  for (const key of Object.keys(input)) {
+    if (!allowed.has(key)) fail(`Launcher preview memuat field tidak dikenal: ${key}`);
+  }
+  const platformChannelName = requireString(input["platformChannelName"], "platformChannelName");
+  const ppidChannelName = requireString(input["ppidChannelName"], "ppidChannelName");
+  if (
+    !CHANNEL_NAME_PATTERN.test(platformChannelName) ||
+    !CHANNEL_NAME_PATTERN.test(ppidChannelName) ||
+    platformChannelName === ppidChannelName ||
+    /jit|result/.test(platformChannelName) ||
+    /jit|result/.test(ppidChannelName)
+  ) {
+    fail("Nama kanal HTTP preview tidak valid");
+  }
+  const approach = input["ingressServiceTokenEnv"];
+  const ingressServiceTokenEnv = requireString(approach, "ingressServiceTokenEnv");
+  if (!/^[A-Z][A-Z0-9_]{2,63}$/.test(ingressServiceTokenEnv)) {
+    fail("ingressServiceTokenEnv tidak valid");
+  }
+  const gpuRaw = input["gpuPassthroughDevices"];
+  if (!Array.isArray(gpuRaw)) fail("gpuPassthroughDevices wajib larik");
+  const gpuPassthroughDevices: string[] = [];
+  for (const entry of gpuRaw) {
+    if (typeof entry !== "string" || !PCI_PATTERN.test(entry)) {
+      fail("Alamat PCI GPU preview tidak valid");
+    }
+    if (gpuPassthroughDevices.includes(entry)) fail("Alamat PCI GPU preview duplikat");
+    gpuPassthroughDevices.push(entry);
+  }
+  return {
+    schemaVersion: 1,
+    stateRoot: requireAbsolute(input["stateRoot"], "stateRoot"),
+    workRoot: requireAbsolute(input["workRoot"], "workRoot"),
+    qemuBinary: requireAbsolute(input["qemuBinary"], "qemuBinary"),
+    qemuBinarySha256: requireSha256(input["qemuBinarySha256"], "qemuBinarySha256"),
+    guestImage: requireAbsolute(input["guestImage"], "guestImage"),
+    guestImageSha256: requireSha256(input["guestImageSha256"], "guestImageSha256"),
+    qemuImgBinary: requireAbsolute(input["qemuImgBinary"], "qemuImgBinary"),
+    privateChannelSocketDir: requireAbsolute(
+      input["privateChannelSocketDir"],
+      "privateChannelSocketDir",
+    ),
+    platformChannelName,
+    ppidChannelName,
+    platformTarget: requireHttpUrl(input["platformTarget"], "platformTarget", true),
+    ppidTarget: requireHttpUrl(input["ppidTarget"], "ppidTarget", true),
+    platformHealthUrl: requireHttpUrl(input["platformHealthUrl"], "platformHealthUrl", true),
+    ppidHealthUrl: requireHttpUrl(input["ppidHealthUrl"], "ppidHealthUrl", true),
+    ingressProbeUrl: requireHttpUrl(input["ingressProbeUrl"], "ingressProbeUrl", false),
+    ingressServiceTokenEnv,
+    gpuPassthroughDevices,
+    readinessTimeoutMs: requirePositiveInteger(input["readinessTimeoutMs"], "readinessTimeoutMs"),
+    probeIntervalMs: requirePositiveInteger(input["probeIntervalMs"], "probeIntervalMs"),
+    processStopGraceMs: requirePositiveInteger(input["processStopGraceMs"], "processStopGraceMs"),
+  };
+}
+
+export function loadPreviewHostLauncherConfig(file: string): PreviewHostLauncherConfig {
+  const parsed: unknown = JSON.parse(
+    readFileSync(path.resolve(file), "utf8").replace(/^\uFEFF/, ""),
+  );
+  return validatePreviewHostLauncherConfig(parsed);
+}
+
+export function buildPreviewVmSpec(input: {
+  config: PreviewHostLauncherConfig;
+  contract: PreviewContract;
+  session: PreviewSession;
+}): PreviewVmSpec {
+  const { config, contract, session } = input;
+  if (session.kind !== "preview" || session.prNumber === null) {
+    fail("Runtime preview hanya menerima sesi preview PR");
+  }
+  if (!/^[0-9a-f]{40}$/.test(session.candidateSha)) fail("SHA kandidat preview tidak valid");
+  if (!Number.isSafeInteger(session.generation) || session.generation <= 0) {
+    fail("Generasi sesi preview tidak valid");
+  }
+  if (
+    config.gpuPassthroughDevices.length < contract.vmProfile.gpuDeviceIds.length &&
+    contract.vmProfile.gpuDeviceIds.length > 0
+  ) {
+    fail("Perangkat GPU passthrough preview kurang dari profil kontrak");
+  }
+  if (config.qemuBinary === config.guestImage) fail("Konfigurasi image preview tidak valid");
+  const platformHostname = previewPlatformHostname(contract, session.prNumber);
+  const ppidHostname = previewPpidHostname(contract, session.prNumber);
+  if (!HOSTNAME_PATTERN.test(platformHostname) || !HOSTNAME_PATTERN.test(ppidHostname)) {
+    fail("Hostname preview tidak valid");
+  }
+  const environment = previewEnvironmentName(contract, session.prNumber);
+  const vmName = `gemastik-preview-${String(session.prNumber)}-${String(session.generation)}-${session.candidateSha.slice(0, 8)}`;
+  if (!VM_NAME_PATTERN.test(vmName)) fail("Nama VM preview tidak valid");
+  const runtimeDir = safeJoin(config.workRoot, vmName);
+  const overlayPath = safeJoin(runtimeDir, "overlay.qcow2");
+  const logPath = safeJoin(runtimeDir, "qemu.log");
+  const platformSocketPath = safeJoin(
+    config.privateChannelSocketDir,
+    `${vmName}-${config.platformChannelName}.sock`,
+  );
+  const ppidSocketPath = safeJoin(
+    config.privateChannelSocketDir,
+    `${vmName}-${config.ppidChannelName}.sock`,
+  );
+  if (
+    !pathInside(config.workRoot, runtimeDir) ||
+    !pathInside(config.privateChannelSocketDir, platformSocketPath)
+  ) {
+    fail("Path runtime preview keluar dari ruang yang diizinkan");
+  }
+  const gpuPassthroughDevices = config.gpuPassthroughDevices.slice(
+    0,
+    Math.max(contract.vmProfile.gpuDeviceIds.length, 0),
+  );
+  return {
+    schemaVersion: 1,
+    kind: "preview-vm",
+    runKey: `preview-${String(session.repositoryId)}-${String(session.prNumber)}-${session.candidateSha.slice(0, 12)}-${String(session.generation)}`,
+    vmName,
+    sessionId: session.id,
+    generation: session.generation,
+    repositoryId: session.repositoryId,
+    prNumber: session.prNumber,
+    candidateSha: session.candidateSha,
+    baseSha: session.baseSha,
+    environment,
+    platformHostname,
+    ppidHostname,
+    cpus: contract.vmProfile.cpus,
+    memoryMiB: contract.vmProfile.memoryMiB,
+    diskGiB: contract.vmProfile.diskGiB,
+    gpuPassthroughDevices,
+    guestImage: config.guestImage,
+    guestImageSha256: config.guestImageSha256,
+    overlayPath,
+    runtimeDir,
+    logPath,
+    disposable: true,
+    privileged: false,
+    hostMounts: [],
+    cacheMounts: [],
+    dockerSocket: false,
+    jitChannel: false,
+    network: {
+      mode: "isolated-preview",
+      hostNetwork: false,
+      productionLan: false,
+      egress: "restricted",
+      privateHttpChannel: {
+        platformChannelName: config.platformChannelName,
+        ppidChannelName: config.ppidChannelName,
+        platformSocketPath,
+        ppidSocketPath,
+      },
+    },
+  };
+}
+
+export function validatePreviewVmSpec(input: unknown): { ok: boolean; errors: string[] } {
+  if (!isRecord(input)) return { ok: false, errors: ["Spesifikasi VM preview wajib objek"] };
+  const errors: string[] = [];
+  if (input["schemaVersion"] !== 1) errors.push("schemaVersion VM preview wajib 1");
+  if (input["kind"] !== "preview-vm") errors.push("kind VM preview tidak dikenal");
+  if (input["disposable"] !== true) errors.push("VM preview wajib disposable");
+  if (input["privileged"] !== false) errors.push("VM preview tidak boleh privileged");
+  if (input["dockerSocket"] !== false)
+    errors.push("VM preview tidak boleh memakai socket Docker host");
+  if (input["jitChannel"] !== false) errors.push("VM preview tidak boleh memiliki kanal JIT");
+  if (!Array.isArray(input["hostMounts"]) || input["hostMounts"].length > 0) {
+    errors.push("VM preview tidak boleh memiliki host mount");
+  }
+  if (!Array.isArray(input["cacheMounts"]) || input["cacheMounts"].length > 0) {
+    errors.push("VM preview tidak boleh memiliki cache mount yang dapat ditulis");
+  }
+  const network = input["network"];
+  if (!isRecord(network)) {
+    errors.push("network VM preview wajib ada");
+  } else {
+    if (network["mode"] !== "isolated-preview") errors.push("network.mode tidak valid");
+    if (network["hostNetwork"] !== false) errors.push("network.hostNetwork wajib false");
+    if (network["productionLan"] !== false) errors.push("network.productionLan wajib false");
+    if (network["egress"] !== "restricted") errors.push("network.egress wajib restricted");
+    const channel = network["privateHttpChannel"];
+    if (!isRecord(channel)) {
+      errors.push("privateHttpChannel wajib ada");
+    } else {
+      const names = [channel["platformChannelName"], channel["ppidChannelName"]];
+      for (const name of names) {
+        if (
+          typeof name !== "string" ||
+          !CHANNEL_NAME_PATTERN.test(name) ||
+          /jit|result/.test(name)
+        ) {
+          errors.push("Nama kanal HTTP privat preview tidak valid");
+        }
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+export function buildPreviewQemuArgs(input: {
+  config: PreviewHostLauncherConfig;
+  spec: PreviewVmSpec;
+}): string[] {
+  const { config, spec } = input;
+  const validation = validatePreviewVmSpec(spec);
+  if (!validation.ok) fail(`Spesifikasi VM preview tidak valid: ${validation.errors.join("; ")}`);
+  const args: string[] = [
+    "-name",
+    spec.vmName,
+    "-machine",
+    "q35,accel=kvm",
+    "-cpu",
+    "host",
+    "-smp",
+    String(spec.cpus),
+    "-m",
+    String(spec.memoryMiB),
+    "-no-reboot",
+    "-display",
+    "none",
+    "-serial",
+    "none",
+    "-monitor",
+    "none",
+    "-sandbox",
+    "on,observe=all",
+    "-drive",
+    `file=${spec.guestImage},format=qcow2,if=virtio,readonly=on`,
+    "-drive",
+    `file=${spec.overlayPath},format=qcow2,if=virtio`,
+    "-nic",
+    "user,model=virtio-net-pci,restrict=on",
+    "-device",
+    "virtio-rng-pci",
+    "-device",
+    "virtio-serial-pci",
+    "-chardev",
+    `socket,id=preview-platform,path=${spec.network.privateHttpChannel.platformSocketPath},server=on,wait=off`,
+    "-device",
+    `virtserialport,chardev=preview-platform,name=${config.platformChannelName}`,
+    "-chardev",
+    `socket,id=preview-ppid,path=${spec.network.privateHttpChannel.ppidSocketPath},server=on,wait=off`,
+    "-device",
+    `virtserialport,chardev=preview-ppid,name=${config.ppidChannelName}`,
+  ];
+  for (const device of spec.gpuPassthroughDevices) {
+    args.push("-device", `vfio-pci,host=${device},rombar=0`);
+  }
+  return args;
+}
+
+function markerPath(runtimeDir: string): string {
+  return safeJoin(runtimeDir, MARKER_FILE);
+}
+
+function readMarker(runtimeDir: string): PreviewRunMarker | null {
+  const file = markerPath(runtimeDir);
+  if (!existsSync(file)) return null;
+  const raw: unknown = readJsonFile(file);
+  if (
+    !isRecord(raw) ||
+    raw["schemaVersion"] !== 1 ||
+    typeof raw["vmName"] !== "string" ||
+    typeof raw["runKey"] !== "string" ||
+    typeof raw["sessionId"] !== "number" ||
+    typeof raw["generation"] !== "number" ||
+    typeof raw["repositoryId"] !== "number" ||
+    typeof raw["prNumber"] !== "number" ||
+    typeof raw["candidateSha"] !== "string" ||
+    typeof raw["pid"] !== "number" ||
+    typeof raw["overlayPath"] !== "string" ||
+    typeof raw["createdAt"] !== "string"
+  ) {
+    fail("Marker runtime preview rusak");
+  }
+  return {
+    schemaVersion: 1,
+    vmName: raw["vmName"],
+    runKey: raw["runKey"],
+    sessionId: raw["sessionId"],
+    generation: raw["generation"],
+    repositoryId: raw["repositoryId"],
+    prNumber: raw["prNumber"],
+    candidateSha: raw["candidateSha"],
+    pid: raw["pid"],
+    overlayPath: raw["overlayPath"],
+    createdAt: raw["createdAt"],
+  };
+}
+
+function writeMarker(runtimeDir: string, marker: PreviewRunMarker): void {
+  atomicWriteJson(markerPath(runtimeDir), marker, 0o600);
+}
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 1) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !(
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ESRCH"
+    );
+  }
+}
+
+function createDefaultProcessController(): PreviewProcessController {
+  return {
+    spawn(input) {
+      return new Promise((resolve, reject) => {
+        try {
+          const child = spawnProcess(input.command, [...input.args], {
+            detached: false,
+            shell: false,
+            windowsHide: true,
+            stdio: ["ignore", "ignore", "ignore"],
+          });
+          if (typeof child.pid !== "number") {
+            reject(new Error("QEMU preview tidak memperoleh PID"));
+            return;
+          }
+          child.once("error", (error) => {
+            reject(error);
+          });
+          resolve({ pid: child.pid });
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
+    },
+    async stop(pid, graceMs) {
+      if (!isPidAlive(pid)) return true;
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch {
+        return !isPidAlive(pid);
+      }
+      const deadline = Date.now() + graceMs;
+      while (Date.now() < deadline) {
+        if (!isPidAlive(pid)) return true;
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 100);
+        });
+      }
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        return !isPidAlive(pid);
+      }
+      return !isPidAlive(pid);
+    },
+    isAlive: isPidAlive,
+  };
+}
+
+async function createOverlayWithQemuImg(input: {
+  baseImage: string;
+  overlayPath: string;
+  qemuImgBinary: string;
+}): Promise<void> {
+  const execFileAsync = promisify(execFile);
+  await execFileAsync(
+    input.qemuImgBinary,
+    ["create", "-f", "qcow2", "-F", "qcow2", "-b", input.baseImage, input.overlayPath],
+    { windowsHide: true, timeout: 60_000, maxBuffer: 1024 * 1024 },
+  );
+}
+
+function createDefaultProbes(env: NodeJS.ProcessEnv = process.env): PreviewRuntimeProbes {
+  async function probeUrl(url: string, headers?: Record<string, string>): Promise<unknown> {
+    const init: RequestInit = {
+      method: "GET",
+      signal: AbortSignal.timeout(5_000),
+    };
+    if (headers) init.headers = headers;
+    const response = await fetch(url, init);
+    if (!response.ok) return null;
+    const text = await response.text();
+    try {
+      const parsed: unknown = JSON.parse(text);
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+  return {
+    async check({ session, spec, config }) {
+      const platformBody = await probeUrl(config.platformHealthUrl);
+      const ppidBody = await probeUrl(config.ppidHealthUrl);
+      const token = env[config.ingressServiceTokenEnv] ?? "";
+      let ingressVerified = false;
+      if (token) {
+        const identity = await probeUrl(config.ingressProbeUrl, {
+          Authorization: `Bearer ${token}`,
+          "X-Preview-Probe-Host": spec.platformHostname,
+        });
+        ingressVerified =
+          isRecord(identity) &&
+          identity["sessionId"] === session.id &&
+          identity["generation"] === session.generation &&
+          identity["repositoryId"] === session.repositoryId &&
+          identity["prNumber"] === session.prNumber &&
+          identity["hostname"] === spec.platformHostname;
+      }
+      return {
+        platformHealthy: isRecord(platformBody),
+        ppidHealthy: isRecord(ppidBody),
+        ingressIdentityVerified: ingressVerified,
+      };
+    },
+  };
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function sleepDefault(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+export function createIsolatedPreviewRuntimeAdapter(
+  options: IsolatedPreviewRuntimeOptions,
+): PreviewRuntimeAdapter {
+  const config = options.config;
+  const now = options.now ?? (() => new Date());
+  const processController = options.processController ?? createDefaultProcessController();
+  const probes = options.probes ?? createDefaultProbes();
+  const createOverlay = options.createOverlay ?? createOverlayWithQemuImg;
+  const sleep = options.sleep ?? sleepDefault;
+
+  function verifyFileDigest(file: string, expectedSha256: string, label: string): void {
+    if (!existsSync(file)) throw new Error(`${label} tidak ditemukan`);
+    const stat = statSync(file);
+    if (!stat.isFile()) throw new Error(`${label} harus berupa berkas reguler`);
+    const actual = sha256File(file);
+    if (actual !== expectedSha256) throw new Error(`Digest ${label} tidak cocok dengan pin`);
+  }
+
+  async function stopProcessAndCleanup(input: {
+    runtimeDir: string;
+    overlayPath: string;
+    pid: number;
+  }): Promise<PreviewStopResult> {
+    const stopped = await processController.stop(input.pid, config.processStopGraceMs);
+    if (!stopped || processController.isAlive(input.pid)) {
+      return {
+        ok: false,
+        verifiedEmpty: false,
+        residue: [`process:${String(input.pid)}`],
+        protectedIntact: true,
+      };
+    }
+    rmSync(input.runtimeDir, { recursive: true, force: true });
+    if (existsSync(input.overlayPath) && !pathInside(input.runtimeDir, input.overlayPath)) {
+      rmSync(input.overlayPath, { force: true });
+    }
+    if (existsSync(input.runtimeDir)) {
+      return {
+        ok: false,
+        verifiedEmpty: false,
+        residue: [`directory:${input.runtimeDir}`],
+        protectedIntact: true,
+      };
+    }
+    return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };
+  }
+
+  async function cleanupFailedStart(
+    runtimeDir: string,
+    overlayPath: string,
+    pid: number | null,
+  ): Promise<void> {
+    if (pid !== null) {
+      await processController.stop(pid, config.processStopGraceMs);
+    }
+    rmSync(runtimeDir, { recursive: true, force: true });
+    if (!pathInside(runtimeDir, overlayPath)) rmSync(overlayPath, { force: true });
+  }
+
+  return {
+    async start(input: PreviewStartInput): Promise<PreviewStartResult> {
+      if (input.session.kind !== "preview") {
+        return {
+          ok: false,
+          platformHealthy: false,
+          ppidHealthy: false,
+          ingressIdentityVerified: false,
+          failureReason: "Runtime preview hanya untuk sesi preview",
+        };
+      }
+      const snapshot = readPreviewHostLock(config.stateRoot);
+      if (
+        !existsSync(input.hostLock.lockFile) ||
+        !previewLockMatchesSession(snapshot, input.session) ||
+        snapshot === null ||
+        snapshot.runKey !== input.hostLock.runKey ||
+        snapshot.owner !== input.hostLock.owner
+      ) {
+        return {
+          ok: false,
+          platformHealthy: false,
+          ppidHealthy: false,
+          ingressIdentityVerified: false,
+          failureReason: "Kepemilikan kunci host preview tidak cocok",
+        };
+      }
+      let spec: PreviewVmSpec;
+      try {
+        spec = buildPreviewVmSpec({
+          config,
+          contract: input.contract,
+          session: input.session,
+        });
+        verifyFileDigest(config.qemuBinary, config.qemuBinarySha256, "binary QEMU");
+        verifyFileDigest(config.guestImage, config.guestImageSha256, "image guest preview");
+      } catch (error) {
+        return {
+          ok: false,
+          platformHealthy: false,
+          ppidHealthy: false,
+          ingressIdentityVerified: false,
+          failureReason: errorText(error),
+        };
+      }
+      let spawnPid: number | null = null;
+      try {
+        if (existsSync(spec.runtimeDir)) {
+          throw new Error("Direktori runtime preview sudah ada");
+        }
+        mkdirSync(spec.runtimeDir, { recursive: true, mode: 0o700 });
+        mkdirSync(config.privateChannelSocketDir, { recursive: true, mode: 0o700 });
+        const marker: PreviewRunMarker = {
+          schemaVersion: 1,
+          vmName: spec.vmName,
+          runKey: spec.runKey,
+          sessionId: input.session.id,
+          generation: input.session.generation,
+          repositoryId: input.session.repositoryId,
+          prNumber: spec.prNumber,
+          candidateSha: spec.candidateSha,
+          pid: 0,
+          overlayPath: spec.overlayPath,
+          createdAt: now().toISOString(),
+        };
+        writeMarker(spec.runtimeDir, marker);
+        await createOverlay({
+          baseImage: config.guestImage,
+          overlayPath: spec.overlayPath,
+          qemuImgBinary: config.qemuImgBinary,
+        });
+        if (!existsSync(spec.overlayPath)) throw new Error("Overlay disk preview gagal dibuat");
+        const args = buildPreviewQemuArgs({ config, spec });
+        const spawned = await processController.spawn({
+          command: config.qemuBinary,
+          args,
+          logPath: spec.logPath,
+        });
+        if (!Number.isSafeInteger(spawned.pid) || spawned.pid <= 1) {
+          throw new Error("PID QEMU preview tidak valid");
+        }
+        spawnPid = spawned.pid;
+        writeMarker(spec.runtimeDir, { ...marker, pid: spawned.pid });
+        const deadline = now().getTime() + config.readinessTimeoutMs;
+        let lastProbe: PreviewReadinessProbeResult = {
+          platformHealthy: false,
+          ppidHealthy: false,
+          ingressIdentityVerified: false,
+        };
+        let ready = false;
+        for (;;) {
+          if (!processController.isAlive(spawned.pid)) {
+            throw new Error("QEMU preview berhenti sebelum siap");
+          }
+          lastProbe = await probes.check({ session: input.session, spec, config });
+          if (
+            lastProbe.platformHealthy &&
+            lastProbe.ppidHealthy &&
+            lastProbe.ingressIdentityVerified
+          ) {
+            ready = true;
+            break;
+          }
+          if (now().getTime() >= deadline) break;
+          await sleep(config.probeIntervalMs);
+        }
+        if (!ready) {
+          const reason = `Readiness preview gagal: platform=${String(lastProbe.platformHealthy)} ppid=${String(lastProbe.ppidHealthy)} ingress=${String(lastProbe.ingressIdentityVerified)}`;
+          await cleanupFailedStart(spec.runtimeDir, spec.overlayPath, spawned.pid);
+          return {
+            ok: false,
+            platformHealthy: lastProbe.platformHealthy,
+            ppidHealthy: lastProbe.ppidHealthy,
+            ingressIdentityVerified: lastProbe.ingressIdentityVerified,
+            failureReason: reason,
+          };
+        }
+        return {
+          ok: true,
+          platformHealthy: true,
+          ppidHealthy: true,
+          ingressIdentityVerified: true,
+          platformTarget: config.platformTarget,
+          ppidTarget: config.ppidTarget,
+        };
+      } catch (error) {
+        await cleanupFailedStart(spec.runtimeDir, spec.overlayPath, spawnPid);
+        return {
+          ok: false,
+          platformHealthy: false,
+          ppidHealthy: false,
+          ingressIdentityVerified: false,
+          failureReason: errorText(error),
+        };
+      }
+    },
+
+    async stop(input: PreviewStopInput): Promise<PreviewStopResult> {
+      if (input.session.kind !== "preview" || input.session.prNumber === null) {
+        return {
+          ok: false,
+          verifiedEmpty: false,
+          residue: ["session:bukan-preview"],
+          protectedIntact: true,
+        };
+      }
+      let spec: PreviewVmSpec;
+      try {
+        spec = buildPreviewVmSpec({
+          config,
+          contract: input.contract,
+          session: input.session,
+        });
+      } catch (error) {
+        return {
+          ok: false,
+          verifiedEmpty: false,
+          residue: [errorText(error)],
+          protectedIntact: true,
+        };
+      }
+      if (!existsSync(spec.runtimeDir)) {
+        return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };
+      }
+      let marker: PreviewRunMarker | null;
+      try {
+        marker = readMarker(spec.runtimeDir);
+      } catch (error) {
+        return {
+          ok: false,
+          verifiedEmpty: false,
+          residue: [errorText(error)],
+          protectedIntact: true,
+        };
+      }
+      if (marker === null) {
+        return {
+          ok: false,
+          verifiedEmpty: false,
+          residue: [`marker:${spec.runtimeDir}`],
+          protectedIntact: true,
+        };
+      }
+      if (
+        marker.sessionId !== input.session.id ||
+        marker.generation !== input.session.generation ||
+        marker.candidateSha !== input.session.candidateSha
+      ) {
+        return {
+          ok: false,
+          verifiedEmpty: false,
+          residue: [`marker-mismatch:${marker.vmName}`],
+          protectedIntact: true,
+        };
+      }
+      if (marker.pid <= 1) {
+        rmSync(spec.runtimeDir, { recursive: true, force: true });
+        return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };
+      }
+      return stopProcessAndCleanup({
+        runtimeDir: spec.runtimeDir,
+        overlayPath: marker.overlayPath,
+        pid: marker.pid,
+      });
+    },
+
+    async inspect({ contract }): Promise<{
+      empty: boolean;
+      residualResources: readonly string[];
+      liveProcesses: readonly string[];
+      errors: readonly string[];
+    }> {
+      await Promise.resolve();
+      const residualResources: string[] = [];
+      const liveProcesses: string[] = [];
+      const errors: string[] = [];
+      if (!existsSync(config.workRoot)) {
+        return { empty: true, residualResources: [], liveProcesses: [], errors: [] };
+      }
+      let entries: string[];
+      try {
+        entries = readdirSync(config.workRoot);
+      } catch (error) {
+        return {
+          empty: false,
+          residualResources: [],
+          liveProcesses: [],
+          errors: [`workRoot tidak dapat dibaca: ${errorText(error)}`],
+        };
+      }
+      for (const entry of entries) {
+        const runtimeDir = safeJoin(config.workRoot, entry);
+        if (!VM_NAME_PATTERN.test(entry)) {
+          residualResources.push(`unexpected:${entry}`);
+          continue;
+        }
+        if (!existsSync(runtimeDir)) continue;
+        residualResources.push(`directory:${runtimeDir}`);
+        try {
+          const marker = readMarker(runtimeDir);
+          if (marker !== null && processController.isAlive(marker.pid)) {
+            liveProcesses.push(`qemu:${String(marker.pid)}:${marker.vmName}`);
+          }
+        } catch (error) {
+          errors.push(errorText(error));
+        }
+      }
+      void contract;
+      return {
+        empty: residualResources.length === 0 && liveProcesses.length === 0 && errors.length === 0,
+        residualResources,
+        liveProcesses,
+        errors,
+      };
+    },
+  };
+}
