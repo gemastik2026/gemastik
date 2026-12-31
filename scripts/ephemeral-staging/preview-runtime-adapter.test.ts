@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -13,6 +14,7 @@ import {
   buildPreviewQemuArgs,
   buildPreviewVmSpec,
   createIsolatedPreviewRuntimeAdapter,
+  probeProxyIdentity,
   validatePreviewHostLauncherConfig,
   validatePreviewVmSpec,
 } from "./preview-runtime-adapter.ts";
@@ -503,6 +505,40 @@ void test("adapter gagal tertutup untuk digest salah, probe gagal, dan kunci hos
     assert.match(wrongOwner.failureReason ?? "", /kunci host/i);
   } finally {
     failingProbe.close();
+  }
+});
+
+void test("probe identitas preview mengirim Host dan x-forwarded-host yang cocok", async () => {
+  let seenHost: string | undefined;
+  let seenForwardedHost: string | undefined;
+  const server = createServer((request, response) => {
+    seenHost = request.headers.host;
+    const forwarded = request.headers["x-forwarded-host"];
+    seenForwardedHost = Array.isArray(forwarded) ? forwarded.join(", ") : forwarded;
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ hostname: seenForwardedHost }));
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
+  });
+  try {
+    const address = server.address();
+    assert.ok(address !== null && typeof address === "object");
+    const identity = await probeProxyIdentity({
+      hostname: "pr-142.preview.localhost",
+      target: `http://127.0.0.1:${String(address.port)}`,
+    });
+    assert.equal(seenHost, "pr-142.preview.localhost");
+    assert.equal(seenForwardedHost, "pr-142.preview.localhost");
+    assert.deepEqual(identity, { hostname: "pr-142.preview.localhost" });
+  } finally {
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
   }
 });
 
