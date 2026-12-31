@@ -1076,12 +1076,20 @@ export function createIsolatedPreviewRuntimeAdapter(
           if (!processController.isAlive(spawned.pid)) {
             throw new Error("QEMU preview berhenti sebelum siap");
           }
-          lastProbe = await probes.check({
-            session: input.session,
-            spec,
-            config,
-            contract: input.contract,
-          });
+          try {
+            lastProbe = await probes.check({
+              session: input.session,
+              spec,
+              config,
+              contract: input.contract,
+            });
+          } catch {
+            lastProbe = {
+              platformHealthy: false,
+              ppidHealthy: false,
+              ingressIdentityVerified: false,
+            };
+          }
           if (
             lastProbe.platformHealthy &&
             lastProbe.ppidHealthy &&
