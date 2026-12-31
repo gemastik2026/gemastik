@@ -29,6 +29,8 @@ function portReady(port: number): Promise<boolean> {
 
 async function main(): Promise<void> {
   const sshHost = process.env["GEMASTIK_PREVIEW_SSH_HOST"] ?? "ai-server";
+  const remoteSocket =
+    process.env["GEMASTIK_PREVIEW_REMOTE_SOCKET"] ?? "/run/user/1004/gemastik/web.sock";
   const port = 13443;
   const tunnel = spawn(
     "ssh",
@@ -41,7 +43,7 @@ async function main(): Promise<void> {
       "-o",
       "ServerAliveCountMax=3",
       "-L",
-      `127.0.0.1:${String(port)}:/run/gemastik-preview/web.sock`,
+      `127.0.0.1:${String(port)}:${remoteSocket}`,
       sshHost,
     ],
     { stdio: ["ignore", "ignore", "inherit"] },

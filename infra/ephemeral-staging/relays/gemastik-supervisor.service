@@ -1,26 +1,24 @@
 [Unit]
 Description=Gemastik ephemeral preview supervisor
-After=network-online.target
-Wants=network-online.target
+After=default.target
+Wants=default.target
 
 [Service]
 Type=simple
-User=root
-Group=root
-SupplementaryGroups=kvm gemastik-preview
-EnvironmentFile=/etc/gemastik-ephemeral/preview-supervisor.env
-Environment=GEMASTIK_PREVIEW_SUPERVISOR_CONFIG=/etc/gemastik-ephemeral/preview.json
-ExecStart=/opt/node22.24.0/bin/node /opt/gemastik-ephemeral/lib/scripts/ephemeral-staging/preview-supervisor.ts
-RuntimeDirectory=gemastik-ephemeral/preview-channels
-RuntimeDirectoryMode=0750
+EnvironmentFile=%h/.gemastik/config/preview-supervisor.env
+Environment=GEMASTIK_PREVIEW_SUPERVISOR_CONFIG=%h/.gemastik/config/preview-supervisor.json
+ExecStart=/usr/bin/env node %h/.gemastik/current/lib/scripts/ephemeral-staging/preview-supervisor.ts
+RuntimeDirectory=gemastik/preview-channels
+RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
-UMask=0007
+UMask=0077
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/var/lib/gemastik-ephemeral /srv/ephemeral-staging/previews /run/gemastik-ephemeral
+ProtectHome=read-only
+ReadWritePaths=%h/.gemastik/state %h/.gemastik/runs %h/.gemastik/logs %h/.gemastik/images %h/.gemastik/cache %h/.gemastik/backups
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target

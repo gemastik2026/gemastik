@@ -73,9 +73,6 @@ export function validateBindMount(input: BindMountInput, policyInput: unknown): 
   }
   if (!hostSource.startsWith("/")) fail("Sumber bind mount wajib berupa path absolut host");
   const resolvedSource = resolve(hostSource);
-  for (const forbidden of forbiddenRoots) {
-    if (isWithin(forbidden, resolvedSource)) fail(`Bind mount dari path terlarang: ${hostSource}`);
-  }
   if (isWithin(runRoot, resolvedSource)) {
     return {
       source: resolvedSource,
@@ -93,6 +90,9 @@ export function validateBindMount(input: BindMountInput, policyInput: unknown): 
       readOnly: true,
       scope: "cache",
     };
+  }
+  for (const forbidden of forbiddenRoots) {
+    if (isWithin(forbidden, resolvedSource)) fail(`Bind mount dari path terlarang: ${hostSource}`);
   }
   fail(`Bind mount di luar ruang run dan cache yang disetujui: ${hostSource}`);
 }

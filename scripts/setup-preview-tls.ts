@@ -1,15 +1,71 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { X509Certificate } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { randomBytes } from "node:crypto";
+import { atomicWriteJson } from "./ephemeral-staging/util.ts";
 
-function run(command: string, args: readonly string[], inherit = false): void {
-  execFileSync(command, [...args], {
-    stdio: inherit ? "inherit" : ["ignore", "pipe", "pipe"],
+function run(command: string, args: readonly string[], inherit = false): string {
+  return execFileSync(command, [...args], {
+    encoding: "utf8",
+    stdio: inherit ? ["ignore", "inherit", "inherit"] : ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+const REMOTE_INSTALL_SCRIPT = [
+  "import json, os, stat, sys, tempfile",
+  "payload = json.load(sys.stdin)",
+  "if not isinstance(payload, dict) or payload.get('schemaVersion') != 1:",
+  "    raise SystemExit('payload TLS tidak valid')",
+  "cert = payload.get('cert')",
+  "key = payload.get('key')",
+  "if not isinstance(cert, str) or 'BEGIN CERTIFICATE' not in cert:",
+  "    raise SystemExit('sertifikat tidak valid')",
+  "if not isinstance(key, str) or 'PRIVATE KEY' not in key:",
+  "    raise SystemExit('kunci privat tidak valid')",
+  "root = os.path.join(os.path.expanduser('~'), '.gemastik', 'secrets', 'tls')",
+  "os.makedirs(root, mode=0o700, exist_ok=True)",
+  "os.chmod(root, 0o700)",
+  "written = []",
+  "for name, content in (('preview.crt', cert), ('preview.key', key)):",
+  "    target = os.path.join(root, name)",
+  "    if not os.path.abspath(target).startswith(os.path.abspath(root) + os.sep):",
+  "        raise SystemExit('target TLS keluar direktori')",
+  "    fd, tmp = tempfile.mkstemp(prefix='.preview-', dir=root)",
+  "    try:",
+  "        os.fchmod(fd, 0o600)",
+  "        with os.fdopen(fd, 'w', encoding='utf-8') as handle:",
+  "            handle.write(content if content.endswith('\\n') else content + '\\n')",
+  "            handle.flush()",
+  "            os.fsync(handle.fileno())",
+  "        os.replace(tmp, target)",
+  "        os.chmod(target, 0o600)",
+  "    except BaseException:",
+  "        try: os.unlink(tmp)",
+  "        except OSError: pass",
+  "        raise",
+  "    written.append(target)",
+  "print(json.dumps({'ok': True, 'files': written}))",
+].join("\n");
+
+function certNeedsRenewal(certFile: string, keyFile: string, now = Date.now()): boolean {
+  if (!existsSync(certFile) || !existsSync(keyFile)) return true;
+  try {
+    const certificate = new X509Certificate(readFileSync(certFile));
+    const validTo = Date.parse(certificate.validTo);
+    if (!Number.isFinite(validTo)) return true;
+    const validFrom = Date.parse(certificate.validFrom);
+    if (Number.isFinite(validFrom) && validFrom > now) return true;
+    return validTo - now < 30 * 24 * 60 * 60 * 1000;
+  } catch {
+    return true;
+  }
 }
 
 function main(): void {
@@ -18,12 +74,10 @@ function main(): void {
     process.env["GEMASTIK_PREVIEW_TLS_DIR"] ?? path.join(homedir(), ".gemastik-preview", "tls");
   const certFile = path.join(tlsDir, "preview.crt");
   const keyFile = path.join(tlsDir, "preview.key");
+  const metadataFile = path.join(tlsDir, "preview.meta.json");
   mkdirSync(tlsDir, { recursive: true, mode: 0o700 });
   run("mkcert", ["-install"], true);
-  const stale =
-    !existsSync(certFile) ||
-    !existsSync(keyFile) ||
-    Date.now() - statSync(keyFile).mtimeMs > 60 * 24 * 60 * 60 * 1000;
+  const stale = certNeedsRenewal(certFile, keyFile);
   if (stale) {
     run(
       "mkcert",
@@ -31,21 +85,65 @@ function main(): void {
       true,
     );
   }
-  const suffix = randomBytes(8).toString("hex");
-  const remoteCert = `/tmp/gemastik-preview-${suffix}.crt`;
-  const remoteKey = `/tmp/gemastik-preview-${suffix}.key`;
-  run("scp", ["-q", certFile, `${sshHost}:${remoteCert}`]);
-  run("scp", ["-q", keyFile, `${sshHost}:${remoteKey}`]);
-  const remote = [
-    "set -euo pipefail",
-    `trap 'rm -f ${remoteCert} ${remoteKey}' EXIT`,
-    "sudo install -d -m 0750 -o root -g root /etc/gemastik-preview/tls",
-    `sudo install -m 0644 -o root -g root ${remoteCert} /etc/gemastik-preview/tls/preview.crt`,
-    `sudo install -m 0640 -o root -g gemastik-preview ${remoteKey} /etc/gemastik-preview/tls/preview.key`,
-    "openssl x509 -in /etc/gemastik-preview/tls/preview.crt -noout -subject -dates",
-  ].join("\n");
-  execFileSync("ssh", ["-o", "BatchMode=yes", sshHost, remote], { stdio: "inherit" });
-  process.stdout.write("Sertifikat preview terpasang; CA privat tetap di laptop.\n");
+  const certificateText = readFileSync(certFile, "utf8");
+  const keyText = readFileSync(keyFile, "utf8");
+  const certificate = new X509Certificate(certificateText);
+  const payload = JSON.stringify({
+    schemaVersion: 1,
+    cert: certificateText,
+    key: keyText,
+  });
+  const scriptArg = `python3 -c ${shellQuote(REMOTE_INSTALL_SCRIPT)}`;
+  const output = execFileSync(
+    "ssh",
+    [
+      "-T",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "ClearAllForwardings=yes",
+      "-o",
+      "ForwardAgent=no",
+      "-o",
+      "RequestTTY=no",
+      sshHost,
+      scriptArg,
+    ],
+    { input: payload, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+  );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output.trim()) as unknown;
+  } catch {
+    throw new Error("Respons pemasangan TLS host tidak valid");
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("ok" in parsed) ||
+    parsed.ok !== true ||
+    !("files" in parsed) ||
+    !Array.isArray(parsed.files)
+  ) {
+    throw new Error("Respons pemasangan TLS host tidak sesuai kontrak");
+  }
+  const metadata = {
+    schemaVersion: 1,
+    host: sshHost,
+    subject: certificate.subject,
+    validFrom: certificate.validFrom,
+    validTo: certificate.validTo,
+    fingerprint256: certificate.fingerprint256,
+    renewed: stale,
+    updatedAt: new Date().toISOString(),
+    localCertFile: certFile,
+    localKeyFile: keyFile,
+    localKeyMtime: statSync(keyFile).mtime.toISOString(),
+  };
+  atomicWriteJson(metadataFile, metadata, 0o600);
+  process.stdout.write(
+    `Sertifikat preview terpasang; berlaku sampai ${metadata.validTo}; CA privat tetap di laptop. Metadata: ${metadataFile}\n`,
+  );
 }
 
 try {

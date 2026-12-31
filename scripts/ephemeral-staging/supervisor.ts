@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -1163,7 +1164,7 @@ export function runTrustedStagingSuite(options: TrustedStagingSuiteOptions): Sup
   const playwrightCacheDir = path.join(runRoot, "cache", "playwright");
   const inheritedPath =
     process.env["PATH"]?.trim() || "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-  const pythonVenvBin = "/opt/gemastik-ephemeral/venv/bin";
+  const pythonVenvBin = path.join(homedir(), ".gemastik", "venv", "bin");
   const suitePath =
     process.platform === "linux" &&
     existsSync(pythonVenvBin) &&

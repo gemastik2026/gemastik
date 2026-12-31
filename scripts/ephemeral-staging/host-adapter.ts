@@ -13,6 +13,7 @@ import {
   rmdirSync,
   rmSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -92,7 +93,12 @@ const RUNTIME_RUN_ROOT_ENTRIES = new Set([
   "bind",
   "evidence",
 ]);
-const RECEIVER_LAUNCHER_CONFIG_DEFAULT = "/etc/gemastik-ephemeral/receiver-launcher.json";
+const RECEIVER_LAUNCHER_CONFIG_DEFAULT = path.join(
+  homedir(),
+  ".gemastik",
+  "config",
+  "receiver-launcher.json",
+);
 const WORKER_PROCESS_GRACE_MS = 5_000;
 
 export type WorkerPidStatus = "match" | "dead" | "other" | "unknown";

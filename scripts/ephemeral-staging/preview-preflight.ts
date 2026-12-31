@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { accessSync, constants, existsSync, statfsSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -235,8 +236,9 @@ export function runPreviewPreflight(input: {
 
 function main(): void {
   const args = process.argv.slice(2);
-  let contractFile = "/etc/gemastik-ephemeral/preview-contract.json";
-  let launcherFile = "/etc/gemastik-ephemeral/preview-launcher.json";
+  const configRoot = path.join(homedir(), ".gemastik", "config");
+  let contractFile = path.join(configRoot, "preview-contract.json");
+  let launcherFile = path.join(configRoot, "preview-launcher.json");
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--contract") contractFile = args[++index] ?? contractFile;
     else if (args[index] === "--launcher") launcherFile = args[++index] ?? launcherFile;

@@ -31,8 +31,9 @@ function createFakeSystem(): FakeSystem {
     runner(command, args) {
       calls.push([command, ...args].join(" "));
       if (command === "systemctl") {
-        const action = args[0];
-        const service = args[1] ?? "";
+        const userFlag = args[0] === "--user";
+        const action = userFlag ? args[1] : args[0];
+        const service = (userFlag ? args[2] : args[1]) ?? "";
         if (action === "stop") {
           running.delete(service);
           return Promise.resolve({ code: 0, stdout: "", stderr: "" });
@@ -149,10 +150,10 @@ void test("rilis terkoordinasi menutup ingress, backup, memasang satu bundle, da
     assert.ok(ctx.system.running.has("gemastik-preview-webhook"));
     assert.ok(ctx.system.running.has("gemastik-preview-proxy"));
     assert.ok(ctx.system.running.has("cloudflared-preview"));
-    const stopIngress = ctx.system.calls.indexOf("systemctl stop cloudflared-preview");
-    const stopSupervisor = ctx.system.calls.indexOf("systemctl stop gemastik-supervisor");
-    const startSupervisor = ctx.system.calls.indexOf("systemctl start gemastik-supervisor");
-    const startIngress = ctx.system.calls.indexOf("systemctl start cloudflared-preview");
+    const stopIngress = ctx.system.calls.indexOf("systemctl --user stop cloudflared-preview");
+    const stopSupervisor = ctx.system.calls.indexOf("systemctl --user stop gemastik-supervisor");
+    const startSupervisor = ctx.system.calls.indexOf("systemctl --user start gemastik-supervisor");
+    const startIngress = ctx.system.calls.indexOf("systemctl --user start cloudflared-preview");
     assert.ok(stopIngress >= 0 && stopIngress < stopSupervisor);
     assert.ok(stopSupervisor < startSupervisor);
     assert.ok(startSupervisor < startIngress);
@@ -175,7 +176,7 @@ void test("rollback menutup ingress, memverifikasi cleanup, memulihkan berkas la
     assert.equal(existsSync(ctx.targets[1] ?? ""), false);
     assert.ok(ctx.system.running.has("gemastik-supervisor"));
     assert.ok(ctx.system.running.has("cloudflared-preview"));
-    assert.equal(ctx.system.calls[0], "systemctl stop cloudflared-preview");
+    assert.equal(ctx.system.calls[0], "systemctl --user stop cloudflared-preview");
   } finally {
     ctx.close();
   }
@@ -229,11 +230,11 @@ void test("preflight rilis gagal tertutup untuk workroot kotor dan digest bundle
 void test("validasi konfigurasi rilis menolak path, service, dan cleanup command tidak aman", () => {
   const base = {
     schemaVersion: 1,
-    stateRoot: "/var/lib/gemastik-ephemeral",
-    workRoot: "/srv/ephemeral-staging/previews",
-    backupRoot: "/var/backups/gemastik-preview",
-    releaseStateFile: "/var/lib/gemastik-ephemeral/release-state.json",
-    allowedTargetRoots: ["/opt/gemastik-ephemeral"],
+    stateRoot: "/home/faishal/.gemastik/state",
+    workRoot: "/home/faishal/.gemastik/runs/previews",
+    backupRoot: "/home/faishal/.gemastik/backups/preview-release",
+    releaseStateFile: "/home/faishal/.gemastik/state/release-state.json",
+    allowedTargetRoots: ["/home/faishal/.gemastik/releases"],
     services: {
       supervisor: "gemastik-supervisor",
       edge: ["gemastik-preview-webhook"],

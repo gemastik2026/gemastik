@@ -343,22 +343,22 @@ export class PreviewReleaseCoordinator {
 
   private async stopServiceOrder(): Promise<void> {
     for (const service of this.config.services.ingress) {
-      await this.runOk("systemctl", ["stop", service]);
+      await this.runOk("systemctl", ["--user", "stop", service]);
     }
     for (const service of this.config.services.edge) {
-      await this.runOk("systemctl", ["stop", service]);
+      await this.runOk("systemctl", ["--user", "stop", service]);
     }
-    await this.runOk("systemctl", ["stop", this.config.services.supervisor]);
+    await this.runOk("systemctl", ["--user", "stop", this.config.services.supervisor]);
   }
 
   private async startServiceOrder(): Promise<void> {
-    await this.runOk("systemctl", ["start", this.config.services.supervisor]);
+    await this.runOk("systemctl", ["--user", "start", this.config.services.supervisor]);
     await this.verifySingleScheduler();
     for (const service of this.config.services.edge) {
-      await this.runOk("systemctl", ["start", service]);
+      await this.runOk("systemctl", ["--user", "start", service]);
     }
     for (const service of this.config.services.ingress) {
-      await this.runOk("systemctl", ["start", service]);
+      await this.runOk("systemctl", ["--user", "start", service]);
     }
   }
 

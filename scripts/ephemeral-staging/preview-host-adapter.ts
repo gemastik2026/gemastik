@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import {
@@ -8,7 +9,12 @@ import {
 import { createFailClosedPreviewRuntime } from "./preview-runtime.ts";
 import type { PreviewRuntimeAdapter } from "./preview-runtime.ts";
 
-const DEFAULT_LAUNCHER_CONFIG = "/etc/gemastik-ephemeral/preview-launcher.json";
+const DEFAULT_LAUNCHER_CONFIG = path.join(
+  homedir(),
+  ".gemastik",
+  "config",
+  "preview-launcher.json",
+);
 
 export function createPreviewRuntimeAdapter(input: {
   config: { stateRoot: string };
