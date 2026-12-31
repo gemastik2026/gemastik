@@ -2,10 +2,7 @@
   "schemaVersion": 2,
   "repository": "gemastik2026/gemastik",
   "repositoryId": 1279226035,
-  "allowedRepositories": [
-    "gemastik2026/gemastik",
-    "gemastik2026/gemastik-ci-acceptance-public"
-  ],
+  "allowedRepositories": ["gemastik2026/gemastik", "gemastik2026/gemastik-ci-acceptance-public"],
   "targetBranch": "staging",
   "label": "preview",
   "command": "/preview",
@@ -30,15 +27,8 @@
     }
   ],
   "permissions": {
-    "manage": [
-      "write",
-      "maintain",
-      "admin"
-    ],
-    "maintain": [
-      "maintain",
-      "admin"
-    ]
+    "manage": ["write", "maintain", "admin"],
+    "maintain": ["maintain", "admin"]
   },
   "sessionTtlMs": 7200000,
   "extendTtlMs": 3600000,
@@ -52,15 +42,12 @@
   "ppidHostnameTemplate": "ppid-pr-{pr}.{domain}",
   "environmentTemplate": "preview-pr-{pr}",
   "proxy": {
-    "socketPath": "/run/gemastik-preview/web.sock",
-    "tlsCertFile": "/etc/gemastik-preview/tls/preview.crt",
-    "tlsKeyFile": "/etc/gemastik-preview/tls/preview.key",
+    "socketPath": "/run/user/1004/gemastik/web.sock",
+    "tlsCertFile": "/home/faishal/.gemastik/secrets/tls/preview.crt",
+    "tlsKeyFile": "/home/faishal/.gemastik/secrets/tls/preview.key",
     "inactiveStatus": 404,
     "revokedStatus": 410,
-    "allowedServices": [
-      "platform",
-      "ppid-gateway"
-    ],
+    "allowedServices": ["platform", "ppid-gateway"],
     "upstreamTimeoutMs": 30000,
     "revocationSweepMs": 250
   },
@@ -69,11 +56,7 @@
     "memoryMiB": 8192,
     "diskGiB": 60,
     "egress": "restricted",
-    "isolatedModules": [
-      "qemu",
-      "preview-http-channel",
-      "preview-ai-channel"
-    ],
+    "isolatedModules": ["qemu", "preview-http-channel", "preview-ai-channel"],
     "allowHostDockerSocket": false,
     "allowWritableSharedCache": false,
     "allowProductionCredentials": false,
@@ -90,9 +73,7 @@
     "blockProductionMutation": true,
     "disableFixturesMocksTestRunners": true
   },
-  "ownerActorIds": [
-    141229114
-  ],
+  "ownerActorIds": [141229114],
   "githubPollIntervalMs": 60000,
   "previewPort": 13443
 }

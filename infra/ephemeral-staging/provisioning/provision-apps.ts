@@ -18,7 +18,7 @@ const USAGE = [
   "",
   "App verifier bersifat host-only: kredensialnya tidak ditulis ke environment",
   "GitHub Actions dan kunci plaintext tidak ditampilkan. Kunci ditulis aman ke host",
-  "supervisor melalui SSH ke berkas root-only /etc/gemastik-ephemeral/verifier-app.*.",
+  "supervisor melalui SSH ke berkas kredensial user ~/.gemastik/secrets/nightly/verifier-app.*.",
   "",
   "Opsi:",
   "  --profile <nama>  Profil target: " + PROFILE_NAMES.join(" atau ") + " (bawaan: acceptance)",

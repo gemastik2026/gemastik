@@ -22,6 +22,7 @@ import { randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { createServer } from "node:net";
 import type { Server } from "node:net";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -118,7 +119,10 @@ function persistStagingDiagnostics(options: {
 }
 
 const RUN_KEY_PATTERN = /^[1-9][0-9]*-[1-9][0-9]*$/;
-const APP_CREDENTIALS_DEFAULT_PATH = "/etc/gemastik-ephemeral/verifier-app.json";
+function defaultVerifierAppFile(env: NodeJS.ProcessEnv): string {
+  const home = env["HOME"] ?? homedir();
+  return path.join(home, ".gemastik", "secrets", "nightly", "verifier-app.json");
+}
 
 export interface HostWorkerPaths {
   runDir: string;
@@ -520,7 +524,7 @@ export async function resolveVerifierToken(options: {
     typeof options.env["GEMASTIK_VERIFIER_APP_FILE"] === "string" &&
     options.env["GEMASTIK_VERIFIER_APP_FILE"].trim().length > 0
       ? options.env["GEMASTIK_VERIFIER_APP_FILE"].trim()
-      : APP_CREDENTIALS_DEFAULT_PATH;
+      : defaultVerifierAppFile(options.env);
   if (!path.isAbsolute(appFile)) {
     throw new BrokerError("Path kredensial App verifier wajib absolut");
   }

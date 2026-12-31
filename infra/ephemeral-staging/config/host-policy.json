@@ -1,15 +1,15 @@
 {
-  "stateRoot": "/var/lib/ephemeral-staging",
-  "runRoot": "/srv/ephemeral-staging/runs",
-  "controllerRoot": "/opt/gemastik-ci/controller",
-  "cacheRoot": "/mnt/model-storage/ci-cache",
+  "stateRoot": "/home/faishal/.gemastik/state",
+  "runRoot": "/home/faishal/.gemastik/runs",
+  "controllerRoot": "/home/faishal/.gemastik/current/controller",
+  "cacheRoot": "/home/faishal/.gemastik/cache",
   "allowedReadOnlyCacheRoots": [
-    "/mnt/model-storage/ci-cache/models",
-    "/mnt/model-storage/ci-cache/oci",
-    "/mnt/model-storage/ci-cache/pip",
-    "/mnt/model-storage/ci-cache/npm",
-    "/mnt/model-storage/ci-cache/playwright",
-    "/mnt/model-storage/ci-cache/trivy"
+    "/home/faishal/.gemastik/cache/models",
+    "/home/faishal/.gemastik/cache/oci",
+    "/home/faishal/.gemastik/cache/pip",
+    "/home/faishal/.gemastik/cache/npm",
+    "/home/faishal/.gemastik/cache/playwright",
+    "/home/faishal/.gemastik/cache/trivy"
   ],
   "forbiddenBindRoots": [
     "/root/.ssh",

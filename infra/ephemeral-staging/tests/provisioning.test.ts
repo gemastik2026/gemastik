@@ -1963,8 +1963,8 @@ void test("verifier host-only disimpan aman ke host tanpa menulis ke GitHub Acti
       capturedInput = input;
       capturedText = input.privateKey.toString("utf8");
       return Promise.resolve({
-        keyPath: "/etc/gemastik-ephemeral/verifier-app.pem",
-        metadataPath: "/etc/gemastik-ephemeral/verifier-app.json",
+        keyPath: "/home/faishal/.gemastik/secrets/nightly/verifier-app.pem",
+        metadataPath: "/home/faishal/.gemastik/secrets/nightly/verifier-app.json",
       });
     },
   });
@@ -1992,8 +1992,8 @@ void test("verifier host-only disimpan aman ke host tanpa menulis ke GitHub Acti
     assert.equal(record.status, "done");
     assert.equal(record.privateKey, null);
     assert.deepEqual(record.hostInstall, {
-      keyPath: "/etc/gemastik-ephemeral/verifier-app.pem",
-      metadataPath: "/etc/gemastik-ephemeral/verifier-app.json",
+      keyPath: "/home/faishal/.gemastik/secrets/nightly/verifier-app.pem",
+      metadataPath: "/home/faishal/.gemastik/secrets/nightly/verifier-app.json",
     });
     assert.ok(capturedInput);
     assert.equal(capturedInput.appId, appId);
