@@ -83,6 +83,7 @@ qemu-nbd --connect="$NBD_DEV" "$BUILD_IMG"
 NBD_CONNECTED=1
 sleep 1
 growpart "$NBD_DEV" 1
+e2fsck -fy "${NBD_DEV}p1" || true
 resize2fs "${NBD_DEV}p1"
 mkdir -p "$MNT"
 mount "${NBD_DEV}p1" "$MNT"
