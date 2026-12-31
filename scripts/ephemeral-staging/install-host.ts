@@ -412,6 +412,7 @@ function recordInstalledAssets(input: {
     "preview-proxy.env",
     "preview-supervisor.env",
     "broker.env",
+    "ai-plane-host.env",
   ]) {
     add(
       "config",
@@ -423,13 +424,39 @@ function recordInstalledAssets(input: {
       "hapus konfigurasi saat decommission",
     );
   }
-  for (const unit of ["gemastik-supervisor.service", "gemastik-preview-proxy.service"]) {
+  const managedUnits: ReadonlyArray<{
+    name: string;
+    functionText: string;
+    consumers: "nightly" | "preview" | "both";
+  }> = [
+    {
+      name: "gemastik-supervisor.service",
+      functionText: "Unit systemd user untuk supervisor preview",
+      consumers: "preview",
+    },
+    {
+      name: "gemastik-preview-proxy.service",
+      functionText: "Unit systemd user untuk proxy preview",
+      consumers: "preview",
+    },
+    {
+      name: "gemastik-ai-reranker.service",
+      functionText: "Unit systemd user untuk layanan reranker host AI",
+      consumers: "both",
+    },
+    {
+      name: "gemastik-ai-mineru.service",
+      functionText: "Unit systemd user untuk layanan MinerU host AI",
+      consumers: "both",
+    },
+  ];
+  for (const unit of managedUnits) {
     add(
       "unit",
-      unit,
-      path.join(input.layout.systemdUser, unit),
-      "Unit systemd user untuk layanan preview",
-      "preview",
+      unit.name,
+      path.join(input.layout.systemdUser, unit.name),
+      unit.functionText,
+      unit.consumers,
       "installed",
       "hentikan, nonaktifkan, dan hapus unit saat decommission",
     );
@@ -892,12 +919,13 @@ function ensurePrivateDirectories(layout: HostLayout): void {
   }
 }
 
-function writeConfigsIfMissing(layout: HostLayout, nodeBinary: string): void {
+function writeConfigsIfMissing(layout: HostLayout, nodeBinary: string, version: string): void {
   for (const [name, value] of Object.entries(previewConfigTemplates(layout, nodeBinary))) {
     const file = path.join(layout.config, name);
     if (!existsSync(file)) atomicWriteJson(file, value, 0o600);
   }
   const envFiles: Array<[string, string]> = [
+    ["ai-plane-host.env", `GEMASTIK_AI_IMAGE=gemastik/mineru:${version}\n`],
     [
       "preview-proxy.env",
       [
@@ -981,7 +1009,12 @@ export function installWorkflowAuthorizedKey(layout: HostLayout, publicKeyInput:
 }
 
 function installSystemdUnits(sourceRoot: string, layout: HostLayout): void {
-  for (const unit of ["gemastik-supervisor.service", "gemastik-preview-proxy.service"]) {
+  for (const unit of [
+    "gemastik-supervisor.service",
+    "gemastik-preview-proxy.service",
+    "gemastik-ai-reranker.service",
+    "gemastik-ai-mineru.service",
+  ]) {
     const source = path.join(sourceRoot, "infra", "ephemeral-staging", "relays", unit);
     if (!existsSync(source)) throw new Error(`Unit systemd tidak ditemukan: ${unit}`);
     const target = path.join(layout.systemdUser, unit);
@@ -1076,7 +1109,7 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     throw error;
   }
   activateCurrentLink(layout, releaseDir);
-  writeConfigsIfMissing(layout, nodeBinary);
+  writeConfigsIfMissing(layout, nodeBinary, version);
   writeFixedCommands(layout, nodeBinary);
   installSystemdUnits(sourceRoot, layout);
   if (options.workflowPublicKey !== undefined) {
