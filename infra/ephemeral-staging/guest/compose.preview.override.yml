@@ -1,5 +1,13 @@
 services:
   lightrag-adapter:
+    environment:
+      POSTGRES_HOST: lightrag-postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: "${LIGHTRAG_POSTGRES_USER:?LIGHTRAG_POSTGRES_USER wajib}"
+      POSTGRES_PASSWORD: "${LIGHTRAG_POSTGRES_PASSWORD:?LIGHTRAG_POSTGRES_PASSWORD wajib}"
+      POSTGRES_DATABASE: "${LIGHTRAG_POSTGRES_DB:?LIGHTRAG_POSTGRES_DB wajib}"
+      POSTGRES_DB: "${LIGHTRAG_POSTGRES_DB:?LIGHTRAG_POSTGRES_DB wajib}"
+      POSTGRES_MAX_CONNECTIONS: "20"
     depends_on: !override
       lightrag-postgres:
         condition: service_healthy
@@ -11,6 +19,14 @@ services:
       - "ai-inference:host-gateway"
       - "mineru-api:host-gateway"
   platform-api:
+    environment:
+      PREVIEW_MODE: "${PREVIEW_MODE:?PREVIEW_MODE wajib}"
+      PREVIEW_REPOSITORY: "${PREVIEW_REPOSITORY:?PREVIEW_REPOSITORY wajib}"
+      PREVIEW_REPOSITORY_ID: "${PREVIEW_REPOSITORY_ID:?PREVIEW_REPOSITORY_ID wajib}"
+      PREVIEW_PR_NUMBER: "${PREVIEW_PR_NUMBER:?PREVIEW_PR_NUMBER wajib}"
+      PREVIEW_SESSION_ID: "${PREVIEW_SESSION_ID:?PREVIEW_SESSION_ID wajib}"
+      PREVIEW_GENERATION: "${PREVIEW_GENERATION:?PREVIEW_GENERATION wajib}"
+      RELEASE_SHA: "${RELEASE_SHA:?RELEASE_SHA wajib}"
     extra_hosts: !override
       - "host.docker.internal:host-gateway"
       - "ollama:host-gateway"
@@ -35,3 +51,57 @@ services:
       - "host.docker.internal:host-gateway"
       - "ollama:host-gateway"
     networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  ppid-api:
+    environment:
+      ENVIRONMENT: production
+  platform-db:
+    healthcheck: !override
+      test:
+        - "CMD-SHELL"
+        - 'PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -v ON_ERROR_STOP=1 -tAc "SELECT 1" | grep -qx 1'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+  ppid-db:
+    healthcheck: !override
+      test:
+        - "CMD-SHELL"
+        - 'PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -v ON_ERROR_STOP=1 -tAc "SELECT 1" | grep -qx 1'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+  lightrag-postgres:
+    user: "0:0"
+    environment:
+      POSTGRES_HOST: lightrag-postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: "${LIGHTRAG_POSTGRES_USER:?LIGHTRAG_POSTGRES_USER wajib}"
+      POSTGRES_PASSWORD: "${LIGHTRAG_POSTGRES_PASSWORD:?LIGHTRAG_POSTGRES_PASSWORD wajib}"
+      POSTGRES_DATABASE: "${LIGHTRAG_POSTGRES_DB:?LIGHTRAG_POSTGRES_DB wajib}"
+      POSTGRES_DB: "${LIGHTRAG_POSTGRES_DB:?LIGHTRAG_POSTGRES_DB wajib}"
+      POSTGRES_MAX_CONNECTIONS: "20"
+    healthcheck: !override
+      test:
+        - "CMD-SHELL"
+        - 'PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -v ON_ERROR_STOP=1 -tAc "SELECT 1" | grep -qx 1'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+  firecrawl-postgres:
+    healthcheck: !override
+      test:
+        - "CMD-SHELL"
+        - 'PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -v ON_ERROR_STOP=1 -tAc "SELECT 1" | grep -qx 1'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+  firecrawl-api:
+    environment:
+      ALLOW_LOCAL_WEBHOOKS: "true"
+  firecrawl-playwright:
+    environment:
+      ALLOW_LOCAL_WEBHOOKS: "true"

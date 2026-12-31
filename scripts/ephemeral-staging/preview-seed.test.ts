@@ -62,7 +62,12 @@ void test("seed preview membangun manifest, bootstrap, dan env produksi unik tan
     assert.equal(env["TEST_RUNNER_ENABLED"], "false");
     assert.equal(env["RELEASE_SHA"], SHA);
     assert.equal(env["AI_PLANE_RELEASE_SHA"], SHA);
-    assert.equal(env["AI_PLANE_OLLAMA_URL"], "http://ollama:11434");
+    assert.equal(env["AI_PLANE_OLLAMA_URL"], "http://host.docker.internal:11434");
+    assert.equal(env["OLLAMA_BASE_URL"], "http://host.docker.internal:11434");
+    assert.match(env["LIGHTRAG_POSTGRES_DB"] ?? "", /^preview_lightrag_142_7_3$/);
+    assert.match(env["LIGHTRAG_POSTGRES_PASSWORD"] ?? "", /^[A-Za-z0-9_-]{24,}$/);
+    assert.notEqual(env["LIGHTRAG_POSTGRES_PASSWORD"], env["POSTGRES_PASSWORD"]);
+    assert.match(env["PLATFORM_POSTGRES_VOLUME"] ?? "", /-platform-postgres$/);
     assert.equal(env["LIGHTRAG_SERVICE_TOKEN"], env["AI_PLANE_SERVICE_TOKEN"]);
     assert.equal(env["LIGHTRAG_SIGNING_SECRET"], env["AI_PLANE_SIGNING_SECRET"]);
     assert.match(env["PREVIEW_REVIEW_EMAIL"] ?? "", /@preview\.localhost$/);

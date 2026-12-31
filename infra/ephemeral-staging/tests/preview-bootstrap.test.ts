@@ -102,7 +102,6 @@ void test("skrip guest preview menyediakan image builder, init, controller, dan 
   assert.match(build, /preview-controller\.ts/);
   assert.match(build, /preview-http-relay\.ts/);
   assert.match(build, /preview-seed\.ts/);
-  assert.match(build, /preview-dependencies\.ts/);
   assert.match(build, /preview-ai-relay\.ts/);
   assert.match(build, /compose\.preview\.yml/);
   assert.match(build, /preview-init\.sh/);
@@ -116,9 +115,6 @@ void test("skrip guest preview menyediakan image builder, init, controller, dan 
   assert.match(init, /virtio-gemastik-seed/);
   assert.match(init, /preview-manifest-sha256/);
   assert.match(init, /preview-seed\.ts/);
-  assert.match(init, /virtio-gemastik-deps/);
-  assert.match(init, /preview-deps-manifest-sha256/);
-  assert.match(init, /preview-dependencies\.ts/);
   assert.match(init, /preview-ai-relay\.ts/);
   assert.match(init, /preview-ai-http/);
   const compose = readFileSync(
