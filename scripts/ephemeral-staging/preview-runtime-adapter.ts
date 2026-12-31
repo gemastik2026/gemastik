@@ -777,17 +777,21 @@ function probeProxyIdentity(input: {
 
 function createDefaultProbes(): PreviewRuntimeProbes {
   async function probeUrl(url: string, headers?: Record<string, string>): Promise<unknown> {
-    const init: RequestInit = {
-      method: "GET",
-      signal: AbortSignal.timeout(5_000),
-    };
-    if (headers) init.headers = headers;
-    const response = await fetch(url, init);
-    if (!response.ok) return null;
-    const text = await response.text();
     try {
-      const parsed: unknown = JSON.parse(text);
-      return parsed;
+      const init: RequestInit = {
+        method: "GET",
+        signal: AbortSignal.timeout(5_000),
+      };
+      if (headers) init.headers = headers;
+      const response = await fetch(url, init);
+      if (!response.ok) return null;
+      const text = await response.text();
+      try {
+        const parsed: unknown = JSON.parse(text);
+        return parsed;
+      } catch {
+        return null;
+      }
     } catch {
       return null;
     }
