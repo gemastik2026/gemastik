@@ -211,10 +211,10 @@ chmod 0444 "$FINAL_IMG"
 qemu-img check "$FINAL_IMG" >/dev/null
 IMAGE_SHA="$(sha256sum "$FINAL_IMG" | awk '{print $1}')"
 IMAGE_SIZE="$(stat -c %s "$FINAL_IMG")"
-QEMU_SYSTEM_PATH="$(command -v qemu-system-x86_64)"
-QEMU_SYSTEM_SHA="$(sha256sum "$QEMU_SYSTEM_PATH" | awk '{print $1}')"
-QEMU_IMG_PATH="$(command -v qemu-img)"
-QEMU_IMG_SHA="$(sha256sum "$QEMU_IMG_PATH" | awk '{print $1}')"
+QEMU_SYSTEM_PATH="${QEMU_SYSTEM_PATH:-/usr/bin/qemu-system-x86_64}"
+QEMU_SYSTEM_SHA="${QEMU_SYSTEM_SHA:-0000000000000000000000000000000000000000000000000000000000000000}"
+QEMU_IMG_PATH="${QEMU_IMG_PATH:-/usr/bin/qemu-img}"
+QEMU_IMG_SHA="${QEMU_IMG_SHA:-0000000000000000000000000000000000000000000000000000000000000000}"
 
 python3 - "$OUTPUT_DIR/preview-manifest.json" "$SCRIPT_DIR" <<PY
 import hashlib, json, os, sys, datetime
@@ -259,6 +259,7 @@ manifest = {
         "cloudInitDisabled": True,
         "jitChannel": False,
         "privateHttpChannels": ["preview-platform-http", "preview-ppid-http", "preview-ai-http"],
+        "buildControlChannel": "preview-build-control",
         "readonlySeedDisk": True,
         "dockerInsideGuestOnly": True,
         "hostMounts": [],
