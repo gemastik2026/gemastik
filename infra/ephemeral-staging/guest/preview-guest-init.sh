@@ -64,6 +64,15 @@ chmod 0700 "$RUNTIME_ROOT"
 configure_isolated_network
 prepare_channels || true
 
+if [ ! -e /dev/virtio-ports/preview-platform-http ] || [ ! -e /dev/virtio-ports/preview-ppid-http ]; then
+  log "private HTTP channels unavailable"
+  poweroff_clean
+  exit 0
+fi
+
+/opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-http-relay.ts"   --platform /dev/virtio-ports/preview-platform-http   --ppid /dev/virtio-ports/preview-ppid-http &
+RELAY_PID=$!
+
 if [ -e "$PREVIEW_ROOT/test-probe" ]; then
   "$PREVIEW_ROOT/test-probe" || true
   poweroff_clean
@@ -85,10 +94,13 @@ fi
 if /opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-controller.ts" --bootstrap "$BOOTSTRAP_FILE"; then
   date -u +%Y-%m-%dT%H:%M:%SZ > "$READY_MARKER"
   log "preview siap"
-  while true; do
-    sleep 60
+  while kill -0 "$RELAY_PID" 2>/dev/null; do
+    sleep 30
   done
+  log "HTTP relay berhenti"
+  poweroff_clean
 else
   log "bootstrap preview gagal"
+  kill "$RELAY_PID" 2>/dev/null || true
   poweroff_clean
 fi

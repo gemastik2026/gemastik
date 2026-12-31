@@ -1,5 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { normalizeRepositoryPermission, permissionAllows } from "./preview-contract.ts";
+import {
+  normalizeRepositoryPermission,
+  permissionAllows,
+  previewPlatformOrigin,
+  previewPpidOrigin,
+} from "./preview-contract.ts";
 import type {
   PreviewContract,
   RepositoryPermission,
@@ -13,8 +18,15 @@ import type {
   PreviewSubscription,
 } from "./preview-queue.ts";
 import { isRecord, isUnknownArray, sha256Text } from "./util.ts";
+import type {
+  PreviewPollerGitHubApi,
+  PreviewPollActor,
+  PreviewPollComment,
+  PreviewPollIssueEvent,
+} from "./preview-poller.ts";
 
 const MAX_WEBHOOK_BYTES = 1024 * 1024;
+const PAGE_SIZE = 100;
 const BOT_LOGIN_SUFFIX = "[bot]";
 
 export type PreviewCommand = "preview" | "takeover" | "extend" | "rebuild" | "stop" | "approve";
@@ -65,20 +77,33 @@ export interface PreviewValidationOutcome {
   runUrl: string | undefined;
 }
 
-export function parsePreviewCommand(body: string): PreviewCommand | null {
+export interface ParsedPreviewCommand {
+  command: PreviewCommand;
+  targetSha: string | null;
+}
+
+export function parsePreviewCommandDetailed(body: string): ParsedPreviewCommand | null {
   if (typeof body !== "string") return null;
   const trimmed = body.trim();
   if (trimmed.length === 0 || trimmed.includes("\n") || trimmed.includes("\r")) return null;
   const normalized = trimmed.replace(/\s+/g, " ");
-  if (normalized === "/preview") return "preview";
-  const match = /^\/preview (takeover|extend|rebuild|stop|approve)$/.exec(normalized);
+  if (normalized === "/preview") return { command: "preview", targetSha: null };
+  const match = /^\/preview (takeover|extend|rebuild|stop|approve)(?: ([0-9a-f]{40}))?$/.exec(
+    normalized,
+  );
   if (!match || match[1] === undefined) return null;
   const action = match[1];
-  if (action === "takeover") return "takeover";
-  if (action === "extend") return "extend";
-  if (action === "rebuild") return "rebuild";
-  if (action === "stop") return "stop";
-  return "approve";
+  const targetSha = match[2] ?? null;
+  if (targetSha !== null && action !== "takeover" && action !== "approve") return null;
+  if (action === "takeover") return { command: "takeover", targetSha };
+  if (action === "extend") return { command: "extend", targetSha: null };
+  if (action === "rebuild") return { command: "rebuild", targetSha: null };
+  if (action === "stop") return { command: "stop", targetSha: null };
+  return { command: "approve", targetSha };
+}
+
+export function parsePreviewCommand(body: string): PreviewCommand | null {
+  return parsePreviewCommandDetailed(body)?.command ?? null;
 }
 
 export function commandPermissionRequirement(command: PreviewCommand): "manage" | "maintain" {
@@ -89,7 +114,10 @@ export function authorizePreviewCommand(
   contract: PreviewContract,
   command: PreviewCommand,
   permission: RepositoryPermission,
+  actorId: number,
 ): boolean {
+  if (!Number.isSafeInteger(actorId) || actorId <= 0) return false;
+  if (!contract.ownerActorIds.includes(actorId)) return false;
   const requirement = commandPermissionRequirement(command);
   return requirement === "maintain"
     ? permissionAllows(contract.permissions.maintain, permission)
@@ -235,8 +263,9 @@ export function renderPreviewComment(
     session.ppidHostname !== null;
   if (sessionReady && session.platformHostname !== null && session.ppidHostname !== null) {
     const expiry = formatWibTime(session.expiresAt ?? subscription.expiresAt ?? "");
-    const platformUrl = `https://${session.platformHostname}`;
-    const ppidUrl = `https://${session.ppidHostname}`;
+    const platformUrl = previewPlatformOrigin(contract, prNumber);
+    const ppidUrl = previewPpidOrigin(contract, prNumber);
+    void session;
     lines.push(
       `🟢 Preview PR #${String(prNumber)} aktif · commit \`${shortSha(session.candidateSha)}\` · berakhir pukul ${expiry} WIB`,
     );
@@ -582,8 +611,9 @@ async function processIssueComment(
   if (!actor) return { status: 202, body: { accepted: true, ignored: "actor" } };
   const body = comment["body"];
   if (typeof body !== "string") return { status: 202, body: { accepted: true, ignored: "body" } };
-  const command = parsePreviewCommand(body);
-  if (command === null) return { status: 202, body: { accepted: true, ignored: "command" } };
+  const parsedCommand = parsePreviewCommandDetailed(body);
+  if (parsedCommand === null) return { status: 202, body: { accepted: true, ignored: "command" } };
+  const command = parsedCommand.command;
   const prNumber = issue["number"];
   const commentId = comment["id"];
   if (
@@ -615,7 +645,7 @@ async function processIssueComment(
   }
   try {
     const permission = await deps.api.getRepositoryPermission(repository.name, actor.login);
-    if (!authorizePreviewCommand(deps.contract, command, permission)) {
+    if (!authorizePreviewCommand(deps.contract, command, permission, actor.id)) {
       deps.queue.markCommandProcessed(commandId, now);
       return { status: 202, body: { accepted: true, ignored: "permission" } };
     }
@@ -633,6 +663,10 @@ async function processIssueComment(
       }
       deps.queue.markCommandProcessed(commandId, now);
       return { status: 202, body: { accepted: true, ignored: "pr-state" } };
+    }
+    if (parsedCommand.targetSha !== null && parsedCommand.targetSha !== pr.headSha) {
+      deps.queue.markCommandProcessed(commandId, now);
+      return { status: 202, body: { accepted: true, ignored: "sha-mismatch" } };
     }
     if (command === "preview") {
       subscribeFromPr(deps.queue, repository.id, repository.name, pr, actor, "command", now);
@@ -1099,7 +1133,7 @@ export function createFetchPreviewGitHubApi(options: {
   tokenProvider: (input: { repository: string }) => Promise<string>;
   apiBaseUrl?: string | undefined;
   fetchImpl?: typeof fetch | undefined;
-}): PreviewGitHubApi {
+}): PreviewPollerGitHubApi {
   const baseUrl = (options.apiBaseUrl ?? "https://api.github.com").replace(/\/$/, "");
   const fetchImpl = options.fetchImpl ?? fetch;
   async function request(
@@ -1137,7 +1171,143 @@ export function createFetchPreviewGitHubApi(options: {
     }
     return value["id"];
   }
+  function parsePollActor(value: unknown): PreviewPollActor | null {
+    if (!isRecord(value)) return null;
+    const id = value["id"];
+    const login = value["login"];
+    const type = value["type"];
+    if (
+      typeof id !== "number" ||
+      !Number.isSafeInteger(id) ||
+      id <= 0 ||
+      typeof login !== "string" ||
+      login.length === 0 ||
+      typeof type !== "string"
+    ) {
+      return null;
+    }
+    return { id, login, type };
+  }
   return {
+    async listIssueComments(repository, since, page) {
+      const query = new URLSearchParams({
+        per_page: String(PAGE_SIZE),
+        page: String(page),
+        sort: "created",
+        direction: "asc",
+      });
+      if (since !== null) query.set("since", since);
+      const parsed = await request(
+        repository,
+        "GET",
+        `/repos/${repository}/issues/comments?${query.toString()}`,
+      );
+      if (!isUnknownArray(parsed)) return [];
+      const comments: PreviewPollComment[] = [];
+      for (const entry of parsed) {
+        if (!isRecord(entry)) continue;
+        const id = entry["id"];
+        const body = entry["body"];
+        const createdAt = entry["created_at"];
+        const updatedAt = entry["updated_at"];
+        const actor = parsePollActor(entry["user"]);
+        const issueUrl = entry["issue_url"];
+        const issueMatch =
+          typeof issueUrl === "string" ? /\/issues\/([1-9][0-9]*)$/.exec(issueUrl) : null;
+        if (
+          typeof id !== "number" ||
+          !Number.isSafeInteger(id) ||
+          id <= 0 ||
+          typeof body !== "string" ||
+          typeof createdAt !== "string" ||
+          typeof updatedAt !== "string" ||
+          actor === null ||
+          issueMatch === null ||
+          issueMatch[1] === undefined
+        ) {
+          continue;
+        }
+        comments.push({
+          id,
+          prNumber: Number.parseInt(issueMatch[1], 10),
+          body,
+          createdAt,
+          updatedAt,
+          actor,
+        });
+      }
+      return comments;
+    },
+    async listIssueEvents(repository, page) {
+      const query = new URLSearchParams({ per_page: String(PAGE_SIZE), page: String(page) });
+      const parsed = await request(
+        repository,
+        "GET",
+        `/repos/${repository}/issues/events?${query.toString()}`,
+      );
+      if (!isUnknownArray(parsed)) return [];
+      const events: PreviewPollIssueEvent[] = [];
+      for (const entry of parsed) {
+        if (!isRecord(entry)) continue;
+        const id = entry["id"];
+        const event = entry["event"];
+        const createdAt = entry["created_at"];
+        const actor = parsePollActor(entry["actor"]);
+        const issue = entry["issue"];
+        const label = entry["label"];
+        if (
+          typeof id !== "number" ||
+          !Number.isSafeInteger(id) ||
+          id <= 0 ||
+          typeof event !== "string" ||
+          typeof createdAt !== "string" ||
+          actor === null ||
+          !isRecord(issue) ||
+          !isRecord(issue["pull_request"])
+        ) {
+          continue;
+        }
+        const prNumber = issue["number"];
+        if (typeof prNumber !== "number" || !Number.isSafeInteger(prNumber) || prNumber <= 0) {
+          continue;
+        }
+        events.push({
+          id,
+          event,
+          prNumber,
+          label: isRecord(label) && typeof label["name"] === "string" ? label["name"] : null,
+          createdAt,
+          actor,
+        });
+      }
+      return events;
+    },
+    async listValidationRuns(repository, headSha) {
+      const query = new URLSearchParams({
+        head_sha: headSha,
+        per_page: String(PAGE_SIZE),
+      });
+      const parsed = await request(
+        repository,
+        "GET",
+        `/repos/${repository}/actions/runs?${query.toString()}`,
+      );
+      if (!isRecord(parsed) || !isUnknownArray(parsed["workflow_runs"])) return [];
+      const payloads: Record<string, unknown>[] = [];
+      for (const run of parsed["workflow_runs"]) {
+        if (!isRecord(run)) continue;
+        const runRepository = isRecord(run["repository"])
+          ? run["repository"]
+          : { full_name: repository };
+        payloads.push({
+          action: "completed",
+          repository: runRepository,
+          app: { id: 15368, slug: "github-actions" },
+          workflow_run: run,
+        });
+      }
+      return payloads;
+    },
     async getRepositoryPermission(repository, login) {
       const parsed = await request(
         repository,

@@ -97,12 +97,10 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     privateChannelSocketDir: path.join(root, "sockets"),
     platformChannelName: "preview-platform-http",
     ppidChannelName: "preview-ppid-http",
-    platformTarget: "http://10.200.0.2:3000",
-    ppidTarget: "http://10.200.0.2:8080",
-    platformHealthUrl: "http://10.200.0.2:3000/api/health",
-    ppidHealthUrl: "http://10.200.0.2:8080/api/health",
-    ingressProbeUrl: "https://probe.preview.example.com/identity",
-    ingressServiceTokenEnv: "GEMASTIK_PREVIEW_PROBE_TOKEN",
+    platformTarget: "http://127.0.0.1:19190",
+    ppidTarget: "http://127.0.0.1:19191",
+    platformHealthUrl: "http://127.0.0.1:19190/api/health",
+    ppidHealthUrl: "http://127.0.0.1:19191/api/health",
     gpuPassthroughDevices: ["0000:01:00.0"],
     readinessTimeoutMs: 50,
     probeIntervalMs: 10,
@@ -120,8 +118,8 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     headRepositoryId: REPO_ID,
     headRepository: REPO,
     isFork: false,
-    actorId: 10,
-    actorLogin: "reviewer",
+    actorId: 100000001,
+    actorLogin: "owner",
     source: "label",
     now: clock.value,
   });
@@ -169,6 +167,8 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     now: () => clock.value,
     processController,
     probes,
+    startChannelBridge: ({ listenUrl }) =>
+      Promise.resolve({ target: listenUrl, close: () => Promise.resolve() }),
     createOverlay: ({ overlayPath }) => {
       mkdirSync(path.dirname(overlayPath), { recursive: true });
       writeFileSync(overlayPath, "overlay", "utf8");
@@ -290,8 +290,8 @@ void test("adapter runtime preview menjalankan QEMU terisolasi, memeriksa readin
     assert.equal(started.platformHealthy, true);
     assert.equal(started.ppidHealthy, true);
     assert.equal(started.ingressIdentityVerified, true);
-    assert.equal(started.platformTarget, "http://10.200.0.2:3000");
-    assert.equal(started.ppidTarget, "http://10.200.0.2:8080");
+    assert.equal(started.platformTarget, "http://127.0.0.1:19190");
+    assert.equal(started.ppidTarget, "http://127.0.0.1:19191");
     assert.equal(ctx.processController.spawned.length, 1);
     const spawned = ctx.processController.spawned[0];
     assert.ok(spawned);

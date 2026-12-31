@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -87,8 +87,8 @@ void test("kontrak preview memuat batas sesi, hostname, dan profil isolasi yang 
   assert.equal(CONTRACT.sessionTtlMs, 2 * 60 * 60 * 1000);
   assert.equal(CONTRACT.maxSessionTtlMs, 6 * 60 * 60 * 1000);
   assert.equal(CONTRACT.idleTimeoutMs, 30 * 60 * 1000);
-  assert.equal(previewPlatformHostname(CONTRACT, 142), "pr-142.preview.example.com");
-  assert.equal(previewPpidHostname(CONTRACT, 142), "ppid-pr-142.preview.example.com");
+  assert.equal(previewPlatformHostname(CONTRACT, 142), "pr-142.preview.localhost");
+  assert.equal(previewPpidHostname(CONTRACT, 142), "ppid-pr-142.preview.localhost");
   assert.equal(previewEnvironmentName(CONTRACT, 142), "preview-pr-142");
   assert.equal(CONTRACT.vmProfile.allowHostDockerSocket, false);
   assert.equal(CONTRACT.vmProfile.allowWritableSharedCache, false);

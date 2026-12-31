@@ -48,8 +48,8 @@ function withReadySession<T>(
       headRepositoryId: REPO_ID,
       headRepository: REPO,
       isFork: false,
-      actorId: 10,
-      actorLogin: "reviewer",
+      actorId: 100000001,
+      actorLogin: "owner",
       source: "label",
       now: clock.value,
     });
@@ -80,8 +80,8 @@ function withReadySession<T>(
   const ready = queue.markSessionReady({
     sessionId: first.id,
     generation: first.generation,
-    platformHostname: "pr-142.preview.example.com",
-    ppidHostname: "ppid-pr-142.preview.example.com",
+    platformHostname: "pr-142.preview.localhost",
+    ppidHostname: "ppid-pr-142.preview.localhost",
     environment: "preview-pr-142",
     sessionTtlMs: CONTRACT.sessionTtlMs,
     maxSessionTtlMs: CONTRACT.maxSessionTtlMs,
@@ -92,12 +92,12 @@ function withReadySession<T>(
     ready.generation,
     [
       {
-        hostname: "pr-142.preview.example.com",
+        hostname: "pr-142.preview.localhost",
         service: "platform",
         target: "http://10.0.0.142:3000",
       },
       {
-        hostname: "ppid-pr-142.preview.example.com",
+        hostname: "ppid-pr-142.preview.localhost",
         service: "ppid-gateway",
         target: "http://10.0.0.142:4000",
       },
@@ -115,34 +115,25 @@ function withReadySession<T>(
 void test("proxy hanya meneruskan hostname persis milik generasi aktif tanpa fallback", async () => {
   await withReadySession(({ queue, clock }) => {
     assert.deepEqual(expectedPreviewHostnames(CONTRACT, 142), {
-      platform: "pr-142.preview.example.com",
-      ppid: "ppid-pr-142.preview.example.com",
+      platform: "pr-142.preview.localhost",
+      ppid: "ppid-pr-142.preview.localhost",
     });
     const activeSession = queue.getActiveSession();
     assert.ok(activeSession);
     assert.equal(sessionRoutesHealthy(activeSession), true);
-    const platform = resolvePreviewRoute(
-      queue,
-      CONTRACT,
-      "pr-142.preview.example.com",
-      clock.value,
-    );
+    const platform = resolvePreviewRoute(queue, CONTRACT, "pr-142.preview.localhost", clock.value);
     assert.equal(platform.reason, "ok");
     assert.equal(platform.route?.service, "platform");
-    const ppid = resolvePreviewRoute(
-      queue,
-      CONTRACT,
-      "ppid-pr-142.preview.example.com",
-      clock.value,
-    );
+    const ppid = resolvePreviewRoute(queue, CONTRACT, "ppid-pr-142.preview.localhost", clock.value);
     assert.equal(ppid.reason, "ok");
     assert.equal(ppid.route?.service, "ppid-gateway");
-    const unknown = resolvePreviewRoute(queue, CONTRACT, "pr-143.preview.example.com", clock.value);
+    const unknown = resolvePreviewRoute(queue, CONTRACT, "pr-143.preview.localhost", clock.value);
     assert.equal(unknown.route, null);
     assert.equal(unknown.status, 404);
-    const otherHost = resolvePreviewRoute(queue, CONTRACT, "preview.example.com", clock.value);
+    const otherHost = resolvePreviewRoute(queue, CONTRACT, "preview.localhost", clock.value);
     assert.equal(otherHost.status, 404);
     const config = buildLightweightProxyConfig(queue, CONTRACT, clock.value);
+    assert.equal(config.listener, "/run/gemastik-preview/web.sock");
     assert.equal(config.routes.length, 2);
     assert.equal(config.defaultStatus, 404);
     assert.equal(config.fallbackRoute, null);
@@ -153,62 +144,52 @@ void test("proxy hanya meneruskan hostname persis milik generasi aktif tanpa fal
       reason: "stop",
       now: clock.value,
     });
-    const revoked = resolvePreviewRoute(queue, CONTRACT, "pr-142.preview.example.com", clock.value);
+    const revoked = resolvePreviewRoute(queue, CONTRACT, "pr-142.preview.localhost", clock.value);
     assert.equal(revoked.reason, "route_revoked");
     assert.equal(revoked.status, 410);
     assert.equal(buildLightweightProxyConfig(queue, CONTRACT, clock.value).routes.length, 0);
   });
 });
 
-void test("akses proxy memverifikasi identitas tim dan membuang token Cloudflare Access", async () => {
-  await withReadySession(async ({ queue, clock }) => {
-    const baseRequest = {
+void test("proxy membuang header Cloudflare dan identitas palsu tanpa memerlukan token Access", async () => {
+  await withReadySession(({ queue, clock }) => {
+    for (const hostname of ["pr-142.preview.localhost", "ppid-pr-142.preview.localhost"]) {
+      const result = authorizePreviewProxyRequest({
+        queue,
+        contract: CONTRACT,
+        hostname,
+        now: clock.value,
+        headers: {
+          host: "pr-142.preview.localhost:13443",
+          "cf-access-jwt-assertion": "rahasia-jwt-access",
+          "cf-access-authenticated-user-email": "palsu@example.com",
+          "cf-connecting-ip": "203.0.113.9",
+          "x-preview-authenticated-email": "palsu@example.com",
+          "x-forwarded-user": "palsu",
+          cookie: "preview_session=abc",
+        },
+      });
+      assert.equal(result.action, "proxy");
+      assert.equal(result.headers["cf-access-jwt-assertion"], undefined);
+      assert.equal(result.headers["cf-access-authenticated-user-email"], undefined);
+      assert.equal(result.headers["cf-connecting-ip"], undefined);
+      assert.equal(result.headers["x-preview-authenticated-email"], undefined);
+      assert.equal(result.headers["x-forwarded-user"], undefined);
+      assert.equal(result.headers["host"], hostname);
+      assert.equal(result.headers["cookie"], "preview_session=abc");
+      assert.equal(result.sessionId, queue.getActiveSession()?.id);
+    }
+    const wrongHost = authorizePreviewProxyRequest({
       queue,
       contract: CONTRACT,
-      hostname: "pr-142.preview.example.com",
+      hostname: "pr-143.preview.localhost",
+      headers: {},
       now: clock.value,
-      headers: {
-        "cf-access-jwt-assertion": "rahasia-jwt-access",
-        cookie: "preview_session=abc",
-        "cf-access-authenticated-user-email": "palsu@example.com",
-      },
-    };
-    const missing = await authorizePreviewProxyRequest({
-      ...baseRequest,
-      headers: { cookie: "a=b" },
-      verifyAccess: () => Promise.resolve(null),
-    });
-    assert.equal(missing.action, "respond");
-    assert.equal(missing.status, 401);
-    const outsider = await authorizePreviewProxyRequest({
-      ...baseRequest,
-      verifyAccess: () =>
-        Promise.resolve({ email: "luar@example.com", subject: "u2", member: false }),
-    });
-    assert.equal(outsider.action, "respond");
-    assert.equal(outsider.status, 403);
-    const allowed = await authorizePreviewProxyRequest({
-      ...baseRequest,
-      verifyAccess: () =>
-        Promise.resolve({ email: "anggota@example.com", subject: "u1", member: true }),
-    });
-    assert.equal(allowed.action, "proxy");
-    assert.equal(allowed.service, "platform");
-    assert.equal(allowed.target, "http://10.0.0.142:3000");
-    assert.equal(allowed.headers["cf-access-jwt-assertion"], undefined);
-    assert.equal(allowed.headers["cf-access-authenticated-user-email"], undefined);
-    assert.equal(allowed.headers["x-preview-authenticated-email"], "anggota@example.com");
-    assert.equal(allowed.headers["cookie"], "preview_session=abc");
-    const wrongHost = await authorizePreviewProxyRequest({
-      ...baseRequest,
-      hostname: "pr-143.preview.example.com",
-      verifyAccess: () =>
-        Promise.resolve({ email: "anggota@example.com", subject: "u1", member: true }),
     });
     assert.equal(wrongHost.action, "respond");
     assert.equal(wrongHost.status, 404);
     clock.value = new Date(clock.value.getTime() + CONTRACT.sessionTtlMs + 1000);
-    const expired = resolvePreviewRoute(queue, CONTRACT, "pr-142.preview.example.com", clock.value);
+    const expired = resolvePreviewRoute(queue, CONTRACT, "pr-142.preview.localhost", clock.value);
     assert.equal(expired.reason, "session_expired");
     assert.equal(expired.status, 410);
   });
@@ -223,8 +204,8 @@ void test("environment preview memakai hostname aktual, credential unik, dan mem
       sessionId: 1,
       generation: 2,
       candidateSha: SHA_A,
-      platformHostname: "pr-142.preview.example.com",
-      ppidHostname: "ppid-pr-142.preview.example.com",
+      platformHostname: "pr-142.preview.localhost",
+      ppidHostname: "ppid-pr-142.preview.localhost",
       tokenFactory: (() => {
         let counter = 0;
         return () => {
@@ -240,25 +221,25 @@ void test("environment preview memakai hostname aktual, credential unik, dan mem
       sessionId: 2,
       generation: 3,
       candidateSha: SHA_B,
-      platformHostname: "pr-142.preview.example.com",
-      ppidHostname: "ppid-pr-142.preview.example.com",
+      platformHostname: "pr-142.preview.localhost",
+      ppidHostname: "ppid-pr-142.preview.localhost",
       tokenFactory: () => "token-2",
     });
     assert.equal(first.env["NODE_ENV"], "production");
     assert.equal(first.env["ENVIRONMENT"], "preview");
-    assert.equal(first.env["APP_URL"], "https://pr-142.preview.example.com");
-    assert.equal(first.env["PPID_APP_URL"], "https://ppid-pr-142.preview.example.com");
-    assert.equal(first.env["TRUSTED_ORIGIN"], "https://pr-142.preview.example.com");
-    assert.equal(first.env["CORS_ORIGINS"], "https://ppid-pr-142.preview.example.com");
+    assert.equal(first.env["APP_URL"], "https://pr-142.preview.localhost:13443");
+    assert.equal(first.env["PPID_APP_URL"], "https://ppid-pr-142.preview.localhost:13443");
+    assert.equal(first.env["TRUSTED_ORIGIN"], "https://pr-142.preview.localhost:13443");
+    assert.equal(first.env["CORS_ORIGINS"], "https://ppid-pr-142.preview.localhost:13443");
     assert.equal(
       first.env["AUTH_CALLBACK_URL"],
-      "https://pr-142.preview.example.com/api/auth/callback",
+      "https://pr-142.preview.localhost:13443/api/auth/callback",
     );
     assert.equal(
       first.env["ATTACHMENT_BASE_URL"],
-      "https://pr-142.preview.example.com/api/attachments",
+      "https://pr-142.preview.localhost:13443/api/attachments",
     );
-    assert.equal(first.env["MCP_IFRAME_ORIGINS"], "https://pr-142.preview.example.com");
+    assert.equal(first.env["MCP_IFRAME_ORIGINS"], "https://pr-142.preview.localhost:13443");
     assert.equal(first.env["COOKIE_DOMAIN"], "");
     assert.equal(first.env["COOKIE_SECURE"], "true");
     assert.equal(first.env["COOKIE_SAMESITE"], "strict");

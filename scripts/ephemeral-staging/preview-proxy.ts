@@ -1,255 +1,24 @@
-import { createPublicKey, verify as verifySignature } from "node:crypto";
-import { createServer, request as httpRequest } from "node:http";
-import type { IncomingHttpHeaders, Server, ServerResponse } from "node:http";
-import { request as httpsRequest } from "node:https";
 import { readFileSync } from "node:fs";
+import { createServer as createHttpsServer } from "node:https";
+import type { Server } from "node:https";
+import { request as httpRequest } from "node:http";
+import type { ClientRequest, IncomingMessage, ServerResponse } from "node:http";
+import { TLSSocket } from "node:tls";
+import { chmodSync, mkdirSync, unlinkSync } from "node:fs";
+import type { Socket } from "node:net";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { loadPreviewContract } from "./preview-contract.ts";
 import type { PreviewContract } from "./preview-contract.ts";
-import { authorizePreviewProxyRequest } from "./preview-access.ts";
-import type { AccessIdentity } from "./preview-access.ts";
+import { authorizePreviewProxyRequest, resolvePreviewRoute } from "./preview-access.ts";
 import { PreviewQueueStore } from "./preview-queue.ts";
-import { isRecord, isUnknownArray } from "./util.ts";
-
-const MAX_JWKS_AGE_MS = 5 * 60 * 1000;
-
-export interface PreviewAccessConfig {
-  schemaVersion: 1;
-  teamDomain: string;
-  issuer: string;
-  audience: string;
-  allowedEmails: readonly string[];
-  allowedEmailDomains: readonly string[];
-  jwksUrl: string;
-  allowedAlgorithms: readonly ["RS256"];
-  clockToleranceSeconds: number;
-  stripHeaders: readonly string[];
-}
-
-export interface JwkSet {
-  keys: readonly Record<string, unknown>[];
-}
 
 function fail(message: string): never {
   throw new Error(message);
 }
 
-function requireString(value: unknown, label: string): string {
-  if (typeof value !== "string" || value.length === 0) fail(`${label} wajib berupa string`);
-  return value;
-}
-
-function requireHttps(value: unknown, label: string): string {
-  const text = requireString(value, label);
-  let parsed: URL;
-  try {
-    parsed = new URL(text);
-  } catch {
-    fail(`${label} tidak valid`);
-  }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
-    fail(`${label} wajib HTTPS tanpa kredensial`);
-  }
-  return parsed.toString();
-}
-
-function stringList(value: unknown, label: string): string[] {
-  if (!isUnknownArray(value) || value.some((entry) => typeof entry !== "string")) {
-    fail(`${label} wajib larik string`);
-  }
-  return value.filter((entry): entry is string => typeof entry === "string");
-}
-
-export function validatePreviewAccessConfig(input: unknown): PreviewAccessConfig {
-  if (!isRecord(input)) fail("Konfigurasi akses preview wajib berupa objek");
-  if (input["schemaVersion"] !== 1) fail("schemaVersion akses preview wajib 1");
-  const allowed = new Set([
-    "schemaVersion",
-    "teamDomain",
-    "issuer",
-    "audience",
-    "allowedEmails",
-    "allowedEmailDomains",
-    "jwksUrl",
-    "allowedAlgorithms",
-    "clockToleranceSeconds",
-    "stripHeaders",
-    "cookie",
-  ]);
-  for (const key of Object.keys(input)) {
-    if (!allowed.has(key)) fail(`Konfigurasi akses preview memuat field tidak dikenal: ${key}`);
-  }
-  const clockToleranceSeconds = input["clockToleranceSeconds"];
-  if (
-    typeof clockToleranceSeconds !== "number" ||
-    !Number.isSafeInteger(clockToleranceSeconds) ||
-    clockToleranceSeconds < 0 ||
-    clockToleranceSeconds > 300
-  ) {
-    fail("clockToleranceSeconds akses preview tidak valid");
-  }
-  const algorithms = input["allowedAlgorithms"];
-  if (!isUnknownArray(algorithms) || algorithms.length !== 1 || algorithms[0] !== "RS256") {
-    fail("allowedAlgorithms akses preview wajib RS256");
-  }
-  const emails = stringList(input["allowedEmails"], "allowedEmails").map((email) =>
-    email.toLowerCase(),
-  );
-  const domains = stringList(input["allowedEmailDomains"], "allowedEmailDomains").map((domain) =>
-    domain.toLowerCase(),
-  );
-  if (emails.length === 0 && domains.length === 0) {
-    fail("Kebijakan akses preview wajib membatasi anggota");
-  }
-  const stripHeaders = stringList(input["stripHeaders"], "stripHeaders").map((header) =>
-    header.toLowerCase(),
-  );
-  for (const requiredHeader of [
-    "cf-access-jwt-assertion",
-    "cf-access-authenticated-user-email",
-    "cf-authorization",
-  ]) {
-    if (!stripHeaders.includes(requiredHeader)) {
-      fail(`stripHeaders wajib memuat ${requiredHeader}`);
-    }
-  }
-  const cookie = input["cookie"];
-  if (!isRecord(cookie)) fail("cookie akses preview wajib objek");
-  if (cookie["secure"] !== true || cookie["httpOnly"] !== true || cookie["sameSite"] !== "lax") {
-    fail("Cookie preview wajib secure, httpOnly, dan SameSite lax");
-  }
-  requireString(cookie["domain"], "cookie.domain");
-  return {
-    schemaVersion: 1,
-    teamDomain: requireHttps(input["teamDomain"], "teamDomain"),
-    issuer: requireHttps(input["issuer"], "issuer"),
-    audience: requireString(input["audience"], "audience"),
-    allowedEmails: emails,
-    allowedEmailDomains: domains,
-    jwksUrl: requireHttps(input["jwksUrl"], "jwksUrl"),
-    allowedAlgorithms: ["RS256"],
-    clockToleranceSeconds,
-    stripHeaders,
-  };
-}
-
-export function loadPreviewAccessConfig(file: string): PreviewAccessConfig {
-  const parsed: unknown = JSON.parse(
-    readFileSync(path.resolve(file), "utf8").replace(/^\uFEFF/, ""),
-  );
-  return validatePreviewAccessConfig(parsed);
-}
-
-function decodeJwtPart(part: string, label: string): Record<string, unknown> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as unknown;
-  } catch {
-    fail(`${label} JWT tidak valid`);
-  }
-  if (!isRecord(parsed)) fail(`${label} JWT tidak valid`);
-  return parsed;
-}
-
-function parseJwks(input: unknown): JwkSet {
-  if (!isRecord(input) || !isUnknownArray(input["keys"])) fail("JWKS tidak valid");
-  const keys: Record<string, unknown>[] = [];
-  for (const entry of input["keys"]) {
-    if (!isRecord(entry)) fail("JWK tidak valid");
-    keys.push(entry);
-  }
-  return { keys };
-}
-
-export interface AccessVerifierOptions {
-  fetchJwks?: ((url: string) => Promise<JwkSet>) | undefined;
-  now?: (() => Date) | undefined;
-}
-
-export function createCloudflareAccessVerifier(
-  config: PreviewAccessConfig,
-  options: AccessVerifierOptions = {},
-): (input: { token: string; hostname: string }) => Promise<AccessIdentity | null> {
-  const now = options.now ?? (() => new Date());
-  const fetchJwks =
-    options.fetchJwks ??
-    (async (url: string): Promise<JwkSet> => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-      if (!response.ok) throw new Error("Pengambilan JWKS gagal");
-      const parsed: unknown = await response.json();
-      return parseJwks(parsed);
-    });
-  let cached: { jwks: JwkSet; fetchedAt: number } | null = null;
-  async function getJwks(): Promise<JwkSet> {
-    const current = now().getTime();
-    if (cached !== null && current - cached.fetchedAt < MAX_JWKS_AGE_MS) return cached.jwks;
-    const jwks = await fetchJwks(config.jwksUrl);
-    cached = { jwks, fetchedAt: current };
-    return jwks;
-  }
-  return async ({ token }) => {
-    try {
-      const parts = token.split(".");
-      if (parts.length !== 3) return null;
-      const [headerPart, payloadPart, signaturePart] = parts;
-      if (headerPart === undefined || payloadPart === undefined || signaturePart === undefined) {
-        return null;
-      }
-      const header = decodeJwtPart(headerPart, "Header");
-      const payload = decodeJwtPart(payloadPart, "Payload");
-      if (header["alg"] !== "RS256" || typeof header["kid"] !== "string") return null;
-      const jwks = await getJwks();
-      const jwk = jwks.keys.find(
-        (key) => key["kid"] === header["kid"] && key["kty"] === "RSA" && key["use"] === "sig",
-      );
-      if (!jwk) return null;
-      let publicKey;
-      try {
-        publicKey = createPublicKey({ key: jwk, format: "jwk" });
-      } catch {
-        return null;
-      }
-      const valid = verifySignature(
-        "RSA-SHA256",
-        Buffer.from(`${headerPart}.${payloadPart}`, "utf8"),
-        publicKey,
-        Buffer.from(signaturePart, "base64url"),
-      );
-      if (!valid) return null;
-      const currentSeconds = Math.floor(now().getTime() / 1000);
-      const tolerance = config.clockToleranceSeconds;
-      const exp = payload["exp"];
-      const nbf = payload["nbf"];
-      if (typeof exp !== "number" || exp + tolerance <= currentSeconds) return null;
-      if (typeof nbf === "number" && nbf - tolerance > currentSeconds) return null;
-      const issuer = payload["iss"];
-      const expectedIssuer = config.issuer.replace(/\/$/, "");
-      if (typeof issuer !== "string" || issuer.replace(/\/$/, "") !== expectedIssuer) return null;
-      const audience = payload["aud"];
-      const audienceMatches =
-        audience === config.audience ||
-        (isUnknownArray(audience) && audience.includes(config.audience));
-      if (!audienceMatches) return null;
-      const emailRaw = payload["email"];
-      if (typeof emailRaw !== "string" || !emailRaw.includes("@")) return null;
-      const email = emailRaw.toLowerCase();
-      const domain = email.slice(email.indexOf("@") + 1);
-      const member =
-        config.allowedEmails.includes(email) || config.allowedEmailDomains.includes(domain);
-      return {
-        email,
-        subject: typeof payload["sub"] === "string" ? payload["sub"] : email,
-        member,
-      };
-    } catch {
-      return null;
-    }
-  };
-}
-
-function normalizeHeaders(headers: IncomingHttpHeaders): Record<string, string | undefined> {
+function normalizeHeaders(headers: IncomingMessage["headers"]): Record<string, string | undefined> {
   const result: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(headers)) {
     if (typeof value === "string") result[key] = value;
@@ -258,12 +27,33 @@ function normalizeHeaders(headers: IncomingHttpHeaders): Record<string, string |
   return result;
 }
 
-function stripPort(hostHeader: string | undefined): string | null {
+function parseHostHeader(hostHeader: string | undefined, expectedPort: number): string | null {
   if (typeof hostHeader !== "string") return null;
   const trimmed = hostHeader.trim().toLowerCase();
-  if (trimmed.includes(",") || trimmed.includes("/") || trimmed.includes(" ")) return null;
-  const withoutPort = trimmed.replace(/:[0-9]{2,5}$/, "");
-  return withoutPort.length > 0 ? withoutPort : null;
+  if (
+    trimmed.includes(",") ||
+    trimmed.includes("/") ||
+    trimmed.includes(" ") ||
+    trimmed.includes("@")
+  ) {
+    return null;
+  }
+  const match = /^([a-z0-9.-]+):([0-9]{2,5})$/.exec(trimmed);
+  if (!match || match[1] === undefined || match[2] === undefined) return null;
+  if (Number.parseInt(match[2], 10) !== expectedPort) return null;
+  return match[1];
+}
+
+function safeRequestPath(rawUrl: string | undefined): string | null {
+  if (typeof rawUrl !== "string") return null;
+  if (!rawUrl.startsWith("/") || rawUrl.startsWith("//") || /[\r\n\0]/.test(rawUrl)) return null;
+  try {
+    const parsed = new URL(rawUrl, "https://preview.localhost");
+    if (parsed.origin !== "https://preview.localhost") return null;
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
 }
 
 function writeText(response: ServerResponse, status: number, body: string): void {
@@ -276,73 +66,164 @@ function writeText(response: ServerResponse, status: number, body: string): void
   response.end(body);
 }
 
+function stripCookieDomain(values: string | string[] | undefined): string | string[] | undefined {
+  if (values === undefined) return undefined;
+  const clean = (value: string): string =>
+    value
+      .split(";")
+      .filter((part) => !/^\s*domain=/i.test(part))
+      .join(";");
+  return Array.isArray(values) ? values.map(clean) : clean(values);
+}
+
+function isActivityPath(requestPath: string): boolean {
+  return (
+    !requestPath.startsWith("/api/health") &&
+    !requestPath.startsWith("/_next/") &&
+    requestPath !== "/favicon.ico"
+  );
+}
+
+interface ConnectionTrack {
+  hostname: string;
+  sessionId: number;
+  generation: number;
+  upstreams: Set<ClientRequest>;
+}
+
 export interface PreviewProxyServerOptions {
-  contractFile: string;
+  contractFile?: string | undefined;
+  contract?: PreviewContract | undefined;
   stateRoot: string;
-  accessConfig: PreviewAccessConfig;
-  verifyAccess?:
-    ((input: { token: string; hostname: string }) => Promise<AccessIdentity | null>) | undefined;
+  socketPath?: string | undefined;
+  tlsCertPem?: string | undefined;
+  tlsKeyPem?: string | undefined;
   now?: (() => Date) | undefined;
 }
 
 export function createPreviewProxyServer(options: PreviewProxyServerOptions): Server {
-  const contract: PreviewContract = loadPreviewContract(options.contractFile);
+  const contract = options.contract ?? loadPreviewContract(options.contractFile ?? "");
+  const socketPath = options.socketPath ?? contract.proxy.socketPath;
+  const cert = options.tlsCertPem ?? readFileSync(contract.proxy.tlsCertFile, "utf8");
+  const key = options.tlsKeyPem ?? readFileSync(contract.proxy.tlsKeyFile, "utf8");
   const queue = new PreviewQueueStore({ stateRoot: options.stateRoot, now: options.now });
-  const verifyAccess =
-    options.verifyAccess ??
-    createCloudflareAccessVerifier(options.accessConfig, { now: options.now });
-  const server = createServer((request, response) => {
-    void (async () => {
-      const hostname = stripPort(request.headers.host);
+  const connections = new Map<Socket, ConnectionTrack>();
+  const upstreamAll = new Set<ClientRequest>();
+  const server = createHttpsServer(
+    { cert, key, requestCert: false, rejectUnauthorized: false },
+    (request, response) => {
+      const socket = request.socket;
+      const hostname = parseHostHeader(request.headers.host, contract.previewPort);
       if (hostname === null) {
         writeText(response, contract.proxy.inactiveStatus, "Hostname tidak valid");
         return;
       }
-      const decision = await authorizePreviewProxyRequest({
+      const servername = socket instanceof TLSSocket ? socket.servername : undefined;
+      if (servername !== hostname) {
+        writeText(response, contract.proxy.revokedStatus, "sni_host_mismatch");
+        return;
+      }
+      const requestPath = safeRequestPath(request.url);
+      if (requestPath === null) {
+        writeText(response, contract.proxy.inactiveStatus, "request_path_invalid");
+        return;
+      }
+      const decision = authorizePreviewProxyRequest({
         queue,
         contract,
         hostname,
         headers: normalizeHeaders(request.headers),
-        verifyAccess,
         now: options.now?.(),
       });
       if (decision.action === "respond") {
         writeText(response, decision.status, decision.reason);
         return;
       }
+      const track: ConnectionTrack = {
+        hostname: decision.hostname,
+        sessionId: decision.sessionId,
+        generation: decision.generation,
+        upstreams: new Set(),
+      };
+      connections.set(socket, track);
+      socket.once("close", () => {
+        connections.delete(socket);
+        for (const upstream of track.upstreams) upstream.destroy();
+        track.upstreams.clear();
+      });
       let target: URL;
       try {
-        target = new URL(request.url ?? "/", decision.target);
+        target = new URL(targetForPath(decision.target, requestPath));
       } catch {
         writeText(response, contract.proxy.inactiveStatus, "route_target_invalid");
         return;
       }
+      if (target.protocol !== "http:") {
+        writeText(response, contract.proxy.revokedStatus, "route_target_invalid");
+        return;
+      }
+      if (isActivityPath(requestPath)) {
+        const session = queue.getSession(decision.sessionId);
+        if (
+          session &&
+          session.generation === decision.generation &&
+          session.subscriptionKey !== null &&
+          session.prNumber !== null
+        ) {
+          queue.recordUserActivity({
+            repositoryId: session.repositoryId,
+            prNumber: session.prNumber,
+            actorId: session.actorId ?? contract.ownerActorIds[0] ?? 0,
+            now: options.now?.() ?? new Date(),
+          });
+          if (requestPath.includes("/turns") || requestPath.includes("/stream")) {
+            queue.recordStreamActivity({
+              sessionId: session.id,
+              generation: session.generation,
+              streamId: `proxy:${requestPath.slice(0, 120)}`,
+              now: options.now?.() ?? new Date(),
+            });
+          }
+        }
+      }
       const headers: Record<string, string | undefined> = {
-        ...Object.fromEntries(
-          Object.entries(decision.headers).filter(([key]) => !key.toLowerCase().startsWith("cf-")),
-        ),
+        ...decision.headers,
         host: target.host,
-        "x-forwarded-host": decision.hostname,
-        "x-forwarded-proto": "https",
       };
-      const requestFn = target.protocol === "https:" ? httpsRequest : httpRequest;
-      const upstream = requestFn(
+      const upstream = httpRequest(
         {
           hostname: target.hostname,
           port: target.port,
           path: `${target.pathname}${target.search}`,
           method: request.method,
           headers,
-          timeout: 30_000,
+          timeout: contract.proxy.upstreamTimeoutMs,
         },
         (upstreamResponse) => {
-          response.writeHead(upstreamResponse.statusCode ?? 502, {
+          if (socket.destroyed || response.destroyed) {
+            upstreamResponse.destroy();
+            return;
+          }
+          const responseHeaders: Record<string, string | string[] | undefined> = {
             ...upstreamResponse.headers,
             "cache-control": "private, no-store",
-          });
+          };
+          if (upstreamResponse.headers["set-cookie"] !== undefined) {
+            responseHeaders["set-cookie"] = stripCookieDomain(
+              upstreamResponse.headers["set-cookie"],
+            );
+          }
+          response.writeHead(upstreamResponse.statusCode ?? 502, responseHeaders);
           upstreamResponse.pipe(response);
+          upstreamResponse.on("error", () => response.destroy());
         },
       );
+      track.upstreams.add(upstream);
+      upstreamAll.add(upstream);
+      upstream.on("close", () => {
+        track.upstreams.delete(upstream);
+        upstreamAll.delete(upstream);
+      });
       upstream.on("timeout", () => {
         upstream.destroy(new Error("upstream-timeout"));
       });
@@ -350,13 +231,56 @@ export function createPreviewProxyServer(options: PreviewProxyServerOptions): Se
         if (!response.headersSent) writeText(response, 502, "upstream_error");
         else response.destroy();
       });
+      request.on("aborted", () => upstream.destroy());
       request.pipe(upstream);
-    })();
+    },
+  );
+  const sweep = setInterval(() => {
+    const now = options.now?.() ?? new Date();
+    for (const [socket, track] of connections) {
+      const resolved = resolvePreviewRoute(queue, contract, track.hostname, now);
+      const valid =
+        resolved.route !== null &&
+        resolved.reason === "ok" &&
+        resolved.route.sessionId === track.sessionId &&
+        resolved.route.generation === track.generation;
+      if (!valid) {
+        for (const upstream of track.upstreams) upstream.destroy();
+        track.upstreams.clear();
+        socket.destroy();
+        connections.delete(socket);
+      }
+    }
+  }, contract.proxy.revocationSweepMs);
+  sweep.unref();
+  server.on("listening", () => {
+    try {
+      mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o750 });
+      chmodSync(path.dirname(socketPath), 0o750);
+      chmodSync(socketPath, 0o660);
+    } catch {
+      void 0;
+    }
   });
   server.on("close", () => {
+    clearInterval(sweep);
+    for (const upstream of upstreamAll) upstream.destroy();
+    upstreamAll.clear();
+    for (const socket of connections.keys()) socket.destroy();
+    connections.clear();
+    try {
+      unlinkSync(socketPath);
+    } catch {
+      void 0;
+    }
     queue.close();
   });
   return server;
+}
+
+function targetForPath(target: string, requestPath: string): string {
+  const base = new URL(target);
+  return `${base.origin}${requestPath}`;
 }
 
 function requireEnv(env: NodeJS.ProcessEnv, key: string): string {
@@ -368,31 +292,28 @@ function requireEnv(env: NodeJS.ProcessEnv, key: string): string {
 async function main(): Promise<void> {
   const stateRoot = requireEnv(process.env, "GEMASTIK_PREVIEW_STATE_ROOT");
   const contractFile = requireEnv(process.env, "GEMASTIK_PREVIEW_CONTRACT");
-  const accessConfigFile = requireEnv(process.env, "GEMASTIK_PREVIEW_ACCESS_CONFIG");
-  if (
-    !path.isAbsolute(stateRoot) ||
-    !path.isAbsolute(contractFile) ||
-    !path.isAbsolute(accessConfigFile)
-  ) {
+  if (!path.isAbsolute(stateRoot) || !path.isAbsolute(contractFile)) {
     fail("Path konfigurasi proxy preview wajib absolut");
   }
-  const portRaw = process.env["GEMASTIK_PREVIEW_PROXY_PORT"] ?? "19180";
-  if (!/^[0-9]{2,5}$/.test(portRaw)) fail("Port proxy preview tidak valid");
-  const port = Number.parseInt(portRaw, 10);
-  if (port < 1 || port > 65535) fail("Port proxy preview tidak valid");
+  const contract = loadPreviewContract(contractFile);
+  mkdirSync(path.dirname(contract.proxy.socketPath), { recursive: true, mode: 0o750 });
+  try {
+    unlinkSync(contract.proxy.socketPath);
+  } catch {
+    void 0;
+  }
   const server = createPreviewProxyServer({
-    contractFile,
+    contract,
     stateRoot,
-    accessConfig: loadPreviewAccessConfig(accessConfigFile),
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, "127.0.0.1", () => {
+    server.listen(contract.proxy.socketPath, () => {
       resolve();
     });
   });
   process.stdout.write(
-    `${JSON.stringify({ timestamp: new Date().toISOString(), event: "preview_proxy_listen", host: "127.0.0.1", port })}\n`,
+    `${JSON.stringify({ timestamp: new Date().toISOString(), event: "preview_proxy_listen", socket: contract.proxy.socketPath })}\n`,
   );
 }
 

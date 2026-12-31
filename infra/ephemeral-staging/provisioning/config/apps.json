@@ -68,7 +68,7 @@
         {
           "id": "preview",
           "name": "gemastik-ci-acceptance-public-pr",
-          "description": "Penerima webhook dan pengelola preview PR sementara nonproduksi GEMASTIK.",
+          "description": "Poller keluar dan pengelola preview PR sementara nonproduksi GEMASTIK.",
           "repository": "gemastik-ci-acceptance-public",
           "permissions": {
             "actions": "read",
@@ -83,8 +83,7 @@
           "variablePrefix": "PREVIEW",
           "secretName": "PREVIEW_APP_PRIVATE_KEY",
           "environments": [],
-          "hostOnly": true,
-          "webhookUrl": "https://hooks.preview.example.com/webhooks/github/preview"
+          "hostOnly": true
         }
       ]
     },
@@ -154,7 +153,7 @@
         {
           "id": "preview",
           "name": "gemastik-release-pr",
-          "description": "Penerima webhook dan pengelola preview PR sementara nonproduksi GEMASTIK.",
+          "description": "Poller keluar dan pengelola preview PR sementara nonproduksi GEMASTIK.",
           "repository": "gemastik",
           "permissions": {
             "actions": "read",
@@ -169,8 +168,7 @@
           "variablePrefix": "PREVIEW",
           "secretName": "PREVIEW_APP_PRIVATE_KEY",
           "environments": [],
-          "hostOnly": true,
-          "webhookUrl": "https://hooks.preview.example.com/webhooks/github/preview"
+          "hostOnly": true
         }
       ]
     }

@@ -1,9 +1,0 @@
-tunnel: 00000000-0000-0000-0000-000000000000
-credentials-file: /etc/gemastik-ephemeral/cloudflared-preview-credentials.json
-ingress:
-  - hostname: hooks.preview.example.com
-    path: ^/webhooks/github/preview$
-    service: http://127.0.0.1:19181
-  - hostname: "*.preview.example.com"
-    service: http://127.0.0.1:19180
-  - service: http_status:404
