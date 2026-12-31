@@ -460,6 +460,15 @@ function recordInstalledAssets(input: {
       "installed",
       "hentikan, nonaktifkan, dan hapus unit saat decommission",
     );
+    add(
+      "symlink",
+      `enable:${unit.name}`,
+      path.join(input.layout.systemdUser, "default.target.wants", unit.name),
+      `Tautan enable untuk ${unit.name}`,
+      unit.consumers,
+      "enabled",
+      "lepas tautan enable tanpa mengikuti target saat decommission",
+    );
   }
   const credentialFiles: ReadonlyArray<{
     kind: string;
