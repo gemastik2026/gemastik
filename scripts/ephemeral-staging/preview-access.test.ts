@@ -267,6 +267,11 @@ void test("environment preview memakai hostname aktual, credential unik, dan mem
     assert.equal(first.env["TEST_RUNNER_ENABLED"], "false");
     assert.equal(first.env["EXTERNAL_SENDING_ENABLED"], "false");
     assert.equal(first.env["PRODUCTION_MUTATION_ENABLED"], "false");
+    assert.equal(
+      first.env["MCP_INTERNAL_ALLOWED_ENDPOINTS"],
+      "http://ppid-mcp-server:8001/mcp,http://dukcapil-mcp-server:8101/mcp,http://dpmptsp-mcp-server:8201/mcp",
+    );
+    assert.equal(first.env["PLATFORM_MCP_AGGREGATE_DEV"], "false");
     assert.equal(first.env["RUN_OFFICIAL_MIGRATIONS"], "true");
     assert.equal(first.env["AI_PLANE_USE_REAL_SERVICE"], "true");
     assert.equal(first.forbiddenEnabledFlags.length, 5);

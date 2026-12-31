@@ -201,7 +201,7 @@ describe("attachment upload lifecycle", () => {
       `https://storage.test/${stagingBucket}/staging/${conversationId}/${first.attachmentId}`,
     );
     expect(Number.isNaN(Date.parse(first.expiresAt))).toBe(false);
-    expect(presignCalls).toHaveLength(1);
+    expect(presignCalls).toHaveLength(0);
 
     const rows = await q<
       Array<{
@@ -228,7 +228,7 @@ describe("attachment upload lifecycle", () => {
 
     const replay = await service.createUploadIntent(input);
     expect(replay).toEqual(first);
-    expect(presignCalls).toHaveLength(2);
+    expect(presignCalls).toHaveLength(0);
     const count = await q<Array<{ count: string }>>(
       `select count(*)::text from public.agent_attachments
         where conversation_id = $1 and upload_intent_key = $2`,
@@ -375,7 +375,7 @@ describe("attachment upload lifecycle", () => {
     await service.finalizeUpload(finalizeInput);
     expect(getCalls).toHaveLength(1);
     expect(putCalls).toHaveLength(1);
-    expect(presignCalls).toHaveLength(1);
+    expect(presignCalls).toHaveLength(0);
 
     await expect(
       service.status({

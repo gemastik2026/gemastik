@@ -6,7 +6,7 @@ import { DataSource } from "typeorm";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
 import { StorageService } from "../storage/storage.service";
-import { encryptAttachmentObject, type AttachmentAad } from "./crypto";
+import { decryptAttachmentObject, encryptAttachmentObject, type AttachmentAad } from "./crypto";
 import {
   AttachmentInspectionError,
   inspectAttachment,
@@ -140,14 +140,9 @@ export class AttachmentsService {
       ) {
         throw new AppError(409, "UPLOAD_INTENT_CONFLICT");
       }
-      const presigned = await this.storage.presignUpload({
-        bucket: this.storage.buckets.staging,
-        key: existing[0].object_ref,
-        contentType: existing[0].declared_mime,
-      });
       return {
         attachmentId: existing[0].id,
-        uploadUrl: presigned.url,
+        uploadUrl: `/api/gov-agent/conversations/${input.conversationId}/attachments/${existing[0].id}/content`,
         expiresAt: existing[0].expires_at.toISOString(),
       };
     }
@@ -183,12 +178,100 @@ export class AttachmentsService {
       ],
     );
 
-    const presigned = await this.storage.presignUpload({
+    return {
+      attachmentId: id,
+      uploadUrl: `/api/gov-agent/conversations/${input.conversationId}/attachments/${id}/content`,
+      expiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  async uploadContent(input: {
+    conversationId: string;
+    attachmentId: string;
+    bindingHash: string;
+    body: Uint8Array | Buffer;
+    contentType?: string | undefined;
+  }): Promise<{ byteLength: number }> {
+    const attachment = await this.loadOwned(
+      input.conversationId,
+      input.attachmentId,
+      input.bindingHash,
+    );
+    if (!attachment) throw new AppError(404, "NOT_FOUND");
+    if (attachment.state !== "uploading") {
+      throw new AppError(409, "UPLOAD_STATE_CONFLICT");
+    }
+    if (new Date(attachment.expires_at).getTime() <= Date.now()) {
+      throw new AppError(410, "UPLOAD_EXPIRED");
+    }
+    if (attachment.object_ref !== `staging/${input.conversationId}/${attachment.id}`) {
+      throw new AppError(409, "UPLOAD_STATE_CONFLICT");
+    }
+    const bytes = Buffer.isBuffer(input.body)
+      ? input.body
+      : Buffer.from(input.body.buffer, input.body.byteOffset, input.body.byteLength);
+    if (bytes.byteLength > MAX_ATTACHMENT_FILE_BYTES) {
+      throw new AppError(413, "FILE_TOO_LARGE");
+    }
+    if (bytes.byteLength !== Number(attachment.byte_size)) {
+      throw new AppError(422, "BYTE_SIZE_MISMATCH");
+    }
+    const normalizedContentType = input.contentType?.split(";")[0]?.trim().toLowerCase();
+    if (
+      normalizedContentType &&
+      normalizedContentType !== "application/octet-stream" &&
+      normalizedContentType !== attachment.declared_mime.toLowerCase()
+    ) {
+      throw new AppError(415, "CONTENT_TYPE_MISMATCH");
+    }
+    await this.storage.putObject({
       bucket: this.storage.buckets.staging,
-      key: stagingKey,
-      contentType: input.declaredMime,
+      key: attachment.object_ref,
+      body: bytes,
+      contentType: attachment.declared_mime,
     });
-    return { attachmentId: id, uploadUrl: presigned.url, expiresAt: expiresAt.toISOString() };
+    return { byteLength: bytes.byteLength };
+  }
+
+  async downloadContent(input: {
+    conversationId: string;
+    attachmentId: string;
+    bindingHash: string;
+  }): Promise<{ bytes: Buffer; contentType: string; displayName: string }> {
+    const attachment = await this.loadOwned(
+      input.conversationId,
+      input.attachmentId,
+      input.bindingHash,
+    );
+    if (!attachment) throw new AppError(404, "NOT_FOUND");
+    if (attachment.state !== "ready" && attachment.state !== "attached_to_form") {
+      throw new AppError(409, "ATTACHMENT_NOT_READY");
+    }
+    if (!attachment.object_ref.startsWith("encrypted/")) {
+      throw new AppError(404, "NOT_FOUND");
+    }
+    const encryptedBytes = await this.storage.getObjectBytes(
+      this.storage.buckets.attachments,
+      attachment.object_ref,
+    );
+    const decrypted = decryptAttachmentObject(
+      {
+        ciphertext: new Uint8Array(encryptedBytes),
+        iv: Buffer.from(attachment.object_iv, "hex"),
+        authenticationTag: Buffer.from(attachment.object_authentication_tag, "hex"),
+      },
+      this.key,
+      {
+        conversationId: input.conversationId,
+        attachmentId: input.attachmentId,
+        purpose: "original",
+      },
+    );
+    return {
+      bytes: Buffer.from(decrypted),
+      contentType: attachment.detected_mime ?? attachment.declared_mime,
+      displayName: attachment.display_name,
+    };
   }
 
   async finalizeUpload(input: {
@@ -204,6 +287,9 @@ export class AttachmentsService {
     );
     if (!attachment) throw new AppError(404, "NOT_FOUND");
     if (attachment.state !== "uploading") return;
+    if (new Date(attachment.expires_at).getTime() <= Date.now()) {
+      throw new AppError(410, "UPLOAD_EXPIRED");
+    }
 
     const stagingKey = attachment.object_ref;
     let bytes: Buffer;

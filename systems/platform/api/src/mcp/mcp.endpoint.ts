@@ -15,6 +15,7 @@ export type McpEndpointOptions = {
   timeoutMs?: number | undefined;
   dnsLookup?: DnsLookup | undefined;
   allowAggregateDevelopment?: boolean | undefined;
+  internalAllowedEndpoints?: readonly string[] | undefined;
 };
 
 export class McpEndpointError extends Error {
@@ -24,6 +25,14 @@ export class McpEndpointError extends Error {
   ) {
     super(message);
   }
+}
+
+function internalAllowedEndpointsFromEnv(): string[] {
+  const raw = process.env["MCP_INTERNAL_ALLOWED_ENDPOINTS"] ?? "";
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
 }
 
 export function mcpEndpointOptions(
@@ -37,6 +46,7 @@ export function mcpEndpointOptions(
     allowAggregateDevelopment:
       process.env["NODE_ENV"] === "development" &&
       process.env["PLATFORM_MCP_AGGREGATE_DEV"] === "true",
+    internalAllowedEndpoints: internalAllowedEndpointsFromEnv(),
   };
 }
 
@@ -50,6 +60,47 @@ function allowedAddress(address: string) {
   } catch {
     return false;
   }
+}
+
+function internalAllowedAddress(address: string) {
+  try {
+    const parsed = ipaddr.parse(address);
+    const range = parsed.range();
+    return address !== "169.254.169.254" && (range === "private" || range === "uniqueLocal");
+  } catch {
+    return false;
+  }
+}
+
+function internalAllowlistEntry(raw: string): URL | null {
+  let candidate: URL;
+  try {
+    candidate = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (candidate.username || candidate.password || candidate.hash || candidate.search) return null;
+  if (candidate.protocol !== "http:" && candidate.protocol !== "https:") return null;
+  if (candidate.pathname !== "/mcp") return null;
+  if (
+    candidate.hostname === "localhost" ||
+    candidate.hostname === "127.0.0.1" ||
+    candidate.hostname === "::1" ||
+    candidate.hostname === "169.254.169.254" ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(candidate.hostname)
+  ) {
+    return null;
+  }
+  if (!candidate.port) return null;
+  return candidate;
+}
+
+function isInternalAllowedEndpoint(endpoint: URL, allowed: readonly string[] | undefined) {
+  for (const raw of allowed ?? []) {
+    const candidate = internalAllowlistEntry(raw);
+    if (candidate !== null && endpoint.href === candidate.href) return true;
+  }
+  return false;
 }
 
 async function resolve(lookup: DnsLookup | undefined, hostname: string, timeoutMs: number) {
@@ -91,6 +142,7 @@ export async function prepareMcpEndpoint(
   if (endpoint.hash) {
     return fail("MCP_URL_FRAGMENT", "MCP endpoints cannot include fragments");
   }
+  const internalAllowed = isInternalAllowedEndpoint(endpoint, options.internalAllowedEndpoints);
   const devReference =
     options.nodeEnv === "development" &&
     options.referenceAdapter &&
@@ -105,13 +157,22 @@ export async function prepareMcpEndpoint(
       (endpoint.hostname === "dukcapil-mcp-server" && endpoint.port === "8101") ||
       (endpoint.hostname === "dpmptsp-mcp-server" && endpoint.port === "8201") ||
       endpoint.hostname === "host.docker.internal");
-  if (!devReference && !aggregateDevelopment && endpoint.protocol !== "https:") {
+  if (
+    !devReference &&
+    !aggregateDevelopment &&
+    !internalAllowed &&
+    endpoint.protocol !== "https:"
+  ) {
     return fail("MCP_LOOPBACK_FORBIDDEN", "Only HTTPS MCP endpoints are allowed");
   }
-  if (!devReference && !aggregateDevelopment && endpoint.port) {
+  if (!devReference && !aggregateDevelopment && !internalAllowed && endpoint.port) {
     return fail("MCP_PORT_FORBIDDEN", "MCP endpoint port is not allowed");
   }
-  if (!devReference && (endpoint.hostname === "127.0.0.1" || endpoint.hostname === "localhost")) {
+  if (
+    !devReference &&
+    !internalAllowed &&
+    (endpoint.hostname === "127.0.0.1" || endpoint.hostname === "localhost")
+  ) {
     return fail("MCP_LOOPBACK_FORBIDDEN", "Loopback MCP endpoint is not allowed");
   }
   const addresses = devReference
@@ -124,8 +185,10 @@ export async function prepareMcpEndpoint(
       );
   if (
     !addresses.length ||
+    (internalAllowed && addresses.some((address) => !internalAllowedAddress(address.address))) ||
     (!devReference &&
       !aggregateDevelopment &&
+      !internalAllowed &&
       addresses.some((address) => !allowedAddress(address.address)))
   ) {
     return fail("MCP_PRIVATE_ADDRESS", "MCP endpoint resolves to a blocked address");
