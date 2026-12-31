@@ -35,6 +35,14 @@ function createSource(root: string): string {
     path.join(source, "infra", "ephemeral-staging", "relays", "gemastik-preview-proxy.service"),
     "[Unit]\nDescription=test\n",
   );
+  writeFileSync(
+    path.join(source, "infra", "ephemeral-staging", "relays", "gemastik-ai-reranker.service"),
+    "[Unit]\nDescription=test\n",
+  );
+  writeFileSync(
+    path.join(source, "infra", "ephemeral-staging", "relays", "gemastik-ai-mineru.service"),
+    "[Unit]\nDescription=test\n",
+  );
   writeFileSync(path.join(source, ".env"), "SECRET=jangan-disalin\n");
   writeFileSync(
     path.join(source, "package.json"),
