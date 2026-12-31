@@ -26,7 +26,14 @@ import {
   saveServerInventory,
 } from "./installation-inventory.ts";
 import type { InstallationAsset, InstallationInventory } from "./installation-inventory.ts";
-import { atomicWriteFile, atomicWriteJson, isRecord, readJsonFile, sha256File } from "./util.ts";
+import {
+  atomicWriteFile,
+  atomicWriteJson,
+  isRecord,
+  readJsonFile,
+  sha256File,
+  treeSize,
+} from "./util.ts";
 
 const VERSION_PATTERN = /^[A-Za-z0-9._+-]{1,128}$/;
 const SKIPPED_NAMES = new Set([
@@ -166,7 +173,11 @@ function assetForPath(input: {
     consumers: input.consumers,
     label: input.installationId,
     installationId: input.installationId,
-    sizeBytes: isDirectory ? null : stat.size,
+    sizeBytes: isDirectory
+      ? input.kind === "model-cache"
+        ? treeSize(input.location)
+        : null
+      : stat.size,
     checksum:
       isDirectory || input.kind === "credential" || input.kind === "tls"
         ? null
@@ -483,6 +494,42 @@ function recordInstalledAssets(input: {
       "installed",
       "hapus berkas kredensial saat decommission",
     );
+  }
+  const modelCaches: ReadonlyArray<{
+    name: string;
+    location: string;
+    functionText: string;
+  }> = [
+    {
+      name: "mineru-pipeline",
+      location: path.join(input.layout.cache, "models", "mineru-pipeline"),
+      functionText:
+        "Cache model MinerU tervalidasi revisi 27bffb795f8e3f15c320c6fc6e52f3f48f91a526 (12 berkas lock)",
+    },
+    {
+      name: "bge-reranker-v2-m3",
+      location: path.join(input.layout.cache, "models", "bge-reranker-v2-m3"),
+      functionText:
+        "Cache model reranker BAAI/bge-reranker-v2-m3 revisi 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+    },
+  ];
+  for (const cache of modelCaches) {
+    if (!existsSync(cache.location)) continue;
+    const asset = assetForPath({
+      installationId: input.inventory.installationId,
+      kind: "model-cache",
+      scope: "server",
+      name: cache.name,
+      location: cache.location,
+      owner,
+      function: cache.functionText,
+      consumers: "both",
+      now: nowText,
+      state: "retained",
+      cleanupAction: "hapus cache model saat decommission proyek",
+      previous: existingByLocation.get(cache.location),
+    });
+    managed.push({ ...asset, status: "retained" });
   }
   add(
     "image",
