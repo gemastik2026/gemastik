@@ -122,6 +122,14 @@
       "port": 443
     },
     {
+      "host": "apt.postgresql.org",
+      "port": 80
+    },
+    {
+      "host": "apt.postgresql.org",
+      "port": 443
+    },
+    {
       "host": "cdn-fastly.deb.debian.org",
       "port": 80
     },
