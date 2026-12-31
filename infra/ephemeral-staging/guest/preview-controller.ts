@@ -22,6 +22,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function execErrorOutput(error: unknown): string {
+  if (!isRecord(error)) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  const stderr = typeof error["stderr"] === "string" ? error["stderr"] : "";
+  const stdout = typeof error["stdout"] === "string" ? error["stdout"] : "";
+  const message = typeof error["message"] === "string" ? error["message"] : "";
+  return (stderr + stdout).slice(-4000) || message;
+}
+
 function composeArgs(config: PreviewBootstrapConfig, command: readonly string[]): string[] {
   const args = ["compose", "-p", config.composeProject];
   for (const file of config.composeFiles) {
@@ -103,9 +113,7 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
           maxBuffer: 64 * 1024 * 1024,
         });
       } catch (error) {
-        const failure = error as { stderr?: string; stdout?: string; message?: string };
-        const output = (failure.stderr ?? "") + (failure.stdout ?? "");
-        logProgress(`build ${service} gagal: ${output.slice(-4000) || failure.message || ""}`);
+        logProgress(`build ${service} gagal: ${execErrorOutput(error)}`);
         throw error;
       }
     }
@@ -135,15 +143,13 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
         { timeout: 45 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 },
       );
     } catch (error) {
-      const failure = error as { stderr?: string; stdout?: string; message?: string };
-      const output = (failure.stderr ?? "") + (failure.stdout ?? "");
       let disk = "";
       try {
         disk = execFileSync("df", ["-h", "/", "/var/lib/docker"], { encoding: "utf8" });
       } catch {
         disk = "";
       }
-      logProgress(`compose up gagal: ${output.slice(-4000) || failure.message || ""}\n${disk}`);
+      logProgress(`compose up gagal: ${execErrorOutput(error)}\n${disk}`);
       throw error;
     }
     logProgress("compose selesai; memeriksa readiness");
