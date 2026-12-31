@@ -3,13 +3,38 @@ include:
   - path: systems/ai-plane/compose.yml
   - path: systems/ai-plane/compose.firecrawl.yml
 services:
+  ollama:
+    image: "ollama/ollama:0.11.4"
+    restart: unless-stopped
+    volumes:
+      - "${AI_PLANE_HOME}/data/ollama:/root/.ollama"
+      - "${AI_PLANE_HOME}/data/models/ollama:/root/.ollama/models:ro"
+    networks: [ollama-egress]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
   ai-inference:
-    gpus:
+    gpus: !override
       - driver: nvidia
         device_ids: ["0"]
         capabilities: ["gpu"]
   mineru-api:
-    gpus:
+    gpus: !override
       - driver: nvidia
         device_ids: ["0"]
         capabilities: ["gpu"]
+  platform-api:
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  platform-knowledge-worker:
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  platform-attachment-worker:
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  platform-scraping-worker:
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  platform-web:
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]

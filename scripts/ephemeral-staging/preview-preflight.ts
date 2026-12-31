@@ -3,6 +3,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { loadPreviewContract } from "./preview-contract.ts";
+import { loadPreviewDependencyManifest } from "./preview-dependencies.ts";
 import { loadPreviewHostLauncherConfig } from "./preview-runtime-adapter.ts";
 import { sha256File } from "./util.ts";
 
@@ -15,6 +16,8 @@ export interface PreviewPreflightFacts {
   tlsCertReadable: boolean;
   tlsKeyReadable: boolean;
   guestImageDigestBacked: boolean;
+  dependencyDiskReadable: boolean;
+  dependencyManifestValid: boolean;
   freeBytes: number;
 }
 
@@ -176,6 +179,16 @@ function gatherFacts(input: {
   } catch {
     freeBytes = 0;
   }
+  let dependencyManifestValid = false;
+  try {
+    loadPreviewDependencyManifest({
+      manifestFile: input.launcher.dependencyManifestFile,
+      expectedSha256: input.launcher.dependencyManifestSha256,
+    });
+    dependencyManifestValid = true;
+  } catch {
+    dependencyManifestValid = false;
+  }
   return {
     commands: Object.fromEntries(
       input.requiredCommands.map((command) => [command, commandExists(command)]),
@@ -187,6 +200,8 @@ function gatherFacts(input: {
     tlsCertReadable: readable(input.contract.proxy.tlsCertFile),
     tlsKeyReadable: readable(input.contract.proxy.tlsKeyFile),
     guestImageDigestBacked,
+    dependencyDiskReadable: readable(input.launcher.dependencyDisk),
+    dependencyManifestValid,
     freeBytes,
   };
 }

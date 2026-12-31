@@ -17,5 +17,9 @@
   "gpuPassthroughDevices": ["0000:01:00.0"],
   "readinessTimeoutMs": 2700000,
   "probeIntervalMs": 5000,
-  "processStopGraceMs": 30000
+  "processStopGraceMs": 30000,
+  "dependencyDisk": "/var/lib/gemastik-ephemeral/images/preview-dependencies.raw",
+  "dependencyDiskSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "dependencyManifestFile": "/etc/gemastik-ephemeral/preview-dependencies.json",
+  "dependencyManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000"
 }

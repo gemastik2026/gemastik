@@ -83,8 +83,30 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
   mkdirSync(stateRoot, { recursive: true });
   const qemuBinary = path.join(root, "qemu-system-x86_64");
   const guestImage = path.join(root, "guest.qcow2");
+  const dependencyDisk = path.join(root, "dependencies.raw");
+  const dependencyManifestFile = path.join(root, "dependencies.json");
   writeFileSync(qemuBinary, QEMU_CONTENT, "utf8");
   writeFileSync(guestImage, GUEST_CONTENT, "utf8");
+  writeFileSync(dependencyDisk, "dependency-disk-uji", "utf8");
+  writeFileSync(
+    dependencyManifestFile,
+    JSON.stringify({
+      schemaVersion: 1,
+      kind: "pr-preview-dependencies",
+      ociImages: [
+        { image: "postgres:17-alpine", path: "oci/postgres.tar", size: 10, sha256: "b".repeat(64) },
+      ],
+      files: [
+        {
+          path: "ai-plane/data/models/model.bin",
+          size: 10,
+          sha256: "c".repeat(64),
+        },
+      ],
+      ollamaModels: [{ name: "gemma4:26b", digest: "d".repeat(64), size: 100 }],
+    }),
+    "utf8",
+  );
   const config = validatePreviewHostLauncherConfig({
     schemaVersion: 1,
     stateRoot,
@@ -94,6 +116,10 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     guestImage,
     guestImageSha256: sha256File(guestImage),
     qemuImgBinary: path.join(root, "qemu-img"),
+    dependencyDisk,
+    dependencyDiskSha256: sha256File(dependencyDisk),
+    dependencyManifestFile,
+    dependencyManifestSha256: sha256File(dependencyManifestFile),
     privateChannelSocketDir: path.join(root, "sockets"),
     platformChannelName: "preview-platform-http",
     ppidChannelName: "preview-ppid-http",
@@ -289,10 +315,13 @@ void test("spesifikasi VM preview dan argumen QEMU mempertahankan isolasi serta 
       config: ctx.config,
       spec,
       seedManifestSha256: "b".repeat(64),
+      dependencyManifestSha256: "c".repeat(64),
     });
     const joined = args.join(" ");
     assert.match(joined, /serial=gemastik-seed/);
     assert.match(joined, /preview-manifest-sha256,string=b{64}/);
+    assert.match(joined, /serial=gemastik-deps/);
+    assert.match(joined, /preview-deps-manifest-sha256,string=c{64}/);
     assert.doesNotMatch(joined, /file=.*guest\.qcow2.*if=virtio/);
     assert.match(joined, /-machine q35,accel=kvm/);
     assert.match(joined, /-nic user,model=virtio-net-pci,restrict=on/);

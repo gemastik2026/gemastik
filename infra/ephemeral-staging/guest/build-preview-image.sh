@@ -104,6 +104,7 @@ install -o root -g root -m 0755 "$SCRIPT_DIR/preview-guest-init.sh" "$MNT/opt/ge
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-bootstrap.ts" "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-controller.ts" "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-seed.ts" "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
+install -o root -g root -m 0644 "$SCRIPT_DIR/preview-dependencies.ts" "$MNT/opt/gemastik-preview/bin/preview-dependencies.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.yml" "$MNT/opt/gemastik-preview/compose.preview.yml"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-http-relay.ts" "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/gemastik-preview-guest.service" "$MNT/etc/systemd/system/gemastik-preview-guest.service"
@@ -148,6 +149,7 @@ rm -f "$MNT/var/cache/apt/archives/"*.deb
 echo "== verify guest files =="
 test -x "$MNT/opt/gemastik-preview/bin/preview-init.sh"
 test -f "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
+test -f "$MNT/opt/gemastik-preview/bin/preview-dependencies.ts"
 test -f "$MNT/opt/gemastik-preview/compose.preview.yml"
 test -f "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
@@ -211,6 +213,7 @@ manifest = {
     "guestScripts": {
         "previewInit": {"path": "/opt/gemastik-preview/bin/preview-init.sh", "sha256": sha(os.path.join(script_dir, "preview-guest-init.sh"))},
         "previewSeed": {"path": "/opt/gemastik-preview/bin/preview-seed.ts", "sha256": sha(os.path.join(script_dir, "preview-seed.ts"))},
+        "previewDependencies": {"path": "/opt/gemastik-preview/bin/preview-dependencies.ts", "sha256": sha(os.path.join(script_dir, "preview-dependencies.ts"))},
         "previewCompose": {"path": "/opt/gemastik-preview/compose.preview.yml", "sha256": sha(os.path.join(script_dir, "compose.preview.yml"))},
         "previewBootstrap": {"path": "/opt/gemastik-preview/bin/preview-bootstrap.ts", "sha256": sha(os.path.join(script_dir, "preview-bootstrap.ts"))},
         "previewController": {"path": "/opt/gemastik-preview/bin/preview-controller.ts", "sha256": sha(os.path.join(script_dir, "preview-controller.ts"))},
@@ -222,7 +225,8 @@ manifest = {
         "cloudInitDisabled": True,
         "jitChannel": False,
         "privateHttpChannels": ["preview-platform-http", "preview-ppid-http"],
-        "readonlySeedDisk": true,
+        "readonlySeedDisk": True,
+        "readonlyDependenciesDisk": True,
         "dockerInsideGuestOnly": True,
         "hostMounts": [],
     },
