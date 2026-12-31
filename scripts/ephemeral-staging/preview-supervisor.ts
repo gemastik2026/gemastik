@@ -191,23 +191,36 @@ export function createGitHubTokenProvider(
   return async (input) => {
     const cached = cache.get(input.repository);
     if (cached && cached.expiresAt - Date.now() > 60_000) return cached.token;
-    const minted = await mintInstallationToken({
-      fetchImpl: (url, init) => fetch(url, init),
-      appId,
-      installationId,
-      privateKey: privateKeyRaw,
-      repository: input.repository,
-      permissions: {
-        metadata: "read",
-        contents: "read",
-        pull_requests: "write",
-        actions: "read",
-        checks: "read",
-        statuses: "read",
-        issues: "write",
-        deployments: "write",
-      },
-    });
+    const basePermissions = {
+      metadata: "read",
+      contents: "read",
+      actions: "read",
+      checks: "read",
+      statuses: "read",
+      issues: "write",
+      deployments: "write",
+    } as const;
+    let minted;
+    try {
+      minted = await mintInstallationToken({
+        fetchImpl: (url, init) => fetch(url, init),
+        appId,
+        installationId,
+        privateKey: privateKeyRaw,
+        repository: input.repository,
+        permissions: { ...basePermissions, pull_requests: "write" },
+      });
+    } catch (error) {
+      if (!(error instanceof Error) || !/HTTP 422/.test(error.message)) throw error;
+      minted = await mintInstallationToken({
+        fetchImpl: (url, init) => fetch(url, init),
+        appId,
+        installationId,
+        privateKey: privateKeyRaw,
+        repository: input.repository,
+        permissions: { ...basePermissions, pull_requests: "read" },
+      });
+    }
     const expiresAt =
       minted.expiresAt === null ? Date.now() + 50 * 60 * 1000 : Date.parse(minted.expiresAt);
     cache.set(input.repository, {
