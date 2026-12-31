@@ -919,13 +919,21 @@ function ensurePrivateDirectories(layout: HostLayout): void {
   }
 }
 
-function writeConfigsIfMissing(layout: HostLayout, nodeBinary: string, version: string): void {
+function writeConfigsIfMissing(
+  layout: HostLayout,
+  nodeBinary: string,
+  version: string,
+  installationId: string,
+): void {
   for (const [name, value] of Object.entries(previewConfigTemplates(layout, nodeBinary))) {
     const file = path.join(layout.config, name);
     if (!existsSync(file)) atomicWriteJson(file, value, 0o600);
   }
   const envFiles: Array<[string, string]> = [
-    ["ai-plane-host.env", `GEMASTIK_AI_IMAGE=gemastik/mineru:${version}\n`],
+    [
+      "ai-plane-host.env",
+      `GEMASTIK_AI_IMAGE=gemastik/mineru:${version}\nGEMASTIK_INSTALLATION_ID=${installationId}\n`,
+    ],
     [
       "preview-proxy.env",
       [
@@ -1109,7 +1117,7 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     throw error;
   }
   activateCurrentLink(layout, releaseDir);
-  writeConfigsIfMissing(layout, nodeBinary, version);
+  writeConfigsIfMissing(layout, nodeBinary, version, installationId);
   writeFixedCommands(layout, nodeBinary);
   installSystemdUnits(sourceRoot, layout);
   if (options.workflowPublicKey !== undefined) {
