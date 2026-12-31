@@ -3,7 +3,6 @@ import type { ChildProcess } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
   accessSync,
-  appendFileSync,
   chmodSync,
   closeSync,
   constants,
@@ -88,7 +87,7 @@ interface ReceiverLauncherProcess {
   unref(): void;
 }
 
-type ReceiverStdio = "ignore" | "pipe";
+type ReceiverStdio = "ignore" | "pipe" | number;
 
 interface ReceiverSpawnOptions {
   shell: false;
@@ -1522,27 +1521,21 @@ export function createReceiverLauncherAdapter(
           jitSocketPath,
         });
         const qemuLogPath = path.join(runDir, "qemu.log");
-        writeFileSync(qemuLogPath, "", { mode: 0o600 });
-        let qemuLogBytes = 0;
+        const qemuLogFd = openSync(qemuLogPath, "w", 0o600);
         let child: ReceiverLauncherProcess;
         try {
           child = spawnImpl(config.qemuSystemPath, args, {
             shell: false,
             detached: true,
             windowsHide: true,
-            stdio: ["ignore", "ignore", "pipe"],
+            stdio: ["ignore", "ignore", qemuLogFd],
             env: qemuEnv,
           });
-          child.onStderr((text) => {
-            if (qemuLogBytes >= 65_536) return;
-            const remaining = 65_536 - qemuLogBytes;
-            const chunk = Buffer.from(text, "utf8").subarray(0, remaining);
-            appendFileSync(qemuLogPath, chunk);
-            qemuLogBytes += chunk.length;
-          });
         } catch (error) {
+          closeSync(qemuLogFd);
           fail(`QEMU gagal dijalankan: ${errorMessage(error)}`);
         }
+        closeSync(qemuLogFd);
         cleanupContext.child = child;
         await waitForProcessSpawn(child, PROCESS_START_TIMEOUT_MS, "QEMU");
         const pid = child.pid;

@@ -221,7 +221,7 @@ interface SpawnCall {
     shell: false;
     detached: boolean;
     windowsHide: boolean;
-    stdio: [string, string, string];
+    stdio: [string | number, string | number, string | number];
     env: NodeJS.ProcessEnv;
   };
 }
