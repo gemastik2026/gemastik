@@ -63,6 +63,7 @@ export interface ReceiverLauncherConfig {
   kvmDevicePath: string;
   egressAllowlistPath: string;
   resultRelaySocket: string;
+  jitSocketRoot: string;
   cgroupRoot: string;
   memoryMaxBytes: number;
   pidsMax: number;
@@ -239,6 +240,7 @@ const CONFIG_KEYS = [
   "kvmDevicePath",
   "egressAllowlistPath",
   "resultRelaySocket",
+  "jitSocketRoot",
   "cgroupRoot",
   "memoryMaxBytes",
   "pidsMax",
@@ -266,6 +268,7 @@ export function validateReceiverLauncherConfig(input: unknown): ReceiverLauncher
     "egressAllowlistPath",
   );
   const resultRelaySocket = requireAbsolutePath(record["resultRelaySocket"], "resultRelaySocket");
+  const jitSocketRoot = requireAbsolutePath(record["jitSocketRoot"], "jitSocketRoot");
   const cgroupRoot = requireAbsolutePath(record["cgroupRoot"], "cgroupRoot");
   if (pathInside(workRoot, guestImagePath)) {
     fail("Image guest tidak boleh berada di dalam workRoot");
@@ -302,6 +305,7 @@ export function validateReceiverLauncherConfig(input: unknown): ReceiverLauncher
     kvmDevicePath,
     egressAllowlistPath,
     resultRelaySocket,
+    jitSocketRoot,
     cgroupRoot,
     memoryMaxBytes,
     pidsMax: requirePositiveInteger(record["pidsMax"], "pidsMax"),
@@ -1258,6 +1262,32 @@ function expectedRunDir(config: ReceiverLauncherConfig, runKey: string, vmName: 
   }
 }
 
+function expectedJitSocketPath(config: ReceiverLauncherConfig, vmName: string): string {
+  try {
+    return safeJoin(config.jitSocketRoot, `${vmName}.sock`);
+  } catch (error) {
+    fail(`Path kanal JIT penerima tidak valid: ${errorMessage(error)}`);
+  }
+}
+
+function cleanupJitSocket(config: ReceiverLauncherConfig, vmName: string): string[] {
+  const socketPath = expectedJitSocketPath(config, vmName);
+  const errors: string[] = [];
+  if (!existsSync(socketPath)) return errors;
+  try {
+    const stat = lstatSync(socketPath);
+    if (!stat.isSocket()) {
+      errors.push("Path kanal JIT penerima bukan socket");
+      return errors;
+    }
+    rmSync(socketPath, { force: true });
+    if (existsSync(socketPath)) errors.push("Kanal JIT penerima masih tersisa");
+  } catch (error) {
+    errors.push(errorMessage(error));
+  }
+  return errors;
+}
+
 function validateMetadataBinding(options: {
   metadata: ReceiverVmMetadata;
   handle: ReceiverVmHandle;
@@ -1275,7 +1305,7 @@ function validateMetadataBinding(options: {
     errors.push("runnerLabel metadata tidak cocok");
   }
   const expectedOverlay = path.join(options.runDir, "overlay.qcow2");
-  const expectedJitSocket = path.join(options.runDir, "j.sock");
+  const expectedJitSocket = expectedJitSocketPath(options.config, options.handle.vmName);
   let expectedCgroup: string;
   try {
     expectedCgroup = safeJoin(options.config.cgroupRoot, options.handle.vmName);
@@ -1460,7 +1490,8 @@ export function createReceiverLauncherAdapter(
         });
         const cgroupPath = resourceControl.create(config, input.spec.vmName);
         cleanupContext.cgroupPath = cgroupPath;
-        const jitSocketPath = path.join(runDir, "j.sock");
+        mkdirSync(config.jitSocketRoot, { recursive: true, mode: 0o700 });
+        const jitSocketPath = expectedJitSocketPath(config, input.spec.vmName);
         const jitChannel = await createJitChannel({
           socketPath: jitSocketPath,
           timeoutMs: config.jitDeliveryTimeoutMs,
@@ -1568,7 +1599,8 @@ export function createReceiverLauncherAdapter(
           try {
             runDirStat = lstatSync(runDir);
           } catch {
-            return { ok: true, errors: [] };
+            const socketErrors = cleanupJitSocket(config, handle.vmName);
+            return { ok: socketErrors.length === 0, errors: socketErrors };
           }
           if (runDirStat.isSymbolicLink() || !runDirStat.isDirectory()) {
             return { ok: false, errors: ["Direktori VM penerima tidak valid"] };
@@ -1617,6 +1649,10 @@ export function createReceiverLauncherAdapter(
           resourceControl.release(metadata.cgroupPath);
         } catch (error) {
           return { ok: false, errors: [errorMessage(error)] };
+        }
+        const socketErrors = cleanupJitSocket(config, handle.vmName);
+        if (socketErrors.length > 0) {
+          return { ok: false, errors: socketErrors };
         }
         try {
           rmSync(runDir, { recursive: true, force: true });

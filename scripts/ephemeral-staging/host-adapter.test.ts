@@ -131,6 +131,7 @@ function launcherConfigRecord(root: string): Record<string, unknown> {
     kvmDevicePath: path.join(root, "kvm"),
     egressAllowlistPath: path.join(root, "egress-allowlist.json"),
     resultRelaySocket: path.join(root, "result.sock"),
+    jitSocketRoot: path.join(root, "jit-sockets"),
     cgroupRoot: path.join(root, "cgroup"),
     memoryMaxBytes: 512 * 1024 * 1024,
     pidsMax: 128,

@@ -115,6 +115,7 @@ function makeFixture(root: string, overrides: Record<string, unknown> = {}): Fix
     kvmDevicePath: path.join(root, "kvm"),
     egressAllowlistPath,
     resultRelaySocket: path.join(root, "result.sock"),
+    jitSocketRoot: path.join(root, "jit-sockets"),
     cgroupRoot,
     memoryMaxBytes: 512 * 1024 * 1024,
     pidsMax: 128,
@@ -632,7 +633,7 @@ void test("launch QEMU/KVM memakai overlay ephemeral, kanal tetap tanpa secret d
     const result = await adapter.launch(input);
     const runDir = runDirFor(fixture);
     const overlayPath = path.join(runDir, "overlay.qcow2");
-    const jitSocketPath = path.join(runDir, "j.sock");
+    const jitSocketPath = path.join(fixture.config.jitSocketRoot, `${fixture.spec.vmName}.sock`);
     const cgroupPath = path.join(fixture.config.cgroupRoot, fixture.spec.vmName);
     assert.equal(result.handle.vmName, fixture.spec.vmName);
     assert.equal(result.handle.runnerLabel, fixture.spec.runnerLabel);
