@@ -308,6 +308,43 @@ export class PreviewScheduler {
     return null;
   }
 
+  private provisioningStopReason(
+    sessionId: number,
+    generation: number,
+    now: Date,
+  ): StopReason | null {
+    const session = this.queue.getSession(sessionId);
+    if (!session || session.generation !== generation) return "stop";
+    if (session.stopReason !== null) return session.stopReason;
+    if (session.kind !== "preview") return null;
+    if (this.queue.waitingNightlyReservations().length > 0) return "nightly_preempt";
+    if (session.prNumber === null) return "stop";
+    const subscription = this.queue.getSubscription(session.repositoryId, session.prNumber);
+    if (!subscription || !subscription.active) return "stop";
+    if (subscription.expiresAt !== null && Date.parse(subscription.expiresAt) <= now.getTime()) {
+      return "expired";
+    }
+    if (this.findValidTakeoverFor(session, now) !== null) return "takeover";
+    if (subscription.headSha !== session.candidateSha) {
+      if (
+        subscription.candidateState === "ci_passed" &&
+        (!subscription.isFork ||
+          this.queue.hasForkApproval(
+            subscription.repositoryId,
+            subscription.prNumber,
+            subscription.headSha,
+          ))
+      ) {
+        return "upgrade";
+      }
+    }
+    const lastActivity = this.effectiveLastActivity(subscription, session);
+    if (now.getTime() - Date.parse(lastActivity) >= this.contract.idleTimeoutMs) {
+      return "idle";
+    }
+    return null;
+  }
+
   private effectiveLastActivity(
     subscription: PreviewSubscription,
     session: PreviewSession,
@@ -503,14 +540,35 @@ export class PreviewScheduler {
         now,
       });
     }
+    const controller = new AbortController();
+    const cancellation: { reason: StopReason | null } = { reason: null };
+    const cancellationTimer = setInterval(() => {
+      if (cancellation.reason !== null) return;
+      const reason = this.provisioningStopReason(
+        provisioning.id,
+        provisioning.generation,
+        this.now(),
+      );
+      if (reason !== null) {
+        cancellation.reason = reason;
+        controller.abort(new Error(`Provisioning preview dibatalkan: ${reason}`));
+      }
+    }, 100);
+    cancellationTimer.unref();
     let startResult: PreviewStartResult;
     try {
       startResult = await withTimeout(
-        this.runtime.start({ session: provisioning, contract: this.contract, hostLock: handle }),
+        this.runtime.start({
+          session: provisioning,
+          contract: this.contract,
+          hostLock: handle,
+          signal: controller.signal,
+        }),
         this.contract.buildTimeoutMs + this.contract.startupTimeoutMs,
         "Provisioning preview",
       );
     } catch (error) {
+      controller.abort(error);
       startResult = {
         ok: false,
         platformHealthy: false,
@@ -519,13 +577,21 @@ export class PreviewScheduler {
         failureReason: errorMessage(error),
         residue: [],
       };
+    } finally {
+      clearInterval(cancellationTimer);
     }
     const proof = validatePreviewStartProof(startResult);
-    if (!proof.ok) {
+    const latestStopReason = this.queue.getSession(provisioning.id)?.stopReason ?? null;
+    const failedStopReason: StopReason = latestStopReason ?? "start_failed";
+    const stopReason: StopReason | null =
+      cancellation.reason ?? (proof.ok ? null : failedStopReason);
+    if (!proof.ok || stopReason !== null) {
+      const reason: StopReason = stopReason ?? "start_failed";
+      const errors = proof.ok ? [`Provisioning preview dihentikan: ${reason}`] : proof.errors;
       const stopping = this.queue.beginSessionStop({
         sessionId: provisioning.id,
         generation: provisioning.generation,
-        reason: "start_failed",
+        reason,
         now,
       });
       const failedSession = this.queue.transitionSession({
@@ -533,7 +599,7 @@ export class PreviewScheduler {
         generation: stopping.generation,
         from: ["stopping"],
         to: "stopping",
-        fields: { failureReason: proof.errors.join("; "), runUrl: startResult.runUrl ?? null },
+        fields: { failureReason: errors.join("; "), runUrl: startResult.runUrl ?? null },
         now,
       });
       const stopped = await this.executeStop(failedSession, now);
@@ -541,7 +607,7 @@ export class PreviewScheduler {
         session: stopped.session,
         permissionDenied: false,
         lockBusy: false,
-        error: proof.errors.join("; "),
+        error: errors.join("; "),
       };
     }
     let ready: PreviewSession;

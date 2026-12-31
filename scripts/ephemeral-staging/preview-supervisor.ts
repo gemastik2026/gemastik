@@ -348,23 +348,56 @@ export async function runPreviewSupervisor(options: {
       1,
       Math.round(contract.githubPollIntervalMs / options.config.intervalMs),
     );
+    const pollOnce = async (): Promise<void> => {
+      if (!isPollerApi(api)) return;
+      const poll = await pollPreviewGitHub({ contract, queue, api });
+      log(
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          event: "supervisor_poll",
+          commentsProcessed: poll.commentsProcessed,
+          labelsProcessed: poll.labelsProcessed,
+          validationsRecorded: poll.validationsRecorded,
+          subscriptionsSynced: poll.subscriptionsSynced,
+          errors: poll.errors,
+        }),
+      );
+    };
     for (;;) {
-      const tick = await scheduler.tick();
-      if (isPollerApi(api)) {
-        if (cycle % pollEvery === 0) {
-          const poll = await pollPreviewGitHub({ contract, queue, api });
-          log(
-            JSON.stringify({
-              timestamp: new Date().toISOString(),
-              event: "supervisor_poll",
-              commentsProcessed: poll.commentsProcessed,
-              labelsProcessed: poll.labelsProcessed,
-              validationsRecorded: poll.validationsRecorded,
-              subscriptionsSynced: poll.subscriptionsSynced,
-              errors: poll.errors,
-            }),
-          );
+      const tickOutcomePromise = scheduler.tick().then(
+        (result) => ({ ok: true as const, result }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+      let outcome = await Promise.race([
+        tickOutcomePromise,
+        new Promise<null>((resolve) => {
+          setImmediate(() => {
+            resolve(null);
+          });
+        }),
+      ]);
+      let pendingIntervals = 0;
+      while (outcome === null) {
+        outcome = await Promise.race([
+          tickOutcomePromise,
+          new Promise<null>((resolve) => {
+            setTimeout(() => {
+              resolve(null);
+            }, options.config.intervalMs);
+          }),
+        ]);
+        if (outcome === null) {
+          pendingIntervals += 1;
+          if ((cycle + pendingIntervals) % pollEvery === 0) {
+            await pollOnce();
+          }
+          await flushPreviewOutbox({ queue, contract, api });
         }
+      }
+      if (!outcome.ok) throw outcome.error;
+      const tick = outcome.result;
+      if (cycle % pollEvery === 0) {
+        await pollOnce();
       }
       await flushPreviewOutbox({ queue, contract, api });
       log(
