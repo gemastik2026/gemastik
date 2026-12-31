@@ -1,19 +1,23 @@
 [Unit]
-Description=Gemastik PR preview loopback reverse proxy
+Description=Gemastik PR preview TLS reverse proxy on Unix socket
 After=network-online.target gemastik-supervisor.service
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=gemastik-preview-proxy
+Group=gemastik-preview
 EnvironmentFile=/etc/gemastik-ephemeral/preview-proxy.env
 ExecStart=/opt/node22.24.0/bin/node /opt/gemastik-ephemeral/lib/preview-proxy.ts
+RuntimeDirectory=gemastik-preview
+RuntimeDirectoryMode=0750
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/run/gemastik-ephemeral
+ReadWritePaths=/run/gemastik-preview
+ReadOnlyPaths=/etc/gemastik-preview/tls
 
 [Install]
 WantedBy=multi-user.target

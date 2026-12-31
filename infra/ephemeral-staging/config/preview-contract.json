@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "repository": "gemastik2026/gemastik",
   "repositoryId": 1279226035,
   "allowedRepositories": ["gemastik2026/gemastik", "gemastik2026/gemastik-ci-acceptance-public"],
@@ -35,18 +35,19 @@
   "buildTimeoutMs": 2700000,
   "startupTimeoutMs": 900000,
   "cleanupTimeoutMs": 1200000,
-  "previewDomain": "preview.example.com",
+  "previewDomain": "preview.localhost",
   "platformHostnameTemplate": "pr-{pr}.{domain}",
   "ppidHostnameTemplate": "ppid-pr-{pr}.{domain}",
   "environmentTemplate": "preview-pr-{pr}",
   "proxy": {
-    "listener": "127.0.0.1:8443",
-    "privateNetwork": "preview-private",
+    "socketPath": "/run/gemastik-preview/web.sock",
+    "tlsCertFile": "/etc/gemastik-preview/tls/preview.crt",
+    "tlsKeyFile": "/etc/gemastik-preview/tls/preview.key",
     "inactiveStatus": 404,
     "revokedStatus": 410,
     "allowedServices": ["platform", "ppid-gateway"],
-    "stripAccessTokenHeader": true,
-    "accessIdentityHeader": "cf-access-jwt-assertion"
+    "upstreamTimeoutMs": 30000,
+    "revocationSweepMs": 250
   },
   "vmProfile": {
     "cpus": 4,
@@ -69,5 +70,8 @@
     "blockExternalSending": true,
     "blockProductionMutation": true,
     "disableFixturesMocksTestRunners": true
-  }
+  },
+  "ownerActorIds": [100000001],
+  "githubPollIntervalMs": 60000,
+  "previewPort": 13443
 }

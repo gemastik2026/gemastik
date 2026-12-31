@@ -18,10 +18,22 @@ export interface BrowserCookieCheck {
   }>;
 }
 
-function canonicalOrigin(value: string): string {
+function canonicalOrigin(value: string, role: "platform" | "ppid"): string {
   const parsed = new URL(value);
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
-    throw new Error(`URL acceptance wajib HTTPS eksplisit: ${value}`);
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.port !== "13443"
+  ) {
+    throw new Error(`URL acceptance wajib HTTPS eksplisit port 13443: ${value}`);
+  }
+  const expected =
+    role === "platform"
+      ? /^pr-[1-9][0-9]*\.preview\.localhost$/
+      : /^ppid-pr-[1-9][0-9]*\.preview\.localhost$/;
+  if (!expected.test(parsed.hostname)) {
+    throw new Error(`URL acceptance ${role} wajib memakai hostname preview.localhost: ${value}`);
   }
   return parsed.origin;
 }
@@ -58,17 +70,6 @@ export function validatePreviewBrowserCookies(
       sameSite: cookie.sameSite,
     })),
   };
-}
-
-function accessHeaders(env: NodeJS.ProcessEnv): Record<string, string> {
-  const headers: Record<string, string> = {};
-  const clientId = env["CLOUDFLARE_ACCESS_CLIENT_ID"];
-  const clientSecret = env["CLOUDFLARE_ACCESS_CLIENT_SECRET"];
-  if (clientId && clientSecret) {
-    headers["CF-Access-Client-Id"] = clientId;
-    headers["CF-Access-Client-Secret"] = clientSecret;
-  }
-  return headers;
 }
 
 async function checkPage(options: {
@@ -360,14 +361,14 @@ async function main(): Promise<void> {
   if (reportPath !== null && !path.isAbsolute(reportPath)) {
     throw new Error("--report wajib path absolut");
   }
-  const platformOrigin = canonicalOrigin(platformUrl);
-  const ppidOrigin = canonicalOrigin(ppidUrl);
+  const platformOrigin = canonicalOrigin(platformUrl, "platform");
+  const ppidOrigin = canonicalOrigin(ppidUrl, "ppid");
   if (platformOrigin === ppidOrigin) throw new Error("Origin Platform dan PPID wajib berbeda");
-  const headers = accessHeaders(process.env);
-  if (Object.keys(headers).length === 0) {
-    throw new Error(
-      "Kredensial service Cloudflare Access wajib tersedia untuk acceptance browser terisolasi",
-    );
+  if (
+    new URL(platformOrigin).hostname.replace(/^pr-/, "") !==
+    new URL(ppidOrigin).hostname.replace(/^ppid-pr-/, "")
+  ) {
+    throw new Error("URL Platform dan PPID wajib untuk nomor PR yang sama");
   }
   const reviewEmail = requireEnv(process.env, "GEMASTIK_PREVIEW_REVIEW_EMAIL");
   const reviewPassword = requireEnv(process.env, "GEMASTIK_PREVIEW_REVIEW_PASSWORD");
@@ -376,7 +377,7 @@ async function main(): Promise<void> {
   let browser: Browser | null = null;
   try {
     browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ extraHTTPHeaders: headers });
+    const context = await browser.newContext({ ignoreHTTPSErrors: false });
     const platform = await checkPage({
       context,
       url: platformUrl,
@@ -438,7 +439,8 @@ async function main(): Promise<void> {
       ppid,
       flows,
       cookies: { platform: platformCookies, ppid: ppidCookies },
-      accessTokenForwarded: false,
+      tlsVerification: "system-trust",
+      accessPath: "ssh-loopback-unix-socket",
     };
     const text = `${JSON.stringify(report, null, 2)}\n`;
     if (reportPath !== null) writeFileSync(reportPath, text, "utf8");

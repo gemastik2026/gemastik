@@ -635,16 +635,37 @@ CREATE TABLE IF NOT EXISTS github_deliveries (
 );
 CREATE TABLE IF NOT EXISTS github_commands (
   command_id TEXT PRIMARY KEY,
-  delivery_id TEXT NOT NULL,
+  delivery_id TEXT,
   repository_id INTEGER NOT NULL,
   pr_number INTEGER NOT NULL,
-  comment_id INTEGER NOT NULL,
+  comment_id INTEGER,
   actor_id INTEGER NOT NULL,
   actor_login TEXT NOT NULL,
   command TEXT NOT NULL,
   head_sha TEXT NOT NULL,
   received_at TEXT NOT NULL,
   processed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS github_poll_cursors (
+  repository_id INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  cursor TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (repository_id, source)
+);
+CREATE TABLE IF NOT EXISTS github_poll_events (
+  repository_id INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  PRIMARY KEY (repository_id, source, event_id)
+);
+CREATE TABLE IF NOT EXISTS preview_stop_marks (
+  repository_id INTEGER NOT NULL,
+  pr_number INTEGER NOT NULL,
+  stopped_at TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  PRIMARY KEY (repository_id, pr_number)
 );
 CREATE TABLE IF NOT EXISTS github_outbox (
   dedupe_key TEXT PRIMARY KEY,
@@ -844,10 +865,10 @@ export class PreviewQueueStore {
 
   recordCommand(input: {
     commandId: string;
-    deliveryId: string;
+    deliveryId?: string | undefined;
     repositoryId: number;
     prNumber: number;
-    commentId: number;
+    commentId?: number | undefined;
     actorId: number;
     actorLogin: string;
     command: string;
@@ -864,10 +885,10 @@ export class PreviewQueueStore {
       )
       .run(
         input.commandId,
-        input.deliveryId,
+        input.deliveryId ?? null,
         input.repositoryId,
         input.prNumber,
-        input.commentId,
+        input.commentId ?? null,
         input.actorId,
         input.actorLogin,
         input.command,
@@ -887,6 +908,79 @@ export class PreviewQueueStore {
     return this.db
       .prepare("SELECT * FROM github_commands WHERE processed_at IS NULL ORDER BY received_at")
       .all();
+  }
+
+  ensurePollActivation(repositoryId: number, now: Date): string {
+    const key = `pollActivatedAt:${String(repositoryId)}`;
+    const existing = this.getMeta(key);
+    if (existing !== null) return existing;
+    const timestamp = iso(now);
+    this.setMeta(key, timestamp);
+    return timestamp;
+  }
+
+  getPollActivation(repositoryId: number): string | null {
+    return this.getMeta(`pollActivatedAt:${String(repositoryId)}`);
+  }
+
+  getPollCursor(repositoryId: number, source: string): string | null {
+    const row = this.db
+      .prepare("SELECT cursor FROM github_poll_cursors WHERE repository_id = ? AND source = ?")
+      .get(repositoryId, source);
+    return row === undefined ? null : rowString(row, "cursor");
+  }
+
+  setPollCursor(repositoryId: number, source: string, cursor: string, now: Date): void {
+    this.db
+      .prepare(
+        `INSERT INTO github_poll_cursors (repository_id, source, cursor, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(repository_id, source) DO UPDATE SET
+           cursor = excluded.cursor, updated_at = excluded.updated_at`,
+      )
+      .run(repositoryId, source, cursor, iso(now));
+  }
+
+  recordPollEvent(repositoryId: number, source: string, eventId: string, now: Date): boolean {
+    const existing = this.db
+      .prepare(
+        "SELECT 1 AS present FROM github_poll_events WHERE repository_id = ? AND source = ? AND event_id = ?",
+      )
+      .get(repositoryId, source, eventId);
+    if (existing !== undefined) return false;
+    this.db
+      .prepare(
+        "INSERT INTO github_poll_events (repository_id, source, event_id, received_at) VALUES (?, ?, ?, ?)",
+      )
+      .run(repositoryId, source, eventId, iso(now));
+    return true;
+  }
+
+  recordStopMark(repositoryId: number, prNumber: number, reason: string, now: Date): void {
+    this.db
+      .prepare(
+        `INSERT INTO preview_stop_marks (repository_id, pr_number, stopped_at, reason)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(repository_id, pr_number) DO UPDATE SET
+           stopped_at = excluded.stopped_at, reason = excluded.reason`,
+      )
+      .run(repositoryId, prNumber, iso(now), reason);
+  }
+
+  getStopMark(
+    repositoryId: number,
+    prNumber: number,
+  ): { stoppedAt: string; reason: string } | null {
+    const row = this.db
+      .prepare(
+        "SELECT stopped_at, reason FROM preview_stop_marks WHERE repository_id = ? AND pr_number = ?",
+      )
+      .get(repositoryId, prNumber);
+    if (row === undefined) return null;
+    return {
+      stoppedAt: rowString(row, "stopped_at"),
+      reason: rowString(row, "reason"),
+    };
   }
 
   enqueueOutbox(
@@ -1607,6 +1701,7 @@ export class PreviewQueueStore {
     const existing = this.getSubscription(repositoryId, prNumber);
     if (!existing) return null;
     const timestamp = iso(now);
+    this.recordStopMark(repositoryId, prNumber, reason, now);
     this.db
       .prepare(
         `UPDATE preview_subscriptions SET

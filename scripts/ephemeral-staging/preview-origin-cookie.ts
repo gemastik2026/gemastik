@@ -48,6 +48,32 @@ export function verifyPreviewOriginCookieEnv(
       errors: ["URL preview Platform dan PPID wajib HTTPS, eksplisit, dan berbeda"],
     };
   }
+  for (const value of [platformUrl, ppidUrl]) {
+    const parsed = new URL(value);
+    if (
+      parsed.port !== "13443" ||
+      !parsed.hostname.endsWith(".preview.localhost") ||
+      parsed.hostname.split(".").length !== 3
+    ) {
+      return {
+        ok: false,
+        checks: [],
+        errors: ["URL preview wajib memakai hostname pr-*.preview.localhost port 13443"],
+      };
+    }
+  }
+  if (
+    !/^pr-[1-9][0-9]*\.preview\.localhost$/.test(new URL(platformUrl).hostname) ||
+    !/^ppid-pr-[1-9][0-9]*\.preview\.localhost$/.test(new URL(ppidUrl).hostname) ||
+    new URL(platformUrl).hostname.replace(/^pr-/, "") !==
+      new URL(ppidUrl).hostname.replace(/^ppid-pr-/, "")
+  ) {
+    return {
+      ok: false,
+      checks: [],
+      errors: ["Hostname Platform dan PPID wajib satu PR yang sama"],
+    };
+  }
   checks.push("origin-platform-dan-ppid-terpisah");
   if (env["APP_URL"] !== platformUrl) errors.push("APP_URL harus sama dengan URL Platform preview");
   if (env["PPID_APP_URL"] !== ppidUrl)
@@ -129,11 +155,11 @@ export function verifyPreviewOriginCookieEnv(
 
   for (const key of ["APP_URL", "PPID_APP_URL", "MCP_IFRAME_ORIGINS"]) {
     const value = env[key] ?? "";
-    if (/localhost|127\.0\.0\.1|\[::1\]/i.test(value)) {
-      errors.push(`${key} tidak boleh memakai alamat loopback di preview`);
+    if (!/\.preview\.localhost:13443$/i.test(value)) {
+      errors.push(`${key} wajib memakai hostname preview.localhost port 13443`);
     }
   }
-  checks.push("tanpa-loopback-browser");
+  checks.push("hostname-lokal-tunnel-ssh");
 
   const internal = csvOrigins(env["MCP_INTERNAL_ALLOWED_ENDPOINTS"]);
   if (internal.length === 0) {

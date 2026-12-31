@@ -1,6 +1,7 @@
 import {
   previewEnvironmentName,
   previewPlatformHostname,
+  previewPlatformOrigin,
   previewPpidHostname,
 } from "./preview-contract.ts";
 import type { PreviewContract } from "./preview-contract.ts";
@@ -585,7 +586,7 @@ export class PreviewScheduler {
             deploymentId: startResult.deploymentId ?? null,
             state: "success",
             environment: ready.environment,
-            environmentUrl: `https://${platformHostname}`,
+            environmentUrl: previewPlatformOrigin(this.contract, ready.prNumber ?? 0),
             ref: ready.candidateSha,
           },
           now,

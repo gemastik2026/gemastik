@@ -8,6 +8,7 @@
         "scripts/ci/*.ts",
         "scripts/knowledge-verify-bplusd.ts",
         "scripts/acceptance-*.ts",
+        "scripts/setup-preview-tls.ts",
         "scripts/capture-*.ts",
         "scripts/inspect-*.ts",
         "scripts/migrate-*.ts",
@@ -19,7 +20,6 @@
         "scripts/ephemeral-staging/broker-entry.ts",
         "scripts/ephemeral-staging/preview-cli.ts",
         "scripts/ephemeral-staging/preview-supervisor.ts",
-        "scripts/ephemeral-staging/preview-webhook.ts",
         "scripts/ephemeral-staging/preview-host-adapter.ts",
         "scripts/ephemeral-staging/preview-proxy.ts",
         "scripts/ephemeral-staging/preview-release.ts",
@@ -36,6 +36,7 @@
         "provisioning/install-verifier-app.ts",
         "provisioning/install-preview-app.ts",
         "guest/preview-controller.ts",
+        "guest/preview-http-relay.ts",
         "tests/*.test.ts"
       ],
       "project": ["**/*.ts"]

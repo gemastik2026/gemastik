@@ -3,17 +3,6 @@ import { previewPlatformHostname, previewPpidHostname } from "./preview-contract
 import type { PreviewContract } from "./preview-contract.ts";
 import type { PreviewQueueStore, PreviewRoute, PreviewSession } from "./preview-queue.ts";
 
-export interface AccessIdentity {
-  email: string;
-  subject: string;
-  member: boolean;
-}
-
-export type AccessIdentityVerifier = (input: {
-  token: string;
-  hostname: string;
-}) => Promise<AccessIdentity | null>;
-
 export type PreviewProxyDecision =
   | {
       action: "proxy";
@@ -21,12 +10,13 @@ export type PreviewProxyDecision =
       service: "platform" | "ppid-gateway";
       target: string;
       hostname: string;
+      sessionId: number;
+      generation: number;
       headers: Record<string, string>;
-      identity: AccessIdentity;
     }
   | {
       action: "respond";
-      status: 401 | 403 | 404 | 410;
+      status: 404 | 410;
       reason: string;
       hostname: string;
     };
@@ -73,44 +63,45 @@ export function resolvePreviewRoute(
   return { route, status: 404, reason: "ok" };
 }
 
+function forbiddenRequestHeader(lower: string): boolean {
+  return (
+    lower.startsWith("cf-") ||
+    lower.startsWith("x-preview-") ||
+    lower === "x-forwarded-user" ||
+    lower === "x-forwarded-email" ||
+    lower === "x-forwarded-host" ||
+    lower === "x-forwarded-proto" ||
+    lower === "x-forwarded-for" ||
+    lower === "forwarded"
+  );
+}
+
 function forwardedHeaders(
   headers: Record<string, string | undefined>,
   contract: PreviewContract,
-  identity: AccessIdentity,
+  hostname: string,
 ): Record<string, string> {
   const result: Record<string, string> = {};
-  const forbidden = new Set([
-    contract.proxy.accessIdentityHeader.toLowerCase(),
-    "cf-access-authenticated-user-email",
-    "cf-access-token",
-    "cf-access-client-id",
-    "cf-access-client-secret",
-    "cf-authorization",
-    "cf-connecting-ip",
-    "x-forwarded-user",
-    "x-forwarded-email",
-  ]);
   for (const [key, value] of Object.entries(headers)) {
     if (value === undefined) continue;
     const lower = key.toLowerCase();
-    if (forbidden.has(lower)) continue;
-    if (lower.startsWith("x-preview-")) continue;
+    if (forbiddenRequestHeader(lower)) continue;
     result[lower] = value;
   }
-  result["x-preview-authenticated-email"] = identity.email;
-  result["x-preview-authenticated-subject"] = identity.subject;
+  result["host"] = hostname;
+  result["x-forwarded-host"] = hostname;
+  result["x-forwarded-proto"] = "https";
   result["x-preview-host"] = contract.previewDomain;
   return result;
 }
 
-export async function authorizePreviewProxyRequest(input: {
+export function authorizePreviewProxyRequest(input: {
   queue: PreviewQueueStore;
   contract: PreviewContract;
   hostname: string;
   headers: Record<string, string | undefined>;
-  verifyAccess: AccessIdentityVerifier;
   now?: Date | undefined;
-}): Promise<PreviewProxyDecision> {
+}): PreviewProxyDecision {
   const resolved = resolvePreviewRoute(
     input.queue,
     input.contract,
@@ -125,40 +116,6 @@ export async function authorizePreviewProxyRequest(input: {
       hostname: input.hostname,
     };
   }
-  const tokenKey = Object.keys(input.headers).find(
-    (key) => key.toLowerCase() === input.contract.proxy.accessIdentityHeader.toLowerCase(),
-  );
-  const token = tokenKey === undefined ? undefined : input.headers[tokenKey];
-  if (!token) {
-    return {
-      action: "respond",
-      status: 401,
-      reason: "access_token_missing",
-      hostname: input.hostname,
-    };
-  }
-  let identity: AccessIdentity | null = null;
-  try {
-    identity = await input.verifyAccess({ token, hostname: input.hostname });
-  } catch {
-    identity = null;
-  }
-  if (!identity) {
-    return {
-      action: "respond",
-      status: 401,
-      reason: "access_token_invalid",
-      hostname: input.hostname,
-    };
-  }
-  if (!identity.member) {
-    return {
-      action: "respond",
-      status: 403,
-      reason: "access_not_member",
-      hostname: input.hostname,
-    };
-  }
   const route = resolved.route;
   return {
     action: "proxy",
@@ -166,8 +123,9 @@ export async function authorizePreviewProxyRequest(input: {
     service: route.service,
     target: route.target,
     hostname: route.hostname,
-    headers: forwardedHeaders(input.headers, input.contract, identity),
-    identity,
+    sessionId: route.sessionId,
+    generation: route.generation,
+    headers: forwardedHeaders(input.headers, input.contract, route.hostname),
   };
 }
 
@@ -181,6 +139,7 @@ export interface LightweightProxyRoute {
 
 export interface LightweightProxyConfig {
   listener: string;
+  tlsCertFile: string;
   defaultStatus: 404 | 410;
   fallbackRoute: null;
   exactHostnames: true;
@@ -207,7 +166,8 @@ export function buildLightweightProxyConfig(
     });
   }
   return {
-    listener: contract.proxy.listener,
+    listener: contract.proxy.socketPath,
+    tlsCertFile: contract.proxy.tlsCertFile,
     defaultStatus: contract.proxy.inactiveStatus,
     fallbackRoute: null,
     exactHostnames: true,
@@ -216,7 +176,7 @@ export function buildLightweightProxyConfig(
       "Hostname dicocokkan persis tanpa wildcard atau fallback antarsesi.",
       "Hostname tidak aktif mengembalikan 404 dan route yang dicabut mengembalikan 410.",
       "Hanya Platform dan gateway PPID yang diarahkan melalui kanal privat VM preview.",
-      "Token Access tidak diteruskan ke kode kandidat.",
+      "Proxy hanya mendengarkan Unix socket lokal yang diakses melalui tunnel SSH pemilik.",
     ],
   };
 }
@@ -249,8 +209,8 @@ export function buildPreviewEnvironment(input: PreviewEnvironmentInput): Preview
   const tokenFactory = input.tokenFactory ?? (() => randomToken(24));
   const suffix = `${String(input.prNumber)}-${String(input.sessionId)}-${String(input.generation)}`;
   const slug = `preview-${suffix}`.toLowerCase().replace(/[^a-z0-9-]/g, "-");
-  const platformUrl = `https://${input.platformHostname}`;
-  const ppidUrl = `https://${input.ppidHostname}`;
+  const platformUrl = `https://${input.platformHostname}:${String(input.contract.previewPort)}`;
+  const ppidUrl = `https://${input.ppidHostname}:${String(input.contract.previewPort)}`;
   const database = `preview_${suffix.replace(/-/g, "_")}`;
   const bucket = `gemastik-${slug}`;
   const volumePrefix = `gemastik-${slug}`;
@@ -261,6 +221,7 @@ export function buildPreviewEnvironment(input: PreviewEnvironmentInput): Preview
     ENVIRONMENT: "preview",
     PREVIEW_MODE: "true",
     PREVIEW_REPOSITORY: input.repository,
+    PREVIEW_REPOSITORY_ID: String(input.contract.repositoryId),
     PREVIEW_PR_NUMBER: String(input.prNumber),
     PREVIEW_SESSION_ID: String(input.sessionId),
     PREVIEW_GENERATION: String(input.generation),

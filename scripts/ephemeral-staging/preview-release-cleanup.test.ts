@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { tmpdir } from "node:os";
@@ -68,8 +68,8 @@ void test("cleanup rilis preview menghentikan QEMU, menghapus direktori run, dan
   const ready = queue.markSessionReady({
     sessionId: session.id,
     generation: session.generation,
-    platformHostname: "pr-142.preview.example.com",
-    ppidHostname: "ppid-pr-142.preview.example.com",
+    platformHostname: "pr-142.preview.localhost",
+    ppidHostname: "ppid-pr-142.preview.localhost",
     environment: "preview-pr-142",
     sessionTtlMs: 7_200_000,
     maxSessionTtlMs: 21_600_000,
@@ -80,7 +80,7 @@ void test("cleanup rilis preview menghentikan QEMU, menghapus direktori run, dan
     ready.generation,
     [
       {
-        hostname: "pr-142.preview.example.com",
+        hostname: "pr-142.preview.localhost",
         service: "platform",
         target: "http://10.200.0.2:3000",
       },

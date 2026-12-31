@@ -10,6 +10,9 @@ import {
 } from "./preview-contract.ts";
 import type { PreviewContract } from "./preview-contract.ts";
 import { createFetchPreviewGitHubApi, flushPreviewOutbox } from "./preview-github.ts";
+import type { PreviewGitHubApi } from "./preview-github.ts";
+import { pollPreviewGitHub } from "./preview-poller.ts";
+import type { PreviewPollerGitHubApi } from "./preview-poller.ts";
 import { PreviewQueueStore } from "./preview-queue.ts";
 import {
   createFailClosedPreviewRuntime,
@@ -125,10 +128,6 @@ async function loadRuntimeAdapter(config: PreviewSupervisorConfig): Promise<Prev
 export function createGitHubTokenProvider(
   env: NodeJS.ProcessEnv,
 ): (input: { repository: string }) => Promise<string> {
-  const direct = env["GEMASTIK_PREVIEW_GITHUB_TOKEN"];
-  if (typeof direct === "string" && direct.length > 0) {
-    return () => Promise.resolve(direct);
-  }
   const appIdRaw = env["GEMASTIK_PREVIEW_APP_ID"];
   const installationRaw = env["GEMASTIK_PREVIEW_INSTALLATION_ID"];
   const privateKeyRaw = env["GEMASTIK_PREVIEW_APP_PRIVATE_KEY"];
@@ -176,10 +175,19 @@ export function createGitHubTokenProvider(
   };
 }
 
+function isPollerApi(api: PreviewGitHubApi): api is PreviewPollerGitHubApi {
+  const candidate = api as Partial<PreviewPollerGitHubApi>;
+  return (
+    typeof candidate.listIssueComments === "function" &&
+    typeof candidate.listIssueEvents === "function" &&
+    typeof candidate.listValidationRuns === "function"
+  );
+}
+
 export async function runPreviewSupervisor(options: {
   config: PreviewSupervisorConfig;
   env?: NodeJS.ProcessEnv | undefined;
-  api?: ReturnType<typeof createFetchPreviewGitHubApi> | undefined;
+  api?: PreviewGitHubApi | undefined;
   log?: ((line: string) => void) | undefined;
   maxCycles?: number | undefined;
 }): Promise<number> {
@@ -203,6 +211,7 @@ export async function runPreviewSupervisor(options: {
     runtime,
     stateRoot: options.config.stateRoot,
     authorizeActor: async (request) => {
+      if (!contract.ownerActorIds.includes(request.actorId)) return false;
       const repository = queue.repositoryFullName(request.repositoryId);
       if (!repository) return false;
       const rawPermission = await api.getRepositoryPermission(repository, request.actorLogin);
@@ -226,8 +235,28 @@ export async function runPreviewSupervisor(options: {
       }),
     );
     let cycle = 0;
+    const pollEvery = Math.max(
+      1,
+      Math.round(contract.githubPollIntervalMs / options.config.intervalMs),
+    );
     for (;;) {
       const tick = await scheduler.tick();
+      if (isPollerApi(api)) {
+        if (cycle % pollEvery === 0) {
+          const poll = await pollPreviewGitHub({ contract, queue, api });
+          log(
+            JSON.stringify({
+              timestamp: new Date().toISOString(),
+              event: "supervisor_poll",
+              commentsProcessed: poll.commentsProcessed,
+              labelsProcessed: poll.labelsProcessed,
+              validationsRecorded: poll.validationsRecorded,
+              subscriptionsSynced: poll.subscriptionsSynced,
+              errors: poll.errors,
+            }),
+          );
+        }
+      }
       await flushPreviewOutbox({ queue, contract, api });
       log(
         JSON.stringify({
