@@ -707,7 +707,11 @@ void test("evaluatePromotionGate lulus hanya saat bukti run, staging, finalizer,
 void test("isolasi compose menolak socket, mount liar, cache writable, dan nama tetap", () => {
   assert.equal(
     validateBindMount(
-      { source: "/home/faishal/.gemastik/runs/100-1/config/a", target: "/app/cfg", readOnly: false },
+      {
+        source: "/home/faishal/.gemastik/runs/100-1/config/a",
+        target: "/app/cfg",
+        readOnly: false,
+      },
       hostPolicy,
     ).scope,
     "run",
