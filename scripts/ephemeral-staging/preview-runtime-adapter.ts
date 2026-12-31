@@ -169,6 +169,7 @@ export interface IsolatedPreviewRuntimeOptions {
     | ((input: {
         socketPath: string;
         sealFile: string;
+        pidDir: string;
         readyTimeoutMs: number;
       }) => Promise<PreviewEgressControl>)
     | undefined;
@@ -544,7 +545,7 @@ export function buildPreviewQemuArgs(input: {
     "-device",
     "virtio-blk-pci,drive=gemastik-root,bootindex=0,serial=gemastik-root",
     "-netdev",
-    `user,id=preview-net,restrict=on,guestfwd=tcp:10.0.2.100:3128-cmd:${egressProxyCommand()}`,
+    `user,id=preview-net,restrict=on,ipv4=on,ipv6=off,guestfwd=tcp:10.0.2.100:3128-cmd:${egressProxyCommand()}`,
     "-device",
     "virtio-net-pci,netdev=preview-net",
     "-device",
@@ -595,6 +596,10 @@ function buildControlSocketPath(spec: PreviewVmSpec): string {
 
 function egressSealFile(spec: PreviewVmSpec): string {
   return safeJoin(spec.runtimeDir, "egress.sealed");
+}
+
+function egressPidsDir(spec: PreviewVmSpec): string {
+  return safeJoin(spec.runtimeDir, "egress-pids");
 }
 
 function egressAllowlistFile(config: PreviewHostLauncherConfig): string {
@@ -1012,6 +1017,7 @@ export function createIsolatedPreviewRuntimeAdapter(
           throw new Error("Direktori runtime preview sudah ada");
         }
         mkdirSync(spec.runtimeDir, { recursive: true, mode: 0o700 });
+        mkdirSync(egressPidsDir(spec), { recursive: true, mode: 0o700 });
         mkdirSync(config.privateChannelSocketDir, { recursive: true, mode: 0o700 });
         const marker: PreviewRunMarker = {
           schemaVersion: 1,
@@ -1077,6 +1083,7 @@ export function createIsolatedPreviewRuntimeAdapter(
             ...process.env,
             GEMASTIK_EGRESS_ALLOWLIST: allowlistFile,
             GEMASTIK_EGRESS_SEAL: egressSealFile(spec),
+            GEMASTIK_EGRESS_PIDS: egressPidsDir(spec),
           },
         });
         if (!Number.isSafeInteger(spawned.pid) || spawned.pid <= 1) {
@@ -1088,6 +1095,7 @@ export function createIsolatedPreviewRuntimeAdapter(
         const egressControl = await startEgressControl({
           socketPath: buildControlSocketPath(spec),
           sealFile: egressSealFile(spec),
+          pidDir: egressPidsDir(spec),
           readyTimeoutMs: config.readinessTimeoutMs,
         });
         egressControls.set(bridgeKey, egressControl);

@@ -138,6 +138,7 @@ printf '%s\n' \
   'SUBSYSTEM=="virtio-ports", KERNEL=="vport*", ATTR{name}=="preview-platform-http", GROUP="root", MODE="0660"' \
   'SUBSYSTEM=="virtio-ports", KERNEL=="vport*", ATTR{name}=="preview-ppid-http", GROUP="root", MODE="0660"' \
   'SUBSYSTEM=="virtio-ports", KERNEL=="vport*", ATTR{name}=="preview-ai-http", GROUP="root", MODE="0660"' \
+  'SUBSYSTEM=="virtio-ports", KERNEL=="vport*", ATTR{name}=="preview-build-control", GROUP="root", MODE="0660"' \
   > "$MNT/etc/udev/rules.d/71-gemastik-preview-ports.rules"
 
 echo "== install docker engine in guest =="
@@ -204,8 +205,10 @@ qemu-nbd --disconnect "$NBD_DEV" >/dev/null
 NBD_CONNECTED=0
 FINAL_IMG="$OUTPUT_DIR/preview-guest.qcow2"
 rm -f "$FINAL_IMG"
-install -o root -g root -m 0644 "$BUILD_IMG" "$FINAL_IMG"
+cp --sparse=always "$BUILD_IMG" "$FINAL_IMG"
+chown root:root "$FINAL_IMG"
 chmod 0444 "$FINAL_IMG"
+qemu-img check "$FINAL_IMG" >/dev/null
 IMAGE_SHA="$(sha256sum "$FINAL_IMG" | awk '{print $1}')"
 IMAGE_SIZE="$(stat -c %s "$FINAL_IMG")"
 QEMU_SYSTEM_PATH="$(command -v qemu-system-x86_64)"
