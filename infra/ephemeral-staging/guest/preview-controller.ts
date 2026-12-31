@@ -117,7 +117,17 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
   try {
     await execFileAsync(
       "docker",
-      [...baseArgs, "up", "-d", "--build", "--pull", "never", "--remove-orphans", "--wait"],
+      [
+        ...baseArgs,
+        "up",
+        "-d",
+        "--build",
+        "--pull",
+        "never",
+        "--remove-orphans",
+        "--wait",
+        ...config.services,
+      ],
       { timeout: 45 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 },
     );
     for (const check of config.readinessChecks) {

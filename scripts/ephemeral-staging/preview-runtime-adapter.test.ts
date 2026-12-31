@@ -103,7 +103,6 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
           sha256: "c".repeat(64),
         },
       ],
-      ollamaModels: [{ name: "gemma4:26b", digest: "d".repeat(64), size: 100 }],
     }),
     "utf8",
   );
@@ -123,11 +122,16 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     privateChannelSocketDir: path.join(root, "sockets"),
     platformChannelName: "preview-platform-http",
     ppidChannelName: "preview-ppid-http",
+    aiChannelName: "preview-ai-http",
     platformTarget: "http://127.0.0.1:19190",
     ppidTarget: "http://127.0.0.1:19191",
     platformHealthUrl: "http://127.0.0.1:19190/api/health",
     ppidHealthUrl: "http://127.0.0.1:19191/api/health",
-    gpuPassthroughDevices: ["0000:01:00.0"],
+    aiOllamaBaseUrl: "http://127.0.0.1:11434",
+    aiRerankBaseUrl: "http://127.0.0.1:8001",
+    aiMineruBaseUrl: "http://127.0.0.1:8000",
+    aiAllowedModels: ["gemma4:26b", "bge-m3:latest", "BAAI/bge-reranker-v2-m3"],
+    aiRequestTimeoutMs: 30_000,
     readinessTimeoutMs: 50,
     probeIntervalMs: 10,
     processStopGraceMs: 50,
@@ -195,6 +199,7 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     probes,
     startChannelBridge: ({ listenUrl }) =>
       Promise.resolve({ target: listenUrl, close: () => Promise.resolve() }),
+    startAiGateway: () => Promise.resolve({ close: () => Promise.resolve() }),
     sourceProvider: ({ workspaceDir }) => {
       const archivePath = path.join(workspaceDir, "source.tar");
       writeFileSync(archivePath, "source-uji", "utf8");
@@ -270,9 +275,9 @@ void test("konfigurasi launcher preview ketat dan menolak kanal JIT atau path re
       () =>
         validatePreviewHostLauncherConfig({
           ...ctx.config,
-          gpuPassthroughDevices: ["all"],
+          aiOllamaBaseUrl: "http://10.0.0.2:11434",
         }),
-      /PCI GPU/,
+      /loopback/,
     );
     assert.throws(
       () =>
@@ -305,7 +310,6 @@ void test("spesifikasi VM preview dan argumen QEMU mempertahankan isolasi serta 
     assert.equal(spec.network.egress, "restricted");
     assert.deepEqual(spec.hostMounts, []);
     assert.deepEqual(spec.cacheMounts, []);
-    assert.deepEqual(spec.gpuPassthroughDevices, ["0000:01:00.0"]);
     assert.equal(validatePreviewVmSpec({ ...spec, privileged: true }).ok, false);
     assert.equal(
       validatePreviewVmSpec({ ...spec, network: { ...spec.network, hostNetwork: true } }).ok,
@@ -326,9 +330,10 @@ void test("spesifikasi VM preview dan argumen QEMU mempertahankan isolasi serta 
     assert.match(joined, /-machine q35,accel=kvm/);
     assert.match(joined, /-nic user,model=virtio-net-pci,restrict=on/);
     assert.match(joined, /-sandbox on,observe=all/);
-    assert.match(joined, /vfio-pci,host=0000:01:00\.0/);
+    assert.doesNotMatch(joined, /vfio-pci/);
     assert.match(joined, /virtserialport,chardev=preview-platform,name=preview-platform-http/);
     assert.match(joined, /virtserialport,chardev=preview-ppid,name=preview-ppid-http/);
+    assert.match(joined, /virtserialport,chardev=preview-ai,name=preview-ai-http/);
     assert.doesNotMatch(joined, /hostfwd|virtfs|9p|docker\.sock|gemastik-jit|gemastik-result/);
     assert.equal(spec.network.privateHttpChannel.platformSocketPath.endsWith(".sock"), true);
   } finally {

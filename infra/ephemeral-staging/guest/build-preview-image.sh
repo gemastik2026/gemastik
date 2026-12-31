@@ -107,6 +107,7 @@ install -o root -g root -m 0644 "$SCRIPT_DIR/preview-seed.ts" "$MNT/opt/gemastik
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-dependencies.ts" "$MNT/opt/gemastik-preview/bin/preview-dependencies.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.yml" "$MNT/opt/gemastik-preview/compose.preview.yml"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-http-relay.ts" "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
+install -o root -g root -m 0644 "$SCRIPT_DIR/preview-ai-relay.ts" "$MNT/opt/gemastik-preview/bin/preview-ai-relay.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/gemastik-preview-guest.service" "$MNT/etc/systemd/system/gemastik-preview-guest.service"
 ln -sf /etc/systemd/system/gemastik-preview-guest.service "$MNT/etc/systemd/system/multi-user.target.wants/gemastik-preview-guest.service"
 
@@ -119,6 +120,7 @@ install -d -o root -g root -m 0755 "$MNT/etc/udev/rules.d"
 printf '%s\n' \
   'SUBSYSTEM=="virtio-ports", KERNEL=="vport*", ATTR{name}=="preview-platform-http", GROUP="root", MODE="0660"' \
   'SUBSYSTEM=="virtio-ports", KERNEL=="vport*", ATTR{name}=="preview-ppid-http", GROUP="root", MODE="0660"' \
+  'SUBSYSTEM=="virtio-ports", KERNEL=="vport*", ATTR{name}=="preview-ai-http", GROUP="root", MODE="0660"' \
   > "$MNT/etc/udev/rules.d/71-gemastik-preview-ports.rules"
 
 echo "== install docker engine in guest =="
@@ -154,6 +156,7 @@ test -f "$MNT/opt/gemastik-preview/compose.preview.yml"
 test -f "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
+test -f "$MNT/opt/gemastik-preview/bin/preview-ai-relay.ts"
 test -L "$MNT/etc/systemd/system/multi-user.target.wants/gemastik-preview-guest.service"
 test -e "$MNT/etc/cloud/cloud-init.disabled"
 test -f "$MNT/etc/udev/rules.d/71-gemastik-preview-ports.rules"
@@ -218,13 +221,14 @@ manifest = {
         "previewBootstrap": {"path": "/opt/gemastik-preview/bin/preview-bootstrap.ts", "sha256": sha(os.path.join(script_dir, "preview-bootstrap.ts"))},
         "previewController": {"path": "/opt/gemastik-preview/bin/preview-controller.ts", "sha256": sha(os.path.join(script_dir, "preview-controller.ts"))},
         "previewHttpRelay": {"path": "/opt/gemastik-preview/bin/preview-http-relay.ts", "sha256": sha(os.path.join(script_dir, "preview-http-relay.ts"))},
+        "previewAiRelay": {"path": "/opt/gemastik-preview/bin/preview-ai-relay.ts", "sha256": sha(os.path.join(script_dir, "preview-ai-relay.ts"))},
         "systemdUnit": {"path": "/etc/systemd/system/gemastik-preview-guest.service", "sha256": sha(os.path.join(script_dir, "gemastik-preview-guest.service"))},
     },
     "isolation": {
         "sshDisabled": True,
         "cloudInitDisabled": True,
         "jitChannel": False,
-        "privateHttpChannels": ["preview-platform-http", "preview-ppid-http"],
+        "privateHttpChannels": ["preview-platform-http", "preview-ppid-http", "preview-ai-http"],
         "readonlySeedDisk": True,
         "readonlyDependenciesDisk": True,
         "dockerInsideGuestOnly": True,

@@ -58,10 +58,10 @@ export interface PreviewProxyPolicy {
 export interface PreviewVmProfile {
   cpus: number;
   memoryMiB: number;
-  gpuDeviceIds: readonly number[];
   diskGiB: number;
   egress: "restricted";
-  isolatedModules: readonly ["qemu", "preview-http-channel"];
+  isolatedModules: readonly ["qemu", "preview-http-channel", "preview-ai-channel"];
+  aiGateway: "host-ai-gateway";
   allowHostDockerSocket: false;
   allowWritableSharedCache: false;
   allowProductionCredentials: false;
@@ -147,13 +147,6 @@ function requireBoolean(value: unknown, label: string): boolean {
 function requirePositiveInteger(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
     fail(`${label} wajib berupa bilangan bulat positif`);
-  }
-  return value;
-}
-
-function requireNonNegativeInteger(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    fail(`${label} wajib berupa bilangan bulat tidak negatif`);
   }
   return value;
 }
@@ -327,10 +320,10 @@ function parseVmProfile(value: unknown): PreviewVmProfile {
     [
       "cpus",
       "memoryMiB",
-      "gpuDeviceIds",
       "diskGiB",
       "egress",
       "isolatedModules",
+      "aiGateway",
       "allowHostDockerSocket",
       "allowWritableSharedCache",
       "allowProductionCredentials",
@@ -341,18 +334,16 @@ function parseVmProfile(value: unknown): PreviewVmProfile {
   const modules = record["isolatedModules"];
   if (
     !isUnknownArray(modules) ||
-    modules.length !== 2 ||
+    modules.length !== 3 ||
     modules[0] !== "qemu" ||
-    modules[1] !== "preview-http-channel"
+    modules[1] !== "preview-http-channel" ||
+    modules[2] !== "preview-ai-channel"
   ) {
     fail("vmProfile.isolatedModules tidak valid");
   }
-  if (!isUnknownArray(record["gpuDeviceIds"]) || record["gpuDeviceIds"].length === 0) {
-    fail("vmProfile.gpuDeviceIds wajib terisi");
+  if (record["aiGateway"] !== "host-ai-gateway") {
+    fail("vmProfile.aiGateway wajib host-ai-gateway");
   }
-  const gpuDeviceIds = record["gpuDeviceIds"].map((entry) =>
-    requireNonNegativeInteger(entry, "vmProfile.gpuDeviceIds"),
-  );
   if (requireBoolean(record["allowHostDockerSocket"], "vmProfile.allowHostDockerSocket")) {
     fail("vmProfile.allowHostDockerSocket wajib false");
   }
@@ -367,10 +358,10 @@ function parseVmProfile(value: unknown): PreviewVmProfile {
   return {
     cpus: requirePositiveInteger(record["cpus"], "vmProfile.cpus"),
     memoryMiB: requirePositiveInteger(record["memoryMiB"], "vmProfile.memoryMiB"),
-    gpuDeviceIds,
     diskGiB: requirePositiveInteger(record["diskGiB"], "vmProfile.diskGiB"),
     egress: "restricted",
-    isolatedModules: ["qemu", "preview-http-channel"],
+    isolatedModules: ["qemu", "preview-http-channel", "preview-ai-channel"],
+    aiGateway: "host-ai-gateway",
     allowHostDockerSocket: false,
     allowWritableSharedCache: false,
     allowProductionCredentials: false,

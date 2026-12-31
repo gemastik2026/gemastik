@@ -19,6 +19,8 @@ import type {
   PreviewStopInput,
   PreviewStopResult,
 } from "./preview-runtime.ts";
+import { startPreviewAiGateway } from "./preview-ai-gateway.ts";
+import type { PreviewAiGateway, PreviewAiGatewayConfig } from "./preview-ai-gateway.ts";
 import { startPreviewChannelBridge } from "./preview-channel-bridge.ts";
 import { loadPreviewDependencyManifest } from "./preview-dependencies.ts";
 import { createPreviewSeedDisk } from "./preview-seed.ts";
@@ -36,7 +38,6 @@ import {
 } from "./util.ts";
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
-const PCI_PATTERN = /^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/;
 const CHANNEL_NAME_PATTERN = /^[a-z][a-z0-9-]{1,39}$/;
 const VM_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -58,11 +59,16 @@ export interface PreviewHostLauncherConfig {
   privateChannelSocketDir: string;
   platformChannelName: string;
   ppidChannelName: string;
+  aiChannelName: string;
   platformTarget: string;
   ppidTarget: string;
   platformHealthUrl: string;
   ppidHealthUrl: string;
-  gpuPassthroughDevices: readonly string[];
+  aiOllamaBaseUrl: string;
+  aiRerankBaseUrl: string;
+  aiMineruBaseUrl: string;
+  aiAllowedModels: readonly string[];
+  aiRequestTimeoutMs: number;
   readinessTimeoutMs: number;
   probeIntervalMs: number;
   processStopGraceMs: number;
@@ -71,8 +77,10 @@ export interface PreviewHostLauncherConfig {
 export interface PreviewVmPrivateHttpChannel {
   platformChannelName: string;
   ppidChannelName: string;
+  aiChannelName: string;
   platformSocketPath: string;
   ppidSocketPath: string;
+  aiSocketPath: string;
 }
 
 export interface PreviewVmSpec {
@@ -92,7 +100,6 @@ export interface PreviewVmSpec {
   cpus: number;
   memoryMiB: number;
   diskGiB: number;
-  gpuPassthroughDevices: readonly string[];
   guestImage: string;
   guestImageSha256: string;
   overlayPath: string;
@@ -150,6 +157,7 @@ export interface IsolatedPreviewRuntimeOptions {
         readyTimeoutMs: number;
       }) => Promise<PreviewChannelBridge>)
     | undefined;
+  startAiGateway?: ((config: PreviewAiGatewayConfig) => Promise<PreviewAiGateway>) | undefined;
   sourceProvider?: PreviewSourceProvider | undefined;
   createSeedDisk?:
     | ((input: {
@@ -257,11 +265,16 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     "privateChannelSocketDir",
     "platformChannelName",
     "ppidChannelName",
+    "aiChannelName",
     "platformTarget",
     "ppidTarget",
     "platformHealthUrl",
     "ppidHealthUrl",
-    "gpuPassthroughDevices",
+    "aiOllamaBaseUrl",
+    "aiRerankBaseUrl",
+    "aiMineruBaseUrl",
+    "aiAllowedModels",
+    "aiRequestTimeoutMs",
     "readinessTimeoutMs",
     "probeIntervalMs",
     "processStopGraceMs",
@@ -271,25 +284,46 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
   }
   const platformChannelName = requireString(input["platformChannelName"], "platformChannelName");
   const ppidChannelName = requireString(input["ppidChannelName"], "ppidChannelName");
+  const aiChannelName = requireString(input["aiChannelName"], "aiChannelName");
+  const channelNames = [platformChannelName, ppidChannelName, aiChannelName];
   if (
-    !CHANNEL_NAME_PATTERN.test(platformChannelName) ||
-    !CHANNEL_NAME_PATTERN.test(ppidChannelName) ||
-    platformChannelName === ppidChannelName ||
-    /jit|result/.test(platformChannelName) ||
-    /jit|result/.test(ppidChannelName)
+    channelNames.some((name) => !CHANNEL_NAME_PATTERN.test(name) || /jit|result/.test(name)) ||
+    new Set(channelNames).size !== channelNames.length
   ) {
     fail("Nama kanal HTTP preview tidak valid");
   }
-  const gpuRaw = input["gpuPassthroughDevices"];
-  if (!Array.isArray(gpuRaw)) fail("gpuPassthroughDevices wajib larik");
-  const gpuPassthroughDevices: string[] = [];
-  for (const entry of gpuRaw) {
-    if (typeof entry !== "string" || !PCI_PATTERN.test(entry)) {
-      fail("Alamat PCI GPU preview tidak valid");
-    }
-    if (gpuPassthroughDevices.includes(entry)) fail("Alamat PCI GPU preview duplikat");
-    gpuPassthroughDevices.push(entry);
+  const rawModels = input["aiAllowedModels"];
+  if (!Array.isArray(rawModels) || rawModels.length === 0) {
+    fail("aiAllowedModels wajib berupa larik");
   }
+  const aiAllowedModels: string[] = [];
+  for (const model of rawModels) {
+    if (
+      typeof model !== "string" ||
+      model.length === 0 ||
+      model.length > 120 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:/-]*$/.test(model)
+    ) {
+      fail("Model AI yang diizinkan tidak valid");
+    }
+    aiAllowedModels.push(model);
+  }
+  const requireLoopbackHttp = (value: unknown, label: string): string => {
+    const text = requireString(value, label);
+    let parsed: URL;
+    try {
+      parsed = new URL(text);
+    } catch {
+      fail(`${label} tidak valid`);
+    }
+    if (parsed.protocol !== "http:" || parsed.hostname !== "127.0.0.1" || !parsed.port) {
+      fail(`${label} wajib loopback HTTP`);
+    }
+    if (parsed.username || parsed.password || parsed.pathname !== "/") {
+      fail(`${label} tidak valid`);
+    }
+    return parsed.origin;
+  };
   return {
     schemaVersion: 1,
     stateRoot: requireAbsolute(input["stateRoot"], "stateRoot"),
@@ -315,11 +349,16 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     ),
     platformChannelName,
     ppidChannelName,
+    aiChannelName,
     platformTarget: requireHttpUrl(input["platformTarget"], "platformTarget", true),
     ppidTarget: requireHttpUrl(input["ppidTarget"], "ppidTarget", true),
     platformHealthUrl: requireHttpUrl(input["platformHealthUrl"], "platformHealthUrl", true),
     ppidHealthUrl: requireHttpUrl(input["ppidHealthUrl"], "ppidHealthUrl", true),
-    gpuPassthroughDevices,
+    aiOllamaBaseUrl: requireLoopbackHttp(input["aiOllamaBaseUrl"], "aiOllamaBaseUrl"),
+    aiRerankBaseUrl: requireLoopbackHttp(input["aiRerankBaseUrl"], "aiRerankBaseUrl"),
+    aiMineruBaseUrl: requireLoopbackHttp(input["aiMineruBaseUrl"], "aiMineruBaseUrl"),
+    aiAllowedModels,
+    aiRequestTimeoutMs: requirePositiveInteger(input["aiRequestTimeoutMs"], "aiRequestTimeoutMs"),
     readinessTimeoutMs: requirePositiveInteger(input["readinessTimeoutMs"], "readinessTimeoutMs"),
     probeIntervalMs: requirePositiveInteger(input["probeIntervalMs"], "probeIntervalMs"),
     processStopGraceMs: requirePositiveInteger(input["processStopGraceMs"], "processStopGraceMs"),
@@ -346,12 +385,6 @@ export function buildPreviewVmSpec(input: {
   if (!Number.isSafeInteger(session.generation) || session.generation <= 0) {
     fail("Generasi sesi preview tidak valid");
   }
-  if (
-    config.gpuPassthroughDevices.length < contract.vmProfile.gpuDeviceIds.length &&
-    contract.vmProfile.gpuDeviceIds.length > 0
-  ) {
-    fail("Perangkat GPU passthrough preview kurang dari profil kontrak");
-  }
   if (config.qemuBinary === config.guestImage) fail("Konfigurasi image preview tidak valid");
   const platformHostname = previewPlatformHostname(contract, session.prNumber);
   const ppidHostname = previewPpidHostname(contract, session.prNumber);
@@ -372,16 +405,18 @@ export function buildPreviewVmSpec(input: {
     config.privateChannelSocketDir,
     `${vmName}-${config.ppidChannelName}.sock`,
   );
+  const aiSocketPath = safeJoin(
+    config.privateChannelSocketDir,
+    `${vmName}-${config.aiChannelName}.sock`,
+  );
   if (
     !pathInside(config.workRoot, runtimeDir) ||
-    !pathInside(config.privateChannelSocketDir, platformSocketPath)
+    !pathInside(config.privateChannelSocketDir, platformSocketPath) ||
+    !pathInside(config.privateChannelSocketDir, ppidSocketPath) ||
+    !pathInside(config.privateChannelSocketDir, aiSocketPath)
   ) {
     fail("Path runtime preview keluar dari ruang yang diizinkan");
   }
-  const gpuPassthroughDevices = config.gpuPassthroughDevices.slice(
-    0,
-    Math.max(contract.vmProfile.gpuDeviceIds.length, 0),
-  );
   return {
     schemaVersion: 1,
     kind: "preview-vm",
@@ -399,7 +434,6 @@ export function buildPreviewVmSpec(input: {
     cpus: contract.vmProfile.cpus,
     memoryMiB: contract.vmProfile.memoryMiB,
     diskGiB: contract.vmProfile.diskGiB,
-    gpuPassthroughDevices,
     guestImage: config.guestImage,
     guestImageSha256: config.guestImageSha256,
     overlayPath,
@@ -419,8 +453,10 @@ export function buildPreviewVmSpec(input: {
       privateHttpChannel: {
         platformChannelName: config.platformChannelName,
         ppidChannelName: config.ppidChannelName,
+        aiChannelName: config.aiChannelName,
         platformSocketPath,
         ppidSocketPath,
+        aiSocketPath,
       },
     },
   };
@@ -454,7 +490,11 @@ export function validatePreviewVmSpec(input: unknown): { ok: boolean; errors: st
     if (!isRecord(channel)) {
       errors.push("privateHttpChannel wajib ada");
     } else {
-      const names = [channel["platformChannelName"], channel["ppidChannelName"]];
+      const names = [
+        channel["platformChannelName"],
+        channel["ppidChannelName"],
+        channel["aiChannelName"],
+      ];
       for (const name of names) {
         if (
           typeof name !== "string" ||
@@ -514,6 +554,10 @@ export function buildPreviewQemuArgs(input: {
     `socket,id=preview-ppid,path=${spec.network.privateHttpChannel.ppidSocketPath},server=on,wait=off`,
     "-device",
     `virtserialport,chardev=preview-ppid,name=${config.ppidChannelName}`,
+    "-chardev",
+    `socket,id=preview-ai,path=${spec.network.privateHttpChannel.aiSocketPath},server=on,wait=off`,
+    "-device",
+    `virtserialport,chardev=preview-ai,name=${config.aiChannelName}`,
   ];
   if (input.dependencyManifestSha256 !== undefined) {
     if (!/^[0-9a-f]{64}$/.test(input.dependencyManifestSha256)) {
@@ -541,9 +585,6 @@ export function buildPreviewQemuArgs(input: {
       "-fw_cfg",
       `name=opt/gemastik/preview-manifest-sha256,string=${input.seedManifestSha256}`,
     );
-  }
-  for (const device of spec.gpuPassthroughDevices) {
-    args.push("-device", `vfio-pci,host=${device},rombar=0`);
   }
   return args;
 }
@@ -792,6 +833,8 @@ export function createIsolatedPreviewRuntimeAdapter(
   const processController = options.processController ?? createDefaultProcessController();
   const probes = options.probes ?? createDefaultProbes();
   const startChannelBridge = options.startChannelBridge ?? startPreviewChannelBridge;
+  const startAiGateway = options.startAiGateway ?? startPreviewAiGateway;
+  const aiGateways = new Map<string, PreviewAiGateway>();
   const sourceProvider = options.sourceProvider ?? defaultPreviewSourceProvider;
   const createSeedDisk = options.createSeedDisk ?? createPreviewSeedDisk;
   const bridges = new Map<string, { platform: PreviewChannelBridge; ppid: PreviewChannelBridge }>();
@@ -837,10 +880,16 @@ export function createIsolatedPreviewRuntimeAdapter(
 
   async function closeBridges(key: string): Promise<void> {
     const active = bridges.get(key);
-    if (!active) return;
-    bridges.delete(key);
-    await active.platform.close().catch(() => undefined);
-    await active.ppid.close().catch(() => undefined);
+    if (active) {
+      bridges.delete(key);
+      await active.platform.close().catch(() => undefined);
+      await active.ppid.close().catch(() => undefined);
+    }
+    const gateway = aiGateways.get(key);
+    if (gateway) {
+      aiGateways.delete(key);
+      await gateway.close().catch(() => undefined);
+    }
   }
 
   async function cleanupFailedStart(
@@ -996,6 +1045,18 @@ export function createIsolatedPreviewRuntimeAdapter(
         bridges.set(bridgeKey, { platform: platformBridge, ppid: ppidBridge });
         platformTarget = platformBridge.target;
         ppidTarget = ppidBridge.target;
+        const aiGateway = await startAiGateway({
+          channelSocketPath: spec.network.privateHttpChannel.aiSocketPath,
+          sessionId: input.session.id,
+          generation: input.session.generation,
+          ollamaBaseUrl: config.aiOllamaBaseUrl,
+          rerankBaseUrl: config.aiRerankBaseUrl,
+          mineruBaseUrl: config.aiMineruBaseUrl,
+          allowedModels: config.aiAllowedModels,
+          maxBodyBytes: 100 * 1024 * 1024,
+          requestTimeoutMs: config.aiRequestTimeoutMs,
+        });
+        aiGateways.set(bridgeKey, aiGateway);
         const deadline = now().getTime() + config.readinessTimeoutMs;
         let lastProbe: PreviewReadinessProbeResult = {
           platformHealthy: false,
