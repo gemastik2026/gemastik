@@ -34,18 +34,45 @@ configure_isolated_network() {
     ip -6 addr flush dev "$iface" || true
     ip link set dev "$iface" up || true
     ip addr replace 10.0.2.15/24 dev "$iface" || true
-    ip route replace default via 10.0.2.2 dev "$iface" || true
-    log "configured ephemeral online interface $iface via NAT host"
+    ip route del default 2>/dev/null || true
+    log "configured isolated build interface $iface via allowlist proxy"
   else
     log "no non-loopback interface found"
   fi
   rm -f /etc/resolv.conf
-  printf 'nameserver 10.0.2.3\noptions timeout:2 attempts:2\n' > /etc/resolv.conf
+  printf 'nameserver 127.0.0.1\noptions timeout:1 attempts:1\n' > /etc/resolv.conf
   sysctl -w net.ipv4.ip_forward=1 2>/dev/null || true
+
+  local proxy_url="http://10.0.2.100:3128"
+  local no_proxy="localhost,127.0.0.1,::1,10.0.2.100,172.17.0.1,host.docker.internal"
+  export HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" http_proxy="$proxy_url" https_proxy="$proxy_url" NO_PROXY="$no_proxy" no_proxy="$no_proxy"
+  install -d -m 0755 /etc/systemd/system/docker.service.d /etc/apt/apt.conf.d /etc/gemastik-preview
+  cat > /etc/systemd/system/docker.service.d/http-proxy.conf <<EOF
+[Service]
+Environment="HTTP_PROXY=$proxy_url" "HTTPS_PROXY=$proxy_url" "http_proxy=$proxy_url" "https_proxy=$proxy_url" "NO_PROXY=$no_proxy" "no_proxy=$no_proxy"
+EOF
+  cat > /etc/apt/apt.conf.d/99gemastik-preview-proxy <<EOF
+Acquire::http::Proxy "$proxy_url";
+Acquire::https::Proxy "$proxy_url";
+EOF
+  cat > /etc/gemastik-preview/build-proxy.env <<EOF
+HTTP_PROXY=$proxy_url
+HTTPS_PROXY=$proxy_url
+http_proxy=$proxy_url
+https_proxy=$proxy_url
+NO_PROXY=$no_proxy
+no_proxy=$no_proxy
+EOF
+  systemctl daemon-reload || true
+  systemctl restart docker || true
+  for _ in $(seq 1 50); do
+    if systemctl is-active --quiet docker; then break; fi
+    sleep 0.2
+  done
 }
 
 prepare_channels() {
-  for port in preview-platform-http preview-ppid-http preview-ai-http; do
+  for port in preview-platform-http preview-ppid-http preview-ai-http preview-build-control; do
     local target="/dev/virtio-ports/$port"
     local attempt
     for attempt in $(seq 1 100); do
@@ -146,7 +173,7 @@ if ! apply_seed_disk; then
 fi
 
 prepare_channels || true
-if [ ! -e /dev/virtio-ports/preview-platform-http ] || [ ! -e /dev/virtio-ports/preview-ppid-http ] || [ ! -e /dev/virtio-ports/preview-ai-http ]; then
+if [ ! -e /dev/virtio-ports/preview-platform-http ] || [ ! -e /dev/virtio-ports/preview-ppid-http ] || [ ! -e /dev/virtio-ports/preview-ai-http ] || [ ! -e /dev/virtio-ports/preview-build-control ]; then
   log "private HTTP channels unavailable"
   poweroff_clean
   exit 0

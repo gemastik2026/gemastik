@@ -43,6 +43,11 @@ function createSource(root: string): string {
     path.join(source, "infra", "ephemeral-staging", "relays", "gemastik-ai-mineru.service"),
     "[Unit]\nDescription=test\n",
   );
+  mkdirSync(path.join(source, "infra", "ephemeral-staging", "config"), { recursive: true });
+  writeFileSync(
+    path.join(source, "infra", "ephemeral-staging", "config", "preview-egress-allowlist.json"),
+    JSON.stringify({ schemaVersion: 1, allow: [{ host: "registry.npmjs.org", port: 443 }] }),
+  );
   writeFileSync(path.join(source, ".env"), "SECRET=jangan-disalin\n");
   writeFileSync(
     path.join(source, "package.json"),

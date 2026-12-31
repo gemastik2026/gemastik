@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "allow": [
+    { "host": "archive.ubuntu.com", "port": 80 },
+    { "host": "security.ubuntu.com", "port": 80 },
+    { "host": "deb.debian.org", "port": 80 },
+    { "host": "deb.debian.org", "port": 443 },
+    { "host": "registry.npmjs.org", "port": 443 },
+    { "host": "nodejs.org", "port": 443 },
+    { "host": "pypi.org", "port": 443 },
+    { "host": "files.pythonhosted.org", "port": 443 },
+    { "host": "github.com", "port": 443 },
+    { "host": "codeload.github.com", "port": 443 },
+    { "host": "raw.githubusercontent.com", "port": 443 },
+    { "host": "objects.githubusercontent.com", "port": 443 },
+    { "host": "release-assets.githubusercontent.com", "port": 443 },
+    { "host": "api.github.com", "port": 443 },
+    { "host": "registry-1.docker.io", "port": 443 },
+    { "host": "auth.docker.io", "port": 443 },
+    { "host": "index.docker.io", "port": 443 },
+    { "host": "production.cloudflare.docker.com", "port": 443 },
+    { "host": "download.docker.com", "port": 443 },
+    { "host": "ghcr.io", "port": 443 },
+    { "host": "pkg-containers.githubusercontent.com", "port": 443 },
+    { "host": "fonts.googleapis.com", "port": 443 },
+    { "host": "fonts.gstatic.com", "port": 443 },
+    { "host": "proxy.golang.org", "port": 443 },
+    { "host": "sum.golang.org", "port": 443 }
+  ]
+}
