@@ -64,7 +64,6 @@ NO_PROXY=$no_proxy
 no_proxy=$no_proxy
 EOF
   systemctl daemon-reload || true
-  systemctl restart docker || true
   for _ in $(seq 1 50); do
     if systemctl is-active --quiet docker; then break; fi
     sleep 0.2

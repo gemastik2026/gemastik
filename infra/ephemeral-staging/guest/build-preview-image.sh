@@ -144,8 +144,16 @@ printf '%s\n' \
 echo "== install docker engine in guest =="
 rm -f "$MNT/etc/resolv.conf"
 printf 'nameserver 10.0.2.3\noptions timeout:2 attempts:2\n' > "$MNT/etc/resolv.conf"
-install -d -o root -g root -m 0755 "$MNT/etc/docker"
+install -d -o root -g root -m 0755 "$MNT/etc/docker" "$MNT/etc/systemd/system/docker.service.d" "$MNT/etc/apt/apt.conf.d"
 printf '{}\n' > "$MNT/etc/docker/daemon.json"
+cat > "$MNT/etc/systemd/system/docker.service.d/http-proxy.conf" <<'EOF'
+[Service]
+Environment="HTTP_PROXY=http://10.0.2.100:3128" "HTTPS_PROXY=http://10.0.2.100:3128" "http_proxy=http://10.0.2.100:3128" "https_proxy=http://10.0.2.100:3128" "NO_PROXY=localhost,127.0.0.1,::1,10.0.2.100,172.17.0.1,host.docker.internal" "no_proxy=localhost,127.0.0.1,::1,10.0.2.100,172.17.0.1,host.docker.internal"
+EOF
+cat > "$MNT/etc/apt/apt.conf.d/99gemastik-preview-proxy" <<'EOF'
+Acquire::http::Proxy "http://10.0.2.100:3128";
+Acquire::https::Proxy "http://10.0.2.100:3128";
+EOF
 KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head -n1)")"
 test -n "$KERNEL_VERSION"
 chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get update
@@ -185,6 +193,8 @@ test -f "$MNT/opt/gemastik-preview/bin/preview-ai-relay.ts"
 test -L "$MNT/etc/systemd/system/multi-user.target.wants/gemastik-preview-guest.service"
 test -e "$MNT/etc/cloud/cloud-init.disabled"
 test -f "$MNT/etc/udev/rules.d/71-gemastik-preview-ports.rules"
+test -f "$MNT/etc/systemd/system/docker.service.d/http-proxy.conf"
+test -f "$MNT/etc/apt/apt.conf.d/99gemastik-preview-proxy"
 test -x "$MNT/opt/node22.24.0/bin/node"
 test -f "$MNT/usr/bin/docker"
 KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head -n1)")"
