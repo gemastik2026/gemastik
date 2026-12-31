@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -121,25 +122,71 @@ async function loadRuntimeAdapter(config: PreviewSupervisorConfig): Promise<Prev
   }
 }
 
+export interface PreviewGitHubCredentials {
+  appId: number;
+  installationId: number;
+  privateKey: string;
+}
+
+export function resolvePreviewGitHubCredentials(
+  env: NodeJS.ProcessEnv,
+): PreviewGitHubCredentials | null {
+  const envAppId = env["GEMASTIK_PREVIEW_APP_ID"];
+  const envInstallationId = env["GEMASTIK_PREVIEW_INSTALLATION_ID"];
+  const envPrivateKey = env["GEMASTIK_PREVIEW_APP_PRIVATE_KEY"];
+  if (envAppId && envInstallationId && envPrivateKey) {
+    const appId = Number.parseInt(envAppId, 10);
+    const installationId = Number.parseInt(envInstallationId, 10);
+    if (
+      !Number.isSafeInteger(appId) ||
+      appId <= 0 ||
+      !Number.isSafeInteger(installationId) ||
+      installationId <= 0
+    ) {
+      return null;
+    }
+    return { appId, installationId, privateKey: envPrivateKey };
+  }
+  const home = env["HOME"] ?? homedir();
+  const metadataFile =
+    env["GEMASTIK_PREVIEW_APP_FILE"] ??
+    path.join(home, ".gemastik", "secrets", "preview", "preview-app.json");
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(metadataFile, "utf8"));
+    if (!isRecord(parsed)) return null;
+    const appId = parsed["appId"];
+    const installationId = parsed["installationId"];
+    const privateKeyPath = parsed["privateKeyPath"];
+    if (
+      typeof appId !== "number" ||
+      !Number.isSafeInteger(appId) ||
+      appId <= 0 ||
+      typeof installationId !== "number" ||
+      !Number.isSafeInteger(installationId) ||
+      installationId <= 0 ||
+      typeof privateKeyPath !== "string" ||
+      !path.isAbsolute(privateKeyPath)
+    ) {
+      return null;
+    }
+    const privateKey = readFileSync(privateKeyPath, "utf8");
+    if (!privateKey.includes("-----BEGIN ") || !privateKey.includes("PRIVATE KEY-----")) {
+      return null;
+    }
+    return { appId, installationId, privateKey };
+  } catch {
+    return null;
+  }
+}
+
 export function createGitHubTokenProvider(
   env: NodeJS.ProcessEnv,
 ): (input: { repository: string }) => Promise<string> {
-  const appIdRaw = env["GEMASTIK_PREVIEW_APP_ID"];
-  const installationRaw = env["GEMASTIK_PREVIEW_INSTALLATION_ID"];
-  const privateKeyRaw = env["GEMASTIK_PREVIEW_APP_PRIVATE_KEY"];
-  if (!appIdRaw || !installationRaw || !privateKeyRaw) {
+  const credentials = resolvePreviewGitHubCredentials(env);
+  if (credentials === null) {
     return () => Promise.reject(new Error("Kredensial GitHub App preview belum dikonfigurasi"));
   }
-  const appId = Number.parseInt(appIdRaw, 10);
-  const installationId = Number.parseInt(installationRaw, 10);
-  if (
-    !Number.isSafeInteger(appId) ||
-    appId <= 0 ||
-    !Number.isSafeInteger(installationId) ||
-    installationId <= 0
-  ) {
-    return () => Promise.reject(new Error("Identitas GitHub App preview tidak valid"));
-  }
+  const { appId, installationId, privateKey: privateKeyRaw } = credentials;
   const cache = new Map<string, { token: string; expiresAt: number }>();
   return async (input) => {
     const cached = cache.get(input.repository);
