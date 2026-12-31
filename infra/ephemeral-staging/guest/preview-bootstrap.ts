@@ -171,7 +171,7 @@ export function verifyPreviewBootstrapFiles(config: PreviewBootstrapConfig): voi
   if (!existsSync(config.sourceRoot) || !statSync(config.sourceRoot).isDirectory()) {
     fail("sourceRoot bootstrap tidak ditemukan");
   }
-  for (const relative of [...config.composeFiles, config.envFile]) {
+  for (const relative of config.composeFiles) {
     const file = path.resolve(config.sourceRoot, relative);
     const relativeCheck = path.relative(config.sourceRoot, file);
     if (relativeCheck.startsWith("..") || path.isAbsolute(relativeCheck)) {
@@ -180,6 +180,14 @@ export function verifyPreviewBootstrapFiles(config: PreviewBootstrapConfig): voi
     if (!existsSync(file) || !statSync(file).isFile()) {
       fail(`Berkas bootstrap tidak ditemukan: ${relative}`);
     }
+  }
+  const envPath = path.resolve(ALLOWED_RUNTIME_ROOT, config.envFile);
+  const envRelative = path.relative(ALLOWED_RUNTIME_ROOT, envPath);
+  if (envRelative.startsWith("..") || path.isAbsolute(envRelative)) {
+    fail(`Path env bootstrap keluar dari runtime: ${config.envFile}`);
+  }
+  if (!existsSync(envPath) || !statSync(envPath).isFile()) {
+    fail(`Berkas env bootstrap tidak ditemukan: ${config.envFile}`);
   }
 }
 

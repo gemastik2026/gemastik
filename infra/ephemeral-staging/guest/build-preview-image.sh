@@ -121,12 +121,8 @@ install -o root -g root -m 0755 "$SCRIPT_DIR/preview-guest-init.sh" "$MNT/opt/ge
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-bootstrap.ts" "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-controller.ts" "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-seed.ts" "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
-install -o root -g root -m 0644 "$SCRIPT_DIR/preview-dependencies.ts" "$MNT/opt/gemastik-preview/bin/preview-dependencies.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.yml" "$MNT/opt/gemastik-preview/compose.preview.yml"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.override.yml" "$MNT/opt/gemastik-preview/compose.preview.override.yml"
-install -o root -g root -m 0644 "$SCRIPT_DIR/compose.build.preview.yml" "$MNT/opt/gemastik-preview/compose.build.preview.yml"
-install -d -o root -g root -m 0755 "$MNT/opt/gemastik-preview/dockerfiles"
-install -o root -g root -m 0644 "$SCRIPT_DIR"/dockerfiles/*.Dockerfile "$MNT/opt/gemastik-preview/dockerfiles/"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-http-relay.ts" "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-ai-relay.ts" "$MNT/opt/gemastik-preview/bin/preview-ai-relay.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/gemastik-preview-guest.service" "$MNT/etc/systemd/system/gemastik-preview-guest.service"
@@ -146,7 +142,9 @@ printf '%s\n' \
 
 echo "== install docker engine in guest =="
 rm -f "$MNT/etc/resolv.conf"
-cp /etc/resolv.conf "$MNT/etc/resolv.conf"
+printf 'nameserver 10.0.2.3\noptions timeout:2 attempts:2\n' > "$MNT/etc/resolv.conf"
+install -d -o root -g root -m 0755 "$MNT/etc/docker"
+printf '{"dns":["10.0.2.3"]}\n' > "$MNT/etc/docker/daemon.json"
 KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head -n1)")"
 test -n "$KERNEL_VERSION"
 chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get update
@@ -177,11 +175,8 @@ rm -f "$MNT/var/cache/apt/archives/"*.deb
 echo "== verify guest files =="
 test -x "$MNT/opt/gemastik-preview/bin/preview-init.sh"
 test -f "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
-test -f "$MNT/opt/gemastik-preview/bin/preview-dependencies.ts"
 test -f "$MNT/opt/gemastik-preview/compose.preview.yml"
 test -f "$MNT/opt/gemastik-preview/compose.preview.override.yml"
-test -f "$MNT/opt/gemastik-preview/compose.build.preview.yml"
-test -f "$MNT/opt/gemastik-preview/dockerfiles/platform-api.Dockerfile"
 test -f "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
@@ -248,7 +243,6 @@ manifest = {
     "guestScripts": {
         "previewInit": {"path": "/opt/gemastik-preview/bin/preview-init.sh", "sha256": sha(os.path.join(script_dir, "preview-guest-init.sh"))},
         "previewSeed": {"path": "/opt/gemastik-preview/bin/preview-seed.ts", "sha256": sha(os.path.join(script_dir, "preview-seed.ts"))},
-        "previewDependencies": {"path": "/opt/gemastik-preview/bin/preview-dependencies.ts", "sha256": sha(os.path.join(script_dir, "preview-dependencies.ts"))},
         "previewCompose": {"path": "/opt/gemastik-preview/compose.preview.yml", "sha256": sha(os.path.join(script_dir, "compose.preview.yml"))},
         "previewComposeOverride": {"path": "/opt/gemastik-preview/compose.preview.override.yml", "sha256": sha(os.path.join(script_dir, "compose.preview.override.yml"))},
         "previewBootstrap": {"path": "/opt/gemastik-preview/bin/preview-bootstrap.ts", "sha256": sha(os.path.join(script_dir, "preview-bootstrap.ts"))},
@@ -263,7 +257,6 @@ manifest = {
         "jitChannel": False,
         "privateHttpChannels": ["preview-platform-http", "preview-ppid-http", "preview-ai-http"],
         "readonlySeedDisk": True,
-        "readonlyDependenciesDisk": True,
         "dockerInsideGuestOnly": True,
         "hostMounts": [],
     },

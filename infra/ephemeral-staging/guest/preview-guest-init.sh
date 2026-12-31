@@ -7,9 +7,6 @@ SEED_DIR="$RUNTIME_ROOT/seed"
 BOOTSTRAP_FILE="$RUNTIME_ROOT/bootstrap.json"
 READY_MARKER="$RUNTIME_ROOT/guest-ready"
 SEED_DEVICE=/dev/disk/by-id/virtio-gemastik-seed
-DEPS_DEVICE=/dev/disk/by-id/virtio-gemastik-deps
-DEPS_DIR=/opt/gemastik-preview/deps
-DEPS_STATE=/run/gemastik-preview/deps.json
 
 log() {
   printf '[gemastik-preview] %s\n' "$*" >&2
@@ -36,13 +33,15 @@ configure_isolated_network() {
   if [ -n "${iface:-}" ]; then
     ip -6 addr flush dev "$iface" || true
     ip link set dev "$iface" up || true
-    ip addr replace 10.200.0.2/24 dev "$iface" || true
-    log "configured isolated interface $iface dengan 10.200.0.2/24 tanpa default gateway"
+    ip addr replace 10.0.2.15/24 dev "$iface" || true
+    ip route replace default via 10.0.2.2 dev "$iface" || true
+    log "configured ephemeral online interface $iface via NAT host"
   else
     log "no non-loopback interface found"
   fi
   rm -f /etc/resolv.conf
-  printf 'nameserver 127.0.0.1\noptions timeout:1 attempts:1\n' > /etc/resolv.conf
+  printf 'nameserver 10.0.2.3\noptions timeout:2 attempts:2\n' > /etc/resolv.conf
+  sysctl -w net.ipv4.ip_forward=1 2>/dev/null || true
 }
 
 prepare_channels() {
@@ -116,7 +115,7 @@ apply_seed_disk() {
   umount "$SEED_DIR" || true
   rmdir "$SEED_DIR" 2>/dev/null || true
   local slot
-  slot="$(grep '^AI_PLANE_INDEX_SLOT=' "$PREVIEW_ROOT/source/preview.env" | head -n 1 | cut -d= -f2- | tr -d '"')"
+  slot="$(grep '^AI_PLANE_INDEX_SLOT=' "$RUNTIME_ROOT/preview.env" | head -n 1 | cut -d= -f2- | tr -d '"')"
   if [ -z "$slot" ]; then
     log "AI_PLANE_INDEX_SLOT missing"
     return 1
@@ -126,48 +125,8 @@ apply_seed_disk() {
     "$PREVIEW_ROOT/ai-plane/data/firecrawl-postgres" \
     "$PREVIEW_ROOT/ai-plane/data/mineru-api"
   chown -R 1000:1000 "$PREVIEW_ROOT/ai-plane" 2>/dev/null || true
-  return 0
-}
-
-apply_dependency_disk() {
-  local attempt
-  for attempt in $(seq 1 100); do
-    if [ -b "$DEPS_DEVICE" ]; then
-      break
-    fi
-    sleep 0.1
-  done
-  if [ ! -b "$DEPS_DEVICE" ]; then
-    log "dependency preview disk missing"
-    return 1
-  fi
-  mkdir -p "$DEPS_DIR"
-  if ! mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$DEPS_DEVICE" "$DEPS_DIR"; then
-    log "dependency preview mount failed"
-    return 1
-  fi
-  local manifest_digest
-  if ! manifest_digest="$(read_fw_cfg_digest preview-deps-manifest-sha256)"; then
-    log "dependency manifest digest fw_cfg missing"
-    return 1
-  fi
-  if ! /opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-dependencies.ts" \
-    --root "$DEPS_DIR" \
-    --manifest-sha256 "$manifest_digest" \
-    --state "$DEPS_STATE"; then
-    log "dependency preview verify failed"
-    return 1
-  fi
-  rm -rf /var/tmp/gemastik-preview-build
-  mkdir -p /var/tmp/gemastik-preview-build/offline
-  for archive in apt-bookworm apt-trixie npm wheels archives fonts; do
-    if [ -f "$DEPS_DIR/build/${archive}.tar" ]; then
-      mkdir -p "/var/tmp/gemastik-preview-build/offline/${archive}"
-      tar --no-same-owner --no-same-permissions -xf "$DEPS_DIR/build/${archive}.tar" -C "/var/tmp/gemastik-preview-build/offline/${archive}"
-    fi
-  done
-  mkdir -p "$PREVIEW_ROOT/ai-plane"
-  chown -R 1000:1000 "$PREVIEW_ROOT/ai-plane" 2>/dev/null || true
+  chown 999:999 "$PREVIEW_ROOT/ai-plane/data/index-slots/$slot/postgres"
+  chmod 700 "$PREVIEW_ROOT/ai-plane/data/index-slots/$slot/postgres"
   return 0
 }
 
@@ -182,11 +141,6 @@ if [ -e "$PREVIEW_ROOT/test-probe" ]; then
 fi
 
 if ! apply_seed_disk; then
-  poweroff_clean
-  exit 0
-fi
-
-if ! apply_dependency_disk; then
   poweroff_clean
   exit 0
 fi
@@ -208,7 +162,9 @@ AI_RELAY_PID=$!
 
 if [ ! -s "$BOOTSTRAP_FILE" ]; then
   log "bootstrap preview tidak tersedia setelah seed"
-  kill "$RELAY_PID" 2>/dev/null || true
+  kill "$RELAY_PID" "$AI_RELAY_PID" 2>/dev/null || true
+  sync
+  sleep 2
   poweroff_clean
   exit 0
 fi
