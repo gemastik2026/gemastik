@@ -880,6 +880,10 @@ export function buildReceiverQemuArgs(options: {
 }): string[] {
   const overlayPath = requireAbsolutePath(options.overlayPath, "overlayPath");
   const jitSocketPath = requireAbsolutePath(options.jitSocketPath, "jitSocketPath");
+  const consoleLogPath = requireAbsolutePath(
+    path.join(path.dirname(overlayPath), "console.log"),
+    "consoleLogPath",
+  );
   if (!VM_NAME_PATTERN.test(options.spec.vmName)) fail("vmName VM penerima tidak valid");
   return [
     "-machine",
@@ -899,7 +903,7 @@ export function buildReceiverQemuArgs(options: {
     "-monitor",
     "none",
     "-serial",
-    "none",
+    `file:${consoleLogPath}`,
     "-name",
     `guest=${options.spec.vmName}`,
     "-drive",
@@ -1502,6 +1506,7 @@ export function createReceiverLauncherAdapter(
         }
         const egressPidDir = path.join(runDir, "egress-pids");
         mkdirSync(egressPidDir, { mode: 0o700 });
+        writeFileSync(path.join(runDir, "console.log"), "", { mode: 0o600 });
         const qemuEnv: NodeJS.ProcessEnv = {
           ...env,
           GEMASTIK_EGRESS_ALLOWLIST: config.egressAllowlistPath,
