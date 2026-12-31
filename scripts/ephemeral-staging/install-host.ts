@@ -1084,7 +1084,14 @@ function writeConfigsIfMissing(
     ],
     [
       "broker.env",
-      ["# GEMASTIK_BROKER_SIGNING_KEY=", "# GEMASTIK_VERIFIER_APP_FILE=", ""].join("\n"),
+      [
+        "# GEMASTIK_BROKER_SIGNING_KEY=",
+        "# GEMASTIK_VERIFIER_APP_FILE=",
+        `DOCKER_HOST=unix:///run/user/${String(layout.uid ?? process.getuid?.() ?? 0)}/docker.sock`,
+        `GEMASTIK_RUNTIME_GID=${String(layout.uid ?? process.getuid?.() ?? 0)}`,
+        `GEMASTIK_RUNTIME_UID=${String(layout.uid ?? process.getuid?.() ?? 0)}`,
+        "",
+      ].join("\n"),
     ],
   ];
   for (const [name, content] of envFiles) {
