@@ -18,6 +18,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { resolveHostLayout } from "./host-layout.ts";
+import { loadPreviewEgressAllowlist } from "./preview-egress.ts";
 import type { HostLayout } from "./host-layout.ts";
 import {
   appendJournalEntry,
@@ -933,7 +934,22 @@ function writeConfigsIfMissing(
   nodeBinary: string,
   version: string,
   installationId: string,
+  sourceRoot: string,
 ): void {
+  const allowlistFile = path.join(layout.config, "preview-egress-allowlist.json");
+  if (!existsSync(allowlistFile)) {
+    const bundled = path.join(
+      sourceRoot,
+      "infra",
+      "ephemeral-staging",
+      "config",
+      "preview-egress-allowlist.json",
+    );
+    if (!existsSync(bundled)) {
+      throw new Error("Allowlist egress preview bawaan tidak ditemukan");
+    }
+    atomicWriteJson(allowlistFile, loadPreviewEgressAllowlist(bundled), 0o600);
+  }
   for (const [name, value] of Object.entries(previewConfigTemplates(layout, nodeBinary))) {
     const file = path.join(layout.config, name);
     if (!existsSync(file)) atomicWriteJson(file, value, 0o600);
@@ -1126,7 +1142,7 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     throw error;
   }
   activateCurrentLink(layout, releaseDir);
-  writeConfigsIfMissing(layout, nodeBinary, version, installationId);
+  writeConfigsIfMissing(layout, nodeBinary, version, installationId, sourceRoot);
   writeFixedCommands(layout, nodeBinary);
   installSystemdUnits(sourceRoot, layout);
   if (options.workflowPublicKey !== undefined) {

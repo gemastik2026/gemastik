@@ -81,6 +81,13 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
   const root = mkdtempSync(path.join(tmpdir(), "preview-runtime-adapter-"));
   const stateRoot = path.join(root, "state");
   mkdirSync(stateRoot, { recursive: true });
+  const egressConfigDir = path.join(root, "config");
+  mkdirSync(egressConfigDir, { recursive: true });
+  writeFileSync(
+    path.join(egressConfigDir, "preview-egress-allowlist.json"),
+    JSON.stringify({ schemaVersion: 1, allow: [{ host: "registry.npmjs.org", port: 443 }] }),
+    "utf8",
+  );
   const qemuBinary = path.join(root, "qemu-system-x86_64");
   const guestImage = path.join(root, "guest.qcow2");
   writeFileSync(qemuBinary, QEMU_CONTENT, "utf8");
@@ -175,6 +182,10 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     startChannelBridge: ({ listenUrl }) =>
       Promise.resolve({ target: listenUrl, close: () => Promise.resolve() }),
     startAiGateway: () => Promise.resolve({ close: () => Promise.resolve() }),
+    startEgressControl: ({ sealFile }) => {
+      writeFileSync(sealFile, "sealed\\n", "utf8");
+      return Promise.resolve({ seal: () => undefined, close: () => Promise.resolve() });
+    },
     sourceProvider: ({ workspaceDir }) => {
       const archivePath = path.join(workspaceDir, "source.tar");
       writeFileSync(archivePath, "source-uji", "utf8");
@@ -300,7 +311,13 @@ void test("spesifikasi VM preview dan argumen QEMU mempertahankan isolasi serta 
     assert.match(joined, /preview-manifest-sha256,string=b{64}/);
     assert.doesNotMatch(joined, /file=.*guest\.qcow2.*if=virtio/);
     assert.match(joined, /-machine q35,accel=kvm/);
-    assert.match(joined, /-nic user,model=virtio-net-pci,restrict=off/);
+    assert.match(
+      joined,
+      /-netdev user,id=preview-net,restrict=on,guestfwd=tcp:10\.0\.2\.100:3128-cmd:/,
+    );
+    assert.match(joined, /-device virtio-net-pci,netdev=preview-net/);
+    assert.match(joined, /preview-build-control/);
+    assert.doesNotMatch(joined, /restrict=off/);
     assert.match(joined, /-sandbox on(?: |$)/);
     assert.match(joined, /-boot order=c/);
     assert.match(joined, /bootindex=0,serial=gemastik-root/);

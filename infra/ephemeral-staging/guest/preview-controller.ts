@@ -1,5 +1,14 @@
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  writeSync,
+} from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { promisify } from "node:util";
@@ -17,6 +26,42 @@ const logProgress = (message: string): void => {
 };
 const DEFAULT_BOOTSTRAP_FILE = "/run/gemastik-preview/bootstrap.json";
 const RUNTIME_ROOT = "/run/gemastik-preview";
+const BUILD_EGRESS_CONTROL = "/dev/virtio-ports/preview-build-control";
+const BUILD_PROXY_URL = "http://10.0.2.100:3128";
+const BUILD_NO_PROXY = "localhost,127.0.0.1,::1,10.0.2.100,172.17.0.1,host.docker.internal";
+
+async function sealBuildEgress(): Promise<void> {
+  if (!existsSync(BUILD_EGRESS_CONTROL)) {
+    throw new Error("Kanal kontrol egress build tidak tersedia");
+  }
+  const fd = openSync(BUILD_EGRESS_CONTROL, constants.O_RDWR | constants.O_NONBLOCK);
+  try {
+    writeSync(fd, "BUILD_DONE\n");
+    const deadline = Date.now() + 60_000;
+    const buffer = Buffer.alloc(1024);
+    let pending = "";
+    while (Date.now() < deadline) {
+      let bytes = 0;
+      try {
+        bytes = readSync(fd, buffer, 0, buffer.length, null);
+      } catch (error) {
+        const code =
+          typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+        if (code !== "EAGAIN" && code !== "EWOULDBLOCK") throw error;
+      }
+      if (bytes > 0) {
+        pending += buffer.subarray(0, bytes).toString("utf8");
+        for (const line of pending.split("\n")) {
+          if (line.trim() === "SEALED") return;
+        }
+      }
+      await sleep(100);
+    }
+    throw new Error("Konfirmasi SEALED egress build timeout");
+  } finally {
+    closeSync(fd);
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -98,16 +143,30 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
   }
   const buildEnv = {
     ...process.env,
+    HTTP_PROXY: BUILD_PROXY_URL,
+    HTTPS_PROXY: BUILD_PROXY_URL,
+    http_proxy: BUILD_PROXY_URL,
+    https_proxy: BUILD_PROXY_URL,
+    NO_PROXY: BUILD_NO_PROXY,
+    no_proxy: BUILD_NO_PROXY,
     COMPOSE_BAKE: "false",
     COMPOSE_PARALLEL_LIMIT: "1",
     DOCKER_BUILDKIT: "1",
     BUILDKIT_PROGRESS: "plain",
   };
+  const proxyBuildArgs = [
+    `HTTP_PROXY=${BUILD_PROXY_URL}`,
+    `HTTPS_PROXY=${BUILD_PROXY_URL}`,
+    `http_proxy=${BUILD_PROXY_URL}`,
+    `https_proxy=${BUILD_PROXY_URL}`,
+    `NO_PROXY=${BUILD_NO_PROXY}`,
+    `no_proxy=${BUILD_NO_PROXY}`,
+  ].flatMap((entry) => ["--build-arg", entry]);
   try {
     for (const service of buildableServices) {
       logProgress(`build ${service}`);
       try {
-        await execFileAsync("docker", [...baseArgs, "build", service], {
+        await execFileAsync("docker", [...baseArgs, "build", ...proxyBuildArgs, service], {
           env: buildEnv,
           timeout: 60 * 60 * 1000,
           maxBuffer: 64 * 1024 * 1024,
@@ -125,7 +184,9 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
         maxBuffer: 16 * 1024 * 1024,
       });
     }
-    logProgress("build selesai; menjalankan compose");
+    logProgress("build selesai; mencabut egress build");
+    await sealBuildEgress();
+    logProgress("egress build tercabut; menjalankan compose");
     try {
       await execFileAsync(
         "docker",

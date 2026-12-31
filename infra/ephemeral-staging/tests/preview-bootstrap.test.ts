@@ -117,6 +117,9 @@ void test("skrip guest preview menyediakan image builder, init, controller, dan 
   assert.match(init, /preview-seed\.ts/);
   assert.match(init, /preview-ai-relay\.ts/);
   assert.match(init, /preview-ai-http/);
+  assert.match(init, /preview-build-control/);
+  assert.match(init, /10\.0\.2\.100:3128/);
+  assert.doesNotMatch(init, /10\.0\.2\.3/);
   const compose = readFileSync(
     fileURLToPath(new URL("../guest/compose.preview.yml", import.meta.url)),
     "utf8",
