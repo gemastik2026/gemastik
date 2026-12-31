@@ -124,6 +124,8 @@ printf '%s\n' \
   > "$MNT/etc/udev/rules.d/71-gemastik-preview-ports.rules"
 
 echo "== install docker engine in guest =="
+rm -f "$MNT/etc/resolv.conf"
+cp /etc/resolv.conf "$MNT/etc/resolv.conf"
 chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get update
 chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 jq
 chroot "$MNT" systemctl enable docker.service
