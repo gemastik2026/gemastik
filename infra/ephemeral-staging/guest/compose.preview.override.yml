@@ -1,0 +1,37 @@
+services:
+  lightrag-adapter:
+    depends_on: !override
+      lightrag-postgres:
+        condition: service_healthy
+    volumes: !override
+      - "${AI_PLANE_HOME}/data/index-slots/${AI_PLANE_INDEX_SLOT}/lightrag:/var/lib/lightrag"
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
+      - "ai-inference:host-gateway"
+      - "mineru-api:host-gateway"
+  platform-api:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  platform-knowledge-worker:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  platform-attachment-worker:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  platform-scraping-worker:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
+  platform-web:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
+    networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
