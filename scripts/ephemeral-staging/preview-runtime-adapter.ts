@@ -537,7 +537,7 @@ export function buildPreviewQemuArgs(input: {
     "-monitor",
     "none",
     "-sandbox",
-    "on,observe=all",
+    "on",
     "-drive",
     `file=${spec.overlayPath},format=qcow2,if=virtio,boot=on`,
     "-nic",
