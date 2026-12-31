@@ -58,6 +58,13 @@ void test("environment dispatcher minimal dan memakai state preview user", () =>
   assert.equal(env["GEMASTIK_BROKER_SIGNING_KEY"], undefined);
   const broker = dispatcherEnvironment({ command: "staging-broker", home: "/home/faishal" });
   assert.equal(broker["GEMASTIK_PREVIEW_STATE_ROOT"], undefined);
+  const launcher = dispatcherEnvironment({
+    command: "jit-launcher",
+    home: "/home/faishal",
+    env: { XDG_RUNTIME_DIR: "/run/user/1004" },
+  });
+  assert.equal(launcher["XDG_RUNTIME_DIR"], "/run/user/1004");
+  assert.equal(launcher["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/run/user/1004/bus");
 });
 
 void test("dispatcher menolak rilis hilang atau symlink keluar instalasi tanpa spawn", async () => {
@@ -159,6 +166,60 @@ void test("dispatcher meneruskan stdin ke child tanpa shell dan mengembalikan ko
     assert.deepEqual(call.args.slice(1), ["staging-reserve"]);
     assert.match(call.args[0] ?? "", /preview-cli\.ts$/);
     assert.equal(outputText, "ok");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("dispatcher menjalankan jit-launcher dalam scope user untuk cgroup terdelegasi", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "ssh-dispatcher-"));
+  try {
+    const home = path.join(root, "home");
+    const release = path.join(home, ".gemastik", "releases", "v1");
+    const scriptDir = path.join(release, "lib", "scripts", "ephemeral-staging");
+    mkdirSync(scriptDir, { recursive: true });
+    writeFileSync(path.join(scriptDir, "broker-entry.ts"), "export {};\n");
+    symlinkSync(
+      release,
+      path.join(home, ".gemastik", "current"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    const calls: Array<{
+      command: string;
+      args: readonly string[];
+      options: DispatcherSpawnOptions;
+    }> = [];
+    const code = await runSshDispatcher({
+      originalCommand: "~/.gemastik/bin/jit-launcher",
+      home,
+      env: { XDG_RUNTIME_DIR: "/run/user/1004" },
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      spawnProcess: (command, args, options) => {
+        calls.push({ command, args, options });
+        const child = new FakeChildProcess();
+        setImmediate(() => {
+          child.emit("close", 0, null);
+        });
+        return child;
+      },
+    });
+    assert.equal(code, 0);
+    assert.equal(calls.length, 1);
+    const call = calls[0];
+    assert.ok(call);
+    assert.equal(call.command, "/usr/bin/systemd-run");
+    assert.deepEqual(call.args.slice(0, 5), [
+      "--user",
+      "--scope",
+      "--quiet",
+      "--",
+      process.execPath,
+    ]);
+    assert.match(call.args[5] ?? "", /broker-entry\.ts$/);
+    assert.equal(call.args[6], "jit-launcher");
+    assert.equal(call.options.env["XDG_RUNTIME_DIR"], "/run/user/1004");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
