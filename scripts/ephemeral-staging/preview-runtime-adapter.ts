@@ -887,6 +887,26 @@ function sleepDefault(ms: number): Promise<void> {
   });
 }
 
+function sleepAbortable(
+  ms: number,
+  signal: AbortSignal | undefined,
+  fallback: (ms: number) => Promise<void>,
+): Promise<void> {
+  if (signal === undefined) return fallback(ms);
+  if (signal.aborted) return Promise.reject(new Error("Provisioning preview dibatalkan"));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new Error("Provisioning preview dibatalkan"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export function createIsolatedPreviewRuntimeAdapter(
   options: IsolatedPreviewRuntimeOptions,
 ): PreviewRuntimeAdapter {
@@ -1014,6 +1034,22 @@ export function createIsolatedPreviewRuntimeAdapter(
           failureReason: "Runtime preview hanya untuk sesi preview",
         };
       }
+      const signal = input.signal;
+      const throwIfAborted = (): void => {
+        if (signal?.aborted === true) {
+          throw new Error("Provisioning preview dibatalkan");
+        }
+      };
+      if (signal?.aborted === true) {
+        return {
+          ok: false,
+          platformHealthy: false,
+          ppidHealthy: false,
+          ingressIdentityVerified: false,
+          failureReason: "Provisioning preview dibatalkan",
+          residue: [],
+        };
+      }
       const snapshot = readPreviewHostLock(config.stateRoot);
       if (
         !existsSync(input.hostLock.lockFile) ||
@@ -1072,12 +1108,14 @@ export function createIsolatedPreviewRuntimeAdapter(
           createdAt: now().toISOString(),
         };
         writeMarker(spec.runtimeDir, marker);
+        throwIfAborted();
         await createOverlay({
           baseImage: config.guestImage,
           overlayPath: spec.overlayPath,
           qemuImgBinary: config.qemuImgBinary,
           diskGiB: input.contract.vmProfile.diskGiB,
         });
+        throwIfAborted();
         if (!existsSync(spec.overlayPath)) throw new Error("Overlay disk preview gagal dibuat");
         const source = await sourceProvider({
           repository: input.session.repository,
@@ -1087,6 +1125,7 @@ export function createIsolatedPreviewRuntimeAdapter(
         });
         let seed: PreviewSeedDiskResult;
         try {
+          throwIfAborted();
           seed = await createSeedDisk({
             contract: input.contract,
             repository: input.session.repository,
@@ -1101,6 +1140,7 @@ export function createIsolatedPreviewRuntimeAdapter(
         } finally {
           await source.cleanup().catch(() => undefined);
         }
+        throwIfAborted();
         const allowlistFile = egressAllowlistFile(config);
         try {
           loadPreviewEgressAllowlist(allowlistFile);
@@ -1130,6 +1170,7 @@ export function createIsolatedPreviewRuntimeAdapter(
         }
         spawnPid = spawned.pid;
         writeMarker(spec.runtimeDir, { ...marker, pid: spawned.pid });
+        throwIfAborted();
         const bridgeKey = `${String(input.session.id)}:${String(input.session.generation)}`;
         const egressControl = await startEgressControl({
           socketPath: buildControlSocketPath(spec),
@@ -1138,6 +1179,7 @@ export function createIsolatedPreviewRuntimeAdapter(
           readyTimeoutMs: config.readinessTimeoutMs,
         });
         egressControls.set(bridgeKey, egressControl);
+        throwIfAborted();
         const platformBridge = await startChannelBridge({
           channelSocketPath: spec.network.privateHttpChannel.platformSocketPath,
           listenUrl: config.platformTarget,
@@ -1154,6 +1196,7 @@ export function createIsolatedPreviewRuntimeAdapter(
         bridges.set(bridgeKey, { platform: platformBridge, ppid: ppidBridge });
         platformTarget = platformBridge.target;
         ppidTarget = ppidBridge.target;
+        throwIfAborted();
         const aiGateway = await startAiGateway({
           channelSocketPath: spec.network.privateHttpChannel.aiSocketPath,
           sessionId: input.session.id,
@@ -1166,8 +1209,10 @@ export function createIsolatedPreviewRuntimeAdapter(
           requestTimeoutMs: config.aiRequestTimeoutMs,
         });
         aiGateways.set(bridgeKey, aiGateway);
+        throwIfAborted();
         const deadline = now().getTime() + config.readinessTimeoutMs;
         for (;;) {
+          throwIfAborted();
           if (!processController.isAlive(spawned.pid)) {
             throw new Error("QEMU preview berhenti sebelum siap");
           }
@@ -1187,6 +1232,7 @@ export function createIsolatedPreviewRuntimeAdapter(
             };
           }
           if (probe.platformHealthy && probe.ppidHealthy && probe.ingressIdentityVerified) {
+            throwIfAborted();
             if (!existsSync(egressSealFile(spec))) {
               throw new Error("Egress build preview belum dicabut sebelum runtime dimulai");
             }
@@ -1211,7 +1257,7 @@ export function createIsolatedPreviewRuntimeAdapter(
               residue,
             };
           }
-          await sleep(config.probeIntervalMs);
+          await sleepAbortable(config.probeIntervalMs, signal, sleep);
         }
       } catch (error) {
         const residue = await cleanupFailedStart(
