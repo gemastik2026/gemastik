@@ -248,6 +248,8 @@ void test("environment preview memakai hostname aktual, credential unik, dan mem
     assert.equal(first.env["ENVIRONMENT"], "preview");
     assert.equal(first.env["APP_URL"], "https://pr-142.preview.example.com");
     assert.equal(first.env["PPID_APP_URL"], "https://ppid-pr-142.preview.example.com");
+    assert.equal(first.env["TRUSTED_ORIGIN"], "https://pr-142.preview.example.com");
+    assert.equal(first.env["CORS_ORIGINS"], "https://ppid-pr-142.preview.example.com");
     assert.equal(
       first.env["AUTH_CALLBACK_URL"],
       "https://pr-142.preview.example.com/api/auth/callback",
@@ -257,8 +259,14 @@ void test("environment preview memakai hostname aktual, credential unik, dan mem
       "https://pr-142.preview.example.com/api/attachments",
     );
     assert.equal(first.env["MCP_IFRAME_ORIGINS"], "https://pr-142.preview.example.com");
-    assert.equal(first.env["COOKIE_DOMAIN"], "pr-142.preview.example.com");
+    assert.equal(first.env["COOKIE_DOMAIN"], "");
+    assert.equal(first.env["COOKIE_SECURE"], "true");
+    assert.equal(first.env["COOKIE_SAMESITE"], "strict");
+    assert.equal(first.env["DUKCAPIL_COOKIE_DOMAIN"], "");
+    assert.equal(first.env["DPMPTSP_COOKIE_DOMAIN"], "");
     assert.match(first.env["COOKIE_PREFIX"] ?? "", /^__Host-preview_pr_142_/);
+    assert.match(first.env["SESSION_COOKIE_NAME"] ?? "", /^__Host-preview_pr_142_/);
+    assert.match(first.env["CITIZEN_COOKIE_NAME"] ?? "", /^__Host-preview_pr_142_/);
     assert.notEqual(first.uniqueNames.database, second.uniqueNames.database);
     assert.notEqual(first.uniqueNames.bucket, second.uniqueNames.bucket);
     assert.notEqual(first.env["POSTGRES_PASSWORD"], second.env["POSTGRES_PASSWORD"]);

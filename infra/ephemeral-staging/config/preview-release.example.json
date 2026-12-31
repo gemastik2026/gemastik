@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "stateRoot": "/var/lib/gemastik-ephemeral",
+  "workRoot": "/srv/ephemeral-staging/previews",
+  "backupRoot": "/var/backups/gemastik-preview",
+  "releaseStateFile": "/var/lib/gemastik-ephemeral/release-state.json",
+  "allowedTargetRoots": [
+    "/opt/gemastik-ephemeral",
+    "/etc/gemastik-ephemeral",
+    "/etc/systemd/system"
+  ],
+  "services": {
+    "supervisor": "gemastik-supervisor.service",
+    "edge": ["gemastik-preview-webhook.service", "gemastik-preview-proxy.service"],
+    "ingress": ["gemastik-preview-cloudflared.service"]
+  },
+  "cleanupCommand": [
+    "/opt/node22.24.0/bin/node",
+    "/opt/gemastik-ephemeral/lib/preview-release-cleanup.ts"
+  ],
+  "schedulerProcessPattern": "preview-supervisor.ts"
+}
