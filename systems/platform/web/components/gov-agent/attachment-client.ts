@@ -2,7 +2,16 @@ import { z } from "zod";
 
 const uploadIntentSchema = z.object({
   attachmentId: z.string(),
-  uploadUrl: z.string(),
+  uploadUrl: z
+    .string()
+    .refine(
+      (value) =>
+        value.startsWith("/api/gov-agent/conversations/") &&
+        value.endsWith("/content") &&
+        !value.includes("//"),
+      "uploadUrl wajib melalui origin Platform",
+    ),
+  expiresAt: z.string().optional(),
 });
 const attachmentStatusSchema = z.object({
   transportState: z.string(),
@@ -55,8 +64,20 @@ export function uploadFile(
   signal?: AbortSignal,
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
+    const targetUrl =
+      uploadUrl.startsWith("/api/gov-agent/conversations/") &&
+      uploadUrl.endsWith("/content") &&
+      !uploadUrl.includes("//")
+        ? uploadUrl
+        : null;
+    if (targetUrl === null) {
+      reject(new Error("UPLOAD_URL_FORBIDDEN"));
+      return;
+    }
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", uploadUrl);
+    xhr.open("PUT", targetUrl);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
 
     xhr.upload.addEventListener("progress", (event) => {
       if (event.lengthComputable && onProgress) {

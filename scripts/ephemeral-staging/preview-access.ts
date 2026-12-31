@@ -275,6 +275,9 @@ export function buildPreviewEnvironment(input: PreviewEnvironmentInput): Preview
     ATTACHMENT_BASE_URL: `${platformUrl}/api/attachments`,
     ATTACHMENT_PUBLIC_URL: `${platformUrl}/api/attachments`,
     MCP_IFRAME_ORIGINS: platformUrl,
+    PLATFORM_MCP_AGGREGATE_DEV: "false",
+    MCP_INTERNAL_ALLOWED_ENDPOINTS:
+      "http://ppid-mcp-server:8001/mcp,http://dukcapil-mcp-server:8101/mcp,http://dpmptsp-mcp-server:8201/mcp",
     COOKIE_SECURE: "true",
     COOKIE_SAME_SITE: "lax",
     COOKIE_DOMAIN: input.platformHostname,
