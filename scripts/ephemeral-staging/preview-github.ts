@@ -378,10 +378,7 @@ export function verifyWorkflowRunValidation(
   }
   const check = contract.requiredChecks.find(
     (entry) =>
-      entry.kind === "workflow_run" &&
-      entry.workflowName === name &&
-      entry.workflowPath === path &&
-      entry.event === event,
+      entry.kind === "workflow_run" && entry.workflowPath === path && entry.event === event,
   );
   if (!check || check.kind !== "workflow_run") {
     return { ok: false, reason: "Workflow tidak termasuk pemeriksaan yang diharapkan" };
@@ -424,6 +421,12 @@ export function verifyWorkflowRunValidation(
     return { ok: false, reason: "Kandidat workflow tidak cocok dengan PR staging" };
   }
   const prNumber = pr["number"];
+  if (typeof prNumber === "number" && Number.isSafeInteger(prNumber) && prNumber > 0) {
+    const expectedTitle = `${check.runTitlePrefix} #${String(prNumber)}`;
+    if (typeof displayTitle !== "string" || displayTitle !== expectedTitle) {
+      return { ok: false, reason: "Judul workflow bukan validasi kandidat" };
+    }
+  }
   const base = pr["base"];
   const baseSha = isRecord(base) ? base["sha"] : null;
   if (

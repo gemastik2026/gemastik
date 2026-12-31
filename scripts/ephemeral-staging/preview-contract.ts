@@ -25,7 +25,7 @@ function parseRepositoryPermission(value: unknown): RepositoryPermission | null 
 export interface WorkflowRunCheckSpec {
   kind: "workflow_run";
   name: string;
-  workflowName: string;
+  runTitlePrefix: string;
   workflowPath: string;
   event: "pull_request" | "workflow_run";
   publisherId: number;
@@ -179,7 +179,15 @@ function parseRequiredChecks(value: unknown): RequiredCheckSpec[] {
     if (kind === "workflow_run") {
       assertExactKeys(
         record,
-        ["kind", "name", "workflowName", "workflowPath", "event", "publisherId", "publisherLogin"],
+        [
+          "kind",
+          "name",
+          "runTitlePrefix",
+          "workflowPath",
+          "event",
+          "publisherId",
+          "publisherLogin",
+        ],
         "requiredChecks",
       );
       const event = requireString(record["event"], "requiredChecks.event");
@@ -193,7 +201,7 @@ function parseRequiredChecks(value: unknown): RequiredCheckSpec[] {
       checks.push({
         kind: "workflow_run",
         name: requireString(record["name"], "requiredChecks.name"),
-        workflowName: requireString(record["workflowName"], "requiredChecks.workflowName"),
+        runTitlePrefix: requireString(record["runTitlePrefix"], "requiredChecks.runTitlePrefix"),
         workflowPath,
         event,
         publisherId: requirePositiveInteger(record["publisherId"], "requiredChecks.publisherId"),
