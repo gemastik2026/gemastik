@@ -530,6 +530,8 @@ export function buildPreviewQemuArgs(input: {
     "-m",
     String(spec.memoryMiB),
     "-no-reboot",
+    "-boot",
+    "order=c",
     "-display",
     "none",
     "-serial",
