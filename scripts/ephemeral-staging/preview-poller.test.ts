@@ -401,3 +401,142 @@ void test("trusted-quality-policy diverifikasi sebagai commit status dan base be
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+void test("poller memilih run validasi terbaru dan run cancelled lama tidak menimpa sukses", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "preview-poller-runs-"));
+  const clock = { value: new Date("2026-01-01T00:00:00Z") };
+  const queue = new PreviewQueueStore({ stateRoot: root, now: () => clock.value });
+  const api = new FakePollerApi();
+  const makeRun = (
+    id: number,
+    runNumber: number,
+    conclusion: string | null,
+    status = "completed",
+  ): Record<string, unknown> => ({
+    action: status === "completed" ? "completed" : "in_progress",
+    repository: { id: REPO_ID, full_name: REPO },
+    app: { id: 15368, slug: "github-actions" },
+    workflow_run: {
+      id,
+      run_number: runNumber,
+      run_attempt: 1,
+      name: "Validasi PR #142",
+      display_title: "Validasi PR #142",
+      path: ".github/workflows/pr.yml",
+      event: "pull_request",
+      status,
+      conclusion,
+      head_sha: SHA_A,
+      html_url: `https://github.com/${REPO}/actions/runs/${String(id)}`,
+      repository: { id: REPO_ID, full_name: REPO },
+      head_repository: { id: REPO_ID, full_name: REPO },
+      pull_requests: [{ number: 142, head: { sha: SHA_A }, base: { sha: BASE, ref: "staging" } }],
+    },
+  });
+  const successRun = makeRun(52830800373, 163, "success");
+  const cancelledOld = makeRun(52830799369, 161, "cancelled");
+  const cancelledOlder = makeRun(52830799068, 160, "cancelled");
+  const status: GitHubCommitStatus = {
+    context: "trusted-quality-policy",
+    state: "success",
+    sha: SHA_A,
+    creatorId: 41898282,
+    creatorLogin: "github-actions[bot]",
+    targetUrl: `https://github.com/${REPO}/actions/runs/900?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
+    description: "lolos",
+    updatedAt: "2026-01-01T00:01:30Z",
+  };
+  try {
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    clock.value = new Date("2026-01-01T00:01:00Z");
+    api.comments = [comment(60, "/preview", "2026-01-01T00:01:10Z")];
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    for (const runs of [
+      [successRun, cancelledOld, cancelledOlder],
+      [cancelledOld, successRun, cancelledOlder],
+      [cancelledOld, cancelledOlder, successRun],
+    ]) {
+      api.runs = runs;
+      api.statuses = [status];
+      const result = await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+      assert.equal(result.validationsRecorded >= 2, true);
+      const subscription = queue.getSubscription(REPO_ID, 142);
+      assert.equal(subscription?.candidateState, "ci_passed");
+      assert.equal(subscription.failureReason, null);
+    }
+    const events = JSON.stringify(queue.listEvents(50));
+    assert.match(events, /52830800373/);
+    assert.doesNotMatch(events, /52830799369/);
+  } finally {
+    queue.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("poller menahan kelulusan untuk run terbaru yang gagal, cancelled, atau masih berjalan", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "preview-poller-latest-"));
+  const clock = { value: new Date("2026-01-01T00:00:00Z") };
+  const queue = new PreviewQueueStore({ stateRoot: root, now: () => clock.value });
+  const api = new FakePollerApi();
+  const makeRun = (
+    id: number,
+    runNumber: number,
+    conclusion: string | null,
+    status = "completed",
+  ): Record<string, unknown> => ({
+    action: status === "completed" ? "completed" : "in_progress",
+    repository: { id: REPO_ID, full_name: REPO },
+    app: { id: 15368, slug: "github-actions" },
+    workflow_run: {
+      id,
+      run_number: runNumber,
+      run_attempt: 1,
+      name: "Validasi PR #142",
+      display_title: "Validasi PR #142",
+      path: ".github/workflows/pr.yml",
+      event: "pull_request",
+      status,
+      conclusion,
+      head_sha: SHA_A,
+      html_url: `https://github.com/${REPO}/actions/runs/${String(id)}`,
+      repository: { id: REPO_ID, full_name: REPO },
+      head_repository: { id: REPO_ID, full_name: REPO },
+      pull_requests: [{ number: 142, head: { sha: SHA_A }, base: { sha: BASE, ref: "staging" } }],
+    },
+  });
+  try {
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    clock.value = new Date("2026-01-01T00:01:00Z");
+    api.comments = [comment(70, "/preview", "2026-01-01T00:01:10Z")];
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    api.runs = [makeRun(600, 200, "success"), makeRun(601, 201, "failure")];
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "ci_failed");
+    assert.match(queue.getSubscription(REPO_ID, 142)?.failureReason ?? "", /failure/);
+  } finally {
+    queue.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+  const root2 = mkdtempSync(path.join(tmpdir(), "preview-poller-running-"));
+  const clock2 = { value: new Date("2026-01-01T00:00:00Z") };
+  const queue2 = new PreviewQueueStore({ stateRoot: root2, now: () => clock2.value });
+  const api2 = new FakePollerApi();
+  try {
+    await pollPreviewGitHub({ contract: CONTRACT, queue: queue2, api: api2, now: clock2.value });
+    clock2.value = new Date("2026-01-01T00:01:00Z");
+    api2.comments = [comment(71, "/preview", "2026-01-01T00:01:10Z")];
+    await pollPreviewGitHub({ contract: CONTRACT, queue: queue2, api: api2, now: clock2.value });
+    api2.runs = [makeRun(600, 200, "success"), makeRun(602, 202, null, "in_progress")];
+    const result = await pollPreviewGitHub({
+      contract: CONTRACT,
+      queue: queue2,
+      api: api2,
+      now: clock2.value,
+    });
+    assert.equal(result.validationsRecorded, 0);
+    assert.equal(queue2.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
+  } finally {
+    queue2.close();
+    rmSync(root2, { recursive: true, force: true });
+  }
+});

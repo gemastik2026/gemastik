@@ -9,6 +9,7 @@ import type {
   PreviewContract,
   RepositoryPermission,
   RequiredCheckSpec,
+  WorkflowRunCheckSpec,
 } from "./preview-contract.ts";
 import { PreviewError } from "./preview-queue.ts";
 import type {
@@ -331,23 +332,36 @@ function extractPublisher(record: Record<string, unknown>): { id: number; login:
   return null;
 }
 
-export function verifyWorkflowRunValidation(
+export interface WorkflowRunValidationCandidate {
+  check: WorkflowRunCheckSpec;
+  repositoryId: number;
+  repository: string;
+  prNumber: number;
+  headSha: string;
+  baseSha: string;
+  runUrl: string | undefined;
+  completed: boolean;
+  conclusion: string | null;
+  runNumber: number;
+  runAttempt: number;
+  runId: number;
+}
+
+function optionalNonNegativeInteger(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+export function inspectWorkflowRunValidation(
   contract: PreviewContract,
   payload: Record<string, unknown>,
-): { ok: true; outcome: PreviewValidationOutcome } | { ok: false; reason: string } {
+): { ok: true; candidate: WorkflowRunValidationCandidate } | { ok: false; reason: string } {
   const action = payload["action"];
-  if (action !== "completed") return { ok: false, reason: "Workflow belum selesai" };
-  const displayTitle = isRecord(payload["workflow_run"])
-    ? payload["workflow_run"]["display_title"]
-    : null;
-  if (typeof displayTitle === "string" && displayTitle.startsWith("Metadata PR ")) {
-    return { ok: false, reason: "Workflow metadata PR bukan validasi kandidat" };
-  }
   const repository = payload["repository"];
   const workflowRun = payload["workflow_run"];
   if (!isRecord(repository) || !isRecord(workflowRun)) {
     return { ok: false, reason: "Payload workflow_run tidak lengkap" };
   }
+  const displayTitle = workflowRun["display_title"];
   const repositoryId = repository["id"];
   const repositoryName = repository["full_name"];
   if (
@@ -365,7 +379,7 @@ export function verifyWorkflowRunValidation(
   const name = workflowRun["name"];
   const path = workflowRun["path"];
   const event = workflowRun["event"];
-  const conclusion = workflowRun["conclusion"];
+  const conclusionRaw = workflowRun["conclusion"];
   const headSha = workflowRun["head_sha"];
   if (
     typeof name !== "string" ||
@@ -421,12 +435,6 @@ export function verifyWorkflowRunValidation(
     return { ok: false, reason: "Kandidat workflow tidak cocok dengan PR staging" };
   }
   const prNumber = pr["number"];
-  if (typeof prNumber === "number" && Number.isSafeInteger(prNumber) && prNumber > 0) {
-    const expectedTitle = `${check.runTitlePrefix} #${String(prNumber)}`;
-    if (typeof displayTitle !== "string" || displayTitle !== expectedTitle) {
-      return { ok: false, reason: "Judul workflow bukan validasi kandidat" };
-    }
-  }
   const base = pr["base"];
   const baseSha = isRecord(base) ? base["sha"] : null;
   if (
@@ -438,31 +446,64 @@ export function verifyWorkflowRunValidation(
   ) {
     return { ok: false, reason: "Nomor atau SHA PR tidak valid" };
   }
+  const expectedTitle = `${check.runTitlePrefix} #${String(prNumber)}`;
+  if (typeof displayTitle !== "string" || displayTitle !== expectedTitle) {
+    return { ok: false, reason: "Judul workflow bukan validasi kandidat" };
+  }
+  const status = workflowRun["status"];
+  const completed = action === "completed" && (status === undefined || status === "completed");
+  const conclusion = typeof conclusionRaw === "string" ? conclusionRaw : null;
   const runUrlRaw = workflowRun["html_url"];
   const runUrl =
     typeof runUrlRaw === "string" && /^https:\/\/github\.com\//.test(runUrlRaw)
       ? runUrlRaw
       : undefined;
-  const passed = conclusion === "success";
-  const failureReason = passed
-    ? undefined
-    : `Workflow ${check.name} selesai dengan status ${typeof conclusion === "string" ? conclusion : "tidak diketahui"}`;
   return {
     ok: true,
-    outcome: {
+    candidate: {
       check,
-      passed,
       repositoryId,
       repository: repositoryName,
       prNumber,
       headSha,
       baseSha,
-      failureReason,
       runUrl,
+      completed,
+      conclusion,
+      runNumber: optionalNonNegativeInteger(workflowRun["run_number"]),
+      runAttempt: Math.max(1, optionalNonNegativeInteger(workflowRun["run_attempt"])),
+      runId: optionalNonNegativeInteger(workflowRun["id"]),
     },
   };
 }
 
+export function verifyWorkflowRunValidation(
+  contract: PreviewContract,
+  payload: Record<string, unknown>,
+): { ok: true; outcome: PreviewValidationOutcome } | { ok: false; reason: string } {
+  const inspected = inspectWorkflowRunValidation(contract, payload);
+  if (!inspected.ok) return inspected;
+  const candidate = inspected.candidate;
+  if (!candidate.completed) return { ok: false, reason: "Workflow belum selesai" };
+  const passed = candidate.conclusion === "success";
+  const failureReason = passed
+    ? undefined
+    : `Workflow ${candidate.check.name} selesai dengan status ${candidate.conclusion ?? "tidak diketahui"}`;
+  return {
+    ok: true,
+    outcome: {
+      check: candidate.check,
+      passed,
+      repositoryId: candidate.repositoryId,
+      repository: candidate.repository,
+      prNumber: candidate.prNumber,
+      headSha: candidate.headSha,
+      baseSha: candidate.baseSha,
+      failureReason,
+      runUrl: candidate.runUrl,
+    },
+  };
+}
 export interface GitHubCommitStatus {
   context: string;
   state: string;
@@ -1452,7 +1493,7 @@ export function createFetchPreviewGitHubApi(options: {
           ? run["repository"]
           : { full_name: repository };
         payloads.push({
-          action: "completed",
+          action: run["status"] === "completed" ? "completed" : "in_progress",
           repository: runRepository,
           app: isRecord(run["app"]) ? run["app"] : { id: 15368, slug: "github-actions" },
           workflow_run: run,
