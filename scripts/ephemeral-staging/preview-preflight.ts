@@ -87,6 +87,20 @@ export function evaluatePreviewPreflight(input: {
       : "image digest tidak cocok",
   });
   checks.push({
+    name: "dependency:disk",
+    ok: input.facts.dependencyDiskReadable,
+    detail: input.facts.dependencyDiskReadable
+      ? "disk dependensi terbaca"
+      : "disk dependensi tidak tersedia",
+  });
+  checks.push({
+    name: "dependency:manifest",
+    ok: input.facts.dependencyManifestValid,
+    detail: input.facts.dependencyManifestValid
+      ? "manifest dependensi valid"
+      : "manifest dependensi tidak valid",
+  });
+  checks.push({
     name: "disk:free",
     ok: input.facts.freeBytes >= input.minimumFreeBytes,
     detail: `freeBytes=${String(input.facts.freeBytes)} minimum=${String(input.minimumFreeBytes)}`,
