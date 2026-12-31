@@ -107,7 +107,8 @@ apply_seed_disk() {
     --manifest-sha256 "$manifest_digest" \
     --source "$PREVIEW_ROOT/source" \
     --runtime "$RUNTIME_ROOT" \
-    --wrapper "$PREVIEW_ROOT/compose.preview.yml"; then
+    --wrapper "$PREVIEW_ROOT/compose.preview.yml" \
+    --override "$PREVIEW_ROOT/compose.preview.override.yml"; then
     log "seed preview apply failed"
     umount "$SEED_DIR" || true
     return 1

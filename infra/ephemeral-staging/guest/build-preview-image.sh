@@ -89,7 +89,7 @@ fi
 echo "== prepare qcow2 image =="
 rm -f "$BUILD_IMG"
 cp --sparse=always "$BASE_IMG" "$BUILD_IMG"
-qemu-img resize "$BUILD_IMG" 12G
+qemu-img resize "$BUILD_IMG" 60G
 modprobe nbd max_part=8
 qemu-nbd --disconnect "$NBD_DEV" >/dev/null 2>&1 || true
 qemu-nbd --connect="$NBD_DEV" "$BUILD_IMG"
@@ -123,6 +123,7 @@ install -o root -g root -m 0644 "$SCRIPT_DIR/preview-controller.ts" "$MNT/opt/ge
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-seed.ts" "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-dependencies.ts" "$MNT/opt/gemastik-preview/bin/preview-dependencies.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.yml" "$MNT/opt/gemastik-preview/compose.preview.yml"
+install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.override.yml" "$MNT/opt/gemastik-preview/compose.preview.override.yml"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.build.preview.yml" "$MNT/opt/gemastik-preview/compose.build.preview.yml"
 install -d -o root -g root -m 0755 "$MNT/opt/gemastik-preview/dockerfiles"
 install -o root -g root -m 0644 "$SCRIPT_DIR"/dockerfiles/*.Dockerfile "$MNT/opt/gemastik-preview/dockerfiles/"
@@ -178,6 +179,7 @@ test -x "$MNT/opt/gemastik-preview/bin/preview-init.sh"
 test -f "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-dependencies.ts"
 test -f "$MNT/opt/gemastik-preview/compose.preview.yml"
+test -f "$MNT/opt/gemastik-preview/compose.preview.override.yml"
 test -f "$MNT/opt/gemastik-preview/compose.build.preview.yml"
 test -f "$MNT/opt/gemastik-preview/dockerfiles/platform-api.Dockerfile"
 test -f "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
@@ -248,6 +250,7 @@ manifest = {
         "previewSeed": {"path": "/opt/gemastik-preview/bin/preview-seed.ts", "sha256": sha(os.path.join(script_dir, "preview-seed.ts"))},
         "previewDependencies": {"path": "/opt/gemastik-preview/bin/preview-dependencies.ts", "sha256": sha(os.path.join(script_dir, "preview-dependencies.ts"))},
         "previewCompose": {"path": "/opt/gemastik-preview/compose.preview.yml", "sha256": sha(os.path.join(script_dir, "compose.preview.yml"))},
+        "previewComposeOverride": {"path": "/opt/gemastik-preview/compose.preview.override.yml", "sha256": sha(os.path.join(script_dir, "compose.preview.override.yml"))},
         "previewBootstrap": {"path": "/opt/gemastik-preview/bin/preview-bootstrap.ts", "sha256": sha(os.path.join(script_dir, "preview-bootstrap.ts"))},
         "previewController": {"path": "/opt/gemastik-preview/bin/preview-controller.ts", "sha256": sha(os.path.join(script_dir, "preview-controller.ts"))},
         "previewHttpRelay": {"path": "/opt/gemastik-preview/bin/preview-http-relay.ts", "sha256": sha(os.path.join(script_dir, "preview-http-relay.ts"))},
