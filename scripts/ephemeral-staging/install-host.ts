@@ -26,14 +26,7 @@ import {
   saveServerInventory,
 } from "./installation-inventory.ts";
 import type { InstallationAsset, InstallationInventory } from "./installation-inventory.ts";
-import {
-  atomicWriteFile,
-  atomicWriteJson,
-  isRecord,
-  readJsonFile,
-  sha256File,
-  treeSize,
-} from "./util.ts";
+import { atomicWriteFile, atomicWriteJson, isRecord, readJsonFile, sha256File } from "./util.ts";
 
 const VERSION_PATTERN = /^[A-Za-z0-9._+-]{1,128}$/;
 const SKIPPED_NAMES = new Set([
@@ -172,7 +165,7 @@ function assetForPath(input: {
     consumers: input.consumers,
     label: input.installationId,
     installationId: input.installationId,
-    sizeBytes: isDirectory ? treeSize(input.location) : stat.size,
+    sizeBytes: isDirectory ? null : stat.size,
     checksum: isDirectory ? null : sha256File(input.location),
     status: "active",
     state: input.state,
@@ -228,6 +221,144 @@ function recordInstalledAssets(input: {
       }),
     );
   };
+  const managedDirectories: ReadonlyArray<{
+    kind: string;
+    name: string;
+    location: string;
+    functionText: string;
+    cleanupAction: string;
+  }> = [
+    {
+      kind: "install-root",
+      name: "Instalasi Gemastik",
+      location: input.layout.installRoot,
+      functionText: "Akar instalasi milik pengguna",
+      cleanupAction: "hapus isi terkelola lalu direktori instalasi saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "bin",
+      location: input.layout.bin,
+      functionText: "Perintah tetap instalasi",
+      cleanupAction: "hapus perintah dan direktori bin saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "releases",
+      location: input.layout.releases,
+      functionText: "Kumpulan rilis terverifikasi",
+      cleanupAction: "hapus rilis dan direktori releases saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "config",
+      location: input.layout.config,
+      functionText: "Konfigurasi instalasi",
+      cleanupAction: "hapus konfigurasi dan direktori config saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "secrets",
+      location: input.layout.secrets.root,
+      functionText: "Direktori kunci privat milik user",
+      cleanupAction: "hapus kunci dan direktori secrets saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "secrets-nightly",
+      location: input.layout.secrets.nightly,
+      functionText: "Kredensial App verifier nightly",
+      cleanupAction: "hapus kredensial nightly saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "secrets-preview",
+      location: input.layout.secrets.preview,
+      functionText: "Kredensial App preview",
+      cleanupAction: "hapus kredensial preview saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "secrets-tls",
+      location: input.layout.secrets.tls,
+      functionText: "Sertifikat dan kunci TLS preview",
+      cleanupAction: "hapus TLS server saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "state",
+      location: input.layout.state,
+      functionText: "State supervisor, antrean, lock, dan inventaris",
+      cleanupAction: "hapus state dan database antrean saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "queue",
+      location: input.layout.queueDir,
+      functionText: "Direktori antrean preview",
+      cleanupAction: "hapus antrean SQLite beserta WAL saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "runs",
+      location: input.layout.runs,
+      functionText: "Ruang run sementara",
+      cleanupAction: "hapus run yang tersisa lalu direktori runs saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "runs-previews",
+      location: path.join(input.layout.runs, "previews"),
+      functionText: "Ruang runtime preview per sesi",
+      cleanupAction: "hapus runtime preview saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "runs-nightly",
+      location: path.join(input.layout.runs, "nightly"),
+      functionText: "Ruang runtime nightly per run",
+      cleanupAction: "hapus runtime nightly saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "images",
+      location: input.layout.images,
+      functionText: "Image guest dan overlay sementara",
+      cleanupAction: "hapus image milik instalasi saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "cache",
+      location: input.layout.cache,
+      functionText: "Cache tervalidasi milik pengguna",
+      cleanupAction: "hapus cache milik instalasi saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "logs",
+      location: input.layout.logs,
+      functionText: "Log operasi instalasi",
+      cleanupAction: "hapus log instalasi saat decommission",
+    },
+    {
+      kind: "directory",
+      name: "backups",
+      location: input.layout.backups,
+      functionText: "Cadangan rilis dan antrean",
+      cleanupAction: "hapus cadangan instalasi saat decommission",
+    },
+  ];
+  for (const directory of managedDirectories) {
+    add(
+      directory.kind,
+      directory.name,
+      directory.location,
+      directory.functionText,
+      "both",
+      "active",
+      directory.cleanupAction,
+    );
+  }
   add(
     "release",
     `Rilis ${input.version}`,
@@ -288,24 +419,6 @@ function recordInstalledAssets(input: {
       "hentikan, nonaktifkan, dan hapus unit saat decommission",
     );
   }
-  add(
-    "state-directory",
-    "state",
-    input.layout.state,
-    "State supervisor, antrean, lock, dan inventaris",
-    "both",
-    "active",
-    "hapus state dan database antrean saat decommission",
-  );
-  add(
-    "secrets-directory",
-    "secrets",
-    input.layout.secrets.root,
-    "Direktori kunci privat milik user",
-    "both",
-    "active",
-    "hapus kunci dan direktori secrets saat decommission",
-  );
   const managedLocations = new Set(managed.map((asset) => asset.location));
   const retained = input.inventory.assets.filter((asset) => !managedLocations.has(asset.location));
   const updated: InstallationInventory = {
