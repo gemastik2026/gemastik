@@ -331,6 +331,7 @@ void test("spesifikasi VM preview dan argumen QEMU mempertahankan isolasi serta 
     assert.match(joined, /-nic user,model=virtio-net-pci,restrict=on/);
     assert.match(joined, /-sandbox on(?: |$)/);
     assert.match(joined, /-boot order=c/);
+    assert.match(joined, /bootindex=0,serial=gemastik-root/);
     assert.doesNotMatch(joined, /vfio-pci/);
     assert.match(joined, /virtserialport,chardev=preview-platform,name=preview-platform-http/);
     assert.match(joined, /virtserialport,chardev=preview-ppid,name=preview-ppid-http/);
