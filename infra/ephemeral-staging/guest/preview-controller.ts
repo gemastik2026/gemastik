@@ -14,6 +14,7 @@ import type { PreviewBootstrapConfig, PreviewComposeConfig } from "./preview-boo
 const execFileAsync = promisify(execFile);
 const DEFAULT_BOOTSTRAP_FILE = "/run/gemastik-preview/bootstrap.json";
 const DEFAULT_DEPENDENCIES_FILE = "/run/gemastik-preview/deps.json";
+const BUILD_COMPOSE_FILE = "/opt/gemastik-preview/source/compose.build.preview.yml";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

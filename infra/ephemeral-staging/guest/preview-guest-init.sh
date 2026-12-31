@@ -157,6 +157,14 @@ apply_dependency_disk() {
     log "dependency preview verify failed"
     return 1
   fi
+  rm -rf /var/tmp/gemastik-preview-build
+  mkdir -p /var/tmp/gemastik-preview-build/offline
+  for archive in apt-bookworm apt-trixie npm wheels archives; do
+    if [ -f "$DEPS_DIR/build/${archive}.tar" ]; then
+      mkdir -p "/var/tmp/gemastik-preview-build/offline/${archive}"
+      tar --no-same-owner --no-same-permissions -xf "$DEPS_DIR/build/${archive}.tar" -C "/var/tmp/gemastik-preview-build/offline/${archive}"
+    fi
+  done
   mkdir -p "$PREVIEW_ROOT/ai-plane"
   chown -R 1000:1000 "$PREVIEW_ROOT/ai-plane" 2>/dev/null || true
   return 0
