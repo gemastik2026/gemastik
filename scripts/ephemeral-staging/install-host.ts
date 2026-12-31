@@ -420,7 +420,21 @@ function recordInstalledAssets(input: {
     );
   }
   const managedLocations = new Set(managed.map((asset) => asset.location));
-  const retained = input.inventory.assets.filter((asset) => !managedLocations.has(asset.location));
+  const retained = input.inventory.assets
+    .filter((asset) => !managedLocations.has(asset.location))
+    .map((asset): InstallationAsset => {
+      if (asset.kind !== "release" || asset.status !== "active") return asset;
+      return {
+        ...asset,
+        status: "retained",
+        state: "retained-rollback",
+        function:
+          "Rilis sebelumnya untuk rollback; tinjau ulang paling lambat 7 hari setelah penggantian",
+        cleanupAction: "hapus rilis rollback setelah masa retensi berakhir",
+        updatedAt: nowText,
+        lastVerifiedAt: nowText,
+      };
+    });
   const updated: InstallationInventory = {
     ...input.inventory,
     updatedAt: nowText,
