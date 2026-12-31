@@ -186,7 +186,7 @@ export function createPreviewProxyServer(options: PreviewProxyServerOptions): Se
     }
     const headers: Record<string, string | undefined> = {
       ...decision.headers,
-      host: target.host,
+      host: decision.hostname,
     };
     const upstream = httpRequest(
       {
