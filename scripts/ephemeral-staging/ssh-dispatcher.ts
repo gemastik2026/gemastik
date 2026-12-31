@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
+import type { EventEmitter } from "node:events";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
+import type { Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { pathInside } from "./util.ts";
 
@@ -17,6 +19,37 @@ export const DISPATCHER_COMMANDS = [
 ] as const;
 
 export type DispatcherCommand = (typeof DISPATCHER_COMMANDS)[number];
+
+export interface DispatcherChildProcess extends EventEmitter {
+  stdin: Writable | null;
+  stdout: Readable | null;
+  stderr: Readable | null;
+  once(event: "error", listener: (error: Error) => void): this;
+  once(
+    event: "close",
+    listener: (code: number | null, signal: NodeJS.Signals | null) => void,
+  ): this;
+}
+
+export interface DispatcherSpawnOptions {
+  shell: false;
+  stdio: ["pipe", "pipe", "pipe"];
+  env: NodeJS.ProcessEnv;
+  windowsHide: boolean;
+}
+
+export type SpawnDispatcherProcess = (
+  command: string,
+  args: readonly string[],
+  options: DispatcherSpawnOptions,
+) => DispatcherChildProcess;
+
+function isDispatcherCommand(value: string): value is DispatcherCommand {
+  for (const command of DISPATCHER_COMMANDS) {
+    if (command === value) return true;
+  }
+  return false;
+}
 
 const PREVIEW_COMMANDS: ReadonlySet<DispatcherCommand> = new Set([
   "staging-reserve",
@@ -42,8 +75,8 @@ export function resolveStagingCommand(originalCommand: string | undefined): Disp
     const match = pattern.exec(originalCommand);
     if (!match) continue;
     const candidate = match[1];
-    if (candidate !== undefined && (DISPATCHER_COMMANDS as readonly string[]).includes(candidate)) {
-      return candidate as DispatcherCommand;
+    if (candidate !== undefined && isDispatcherCommand(candidate)) {
+      return candidate;
     }
   }
   throw new Error("Perintah SSH tidak diizinkan");
@@ -56,7 +89,7 @@ export interface SshDispatcherOptions {
   stdin?: NodeJS.ReadableStream | undefined;
   stdout?: NodeJS.WritableStream | undefined;
   stderr?: NodeJS.WritableStream | undefined;
-  spawnProcess?: typeof spawn | undefined;
+  spawnProcess?: SpawnDispatcherProcess | undefined;
 }
 
 function resolveHome(home: string): string {
@@ -117,13 +150,16 @@ export async function runSshDispatcher(options: SshDispatcherOptions): Promise<n
     const script = PREVIEW_COMMANDS.has(command)
       ? resolveReleaseFile(home, path.join("scripts", "ephemeral-staging", "preview-cli.ts"))
       : resolveReleaseFile(home, path.join("scripts", "ephemeral-staging", "broker-entry.ts"));
-    const spawnProcess = options.spawnProcess ?? spawn;
+    const spawnProcess: SpawnDispatcherProcess = options.spawnProcess ?? spawn;
     const child = spawnProcess(process.execPath, [script, command], {
       shell: false,
       stdio: ["pipe", "pipe", "pipe"],
       env: dispatcherEnvironment({ command, home, env: options.env }),
       windowsHide: true,
     });
+    if (child.stdin === null || child.stdout === null || child.stderr === null) {
+      throw new Error("Pipa proses dispatcher tidak tersedia");
+    }
     const stdin = options.stdin ?? process.stdin;
     const stdout = options.stdout ?? process.stdout;
     const stderr = options.stderr ?? process.stderr;

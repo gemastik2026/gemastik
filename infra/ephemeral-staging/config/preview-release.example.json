@@ -16,7 +16,7 @@
     "ingress": []
   },
   "cleanupCommand": [
-    "/usr/bin/node",
+    "/opt/node22.24.0/bin/node",
     "/home/faishal/.gemastik/current/lib/scripts/ephemeral-staging/preview-release-cleanup.ts"
   ],
   "schedulerProcessPattern": "preview-supervisor.ts"
