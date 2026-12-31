@@ -149,7 +149,7 @@ export const APP_CONTRACT: readonly AppContractEntry[] = Object.freeze([
       deployments: "write",
       issues: "write",
       metadata: "read",
-      pull_requests: "read",
+      pull_requests: "write",
       statuses: "read",
     },
     variablePrefix: "PREVIEW",

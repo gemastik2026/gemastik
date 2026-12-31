@@ -675,7 +675,7 @@ void test("konfigurasi memuat profil single-public acceptance dan release dengan
       deployments: "write",
       issues: "write",
       metadata: "read",
-      pull_requests: "read",
+      pull_requests: "write",
       statuses: "read",
     });
     assert.equal(Object.hasOwn(byId["preview"], "webhookUrl"), false);
