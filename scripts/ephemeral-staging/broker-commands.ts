@@ -30,9 +30,9 @@ import type {
   ProvisionRequest,
   StagingEvidenceRequest,
 } from "./broker-request.ts";
+import { PreviewQueueStore } from "./preview-queue.ts";
 import {
   BrokerStateStore,
-  acquireBrokerHostLock,
   acquireOrResumeBrokerHostLock,
   addBrokerResource,
   assertBrokerHostLockHeld,
@@ -117,6 +117,20 @@ function nowOf(context: BrokerCommandContext): () => Date {
   return context.now ?? (() => new Date());
 }
 
+function withPreviewQueue<T>(
+  config: BrokerConfig,
+  now: (() => Date) | undefined,
+  callback: (queue: PreviewQueueStore | null) => T,
+): T {
+  if (config.previewQueueRoot === null) return callback(null);
+  const queue = new PreviewQueueStore({ stateRoot: config.previewQueueRoot, now });
+  try {
+    return callback(queue);
+  } finally {
+    queue.close();
+  }
+}
+
 function assertQuarantineAbsent(stateRoot: string): void {
   const quarantine = getHostQuarantine(stateRoot);
   if (quarantine) {
@@ -165,6 +179,16 @@ export async function provisionBroker(
   const bindingDigest = requestBindingDigest(request);
 
   assertQuarantineAbsent(config.stateRoot);
+  withPreviewQueue(config, now, (queue) => {
+    if (queue === null) return;
+    queue.assertNightlyReservation({
+      repositoryId: request.repositoryId,
+      runId: request.runId,
+      runAttempt: request.runAttempt,
+      candidateSha: request.candidateSha,
+      expectedMainSha: request.expectedMainSha,
+    });
+  });
 
   const existing = store.read(request.runKey);
   if (existing) {
@@ -215,13 +239,25 @@ export async function provisionBroker(
     fail(`Preflight supervisor menolak provisioning: ${preflight.errors.join("; ")}`);
   }
 
-  const hostLock = acquireBrokerHostLock(
+  const hostLock = acquireOrResumeBrokerHostLock(
     config.stateRoot,
     request.runKey,
     config.hostLockTtlMs,
     nowDate,
+    now,
   );
   try {
+    withPreviewQueue(config, now, (queue) => {
+      if (queue === null) return;
+      queue.activateNightlyProvision({
+        repositoryId: request.repositoryId,
+        runId: request.runId,
+        runAttempt: request.runAttempt,
+        candidateSha: request.candidateSha,
+        expectedMainSha: request.expectedMainSha,
+        now: nowDate,
+      });
+    });
     const state = createBrokerState(request, bindingDigest, nowDate, config.leaseTtlMs);
     store.create(state);
     return {
@@ -706,6 +742,19 @@ export async function finalizeBroker(
   if (existingEvidence && (existing === null || existing.status === "cleaned")) {
     const raw = readJsonFile(brokerCleanupEvidenceFile(config.stateRoot, request.runKey));
     if (isRecord(raw) && typeof raw["hmac"] === "string") {
+      if (config.previewQueueRoot === null) {
+        withPreviewQueue(config, now, (queue) => {
+          if (queue === null) return;
+          queue.finalizeNightlyCleanup({
+            repositoryId: request.repositoryId,
+            runId: request.runId,
+            runAttempt: request.runAttempt,
+            ok: existingEvidence.ok,
+            residue: existingEvidence.residue,
+            now: nowDate,
+          });
+        });
+      }
       return {
         exitCode: 0,
         evidence: { ...existingEvidence, hmac: raw["hmac"] },
@@ -720,6 +769,7 @@ export async function finalizeBroker(
     nowDate,
     now,
   );
+  let releaseLockOnExit = false;
   try {
     let cleanupResult: BrokerSupervisorCleanupResultLike;
     try {
@@ -829,10 +879,24 @@ export async function finalizeBroker(
         now,
       });
     }
+    withPreviewQueue(config, now, (queue) => {
+      if (queue === null) return;
+      queue.recordNightlyCleanupResult({
+        repositoryId: request.repositoryId,
+        runId: request.runId,
+        runAttempt: request.runAttempt,
+        ok,
+        residue: payload.residue,
+        now: nowDate,
+      });
+    });
+    releaseLockOnExit = ok && config.previewQueueRoot === null;
     return { exitCode: ok ? 0 : 1, evidence };
   } finally {
-    releaseHostLock(hostLock);
-    releaseBrokerHostLock(config.stateRoot, request.runKey);
+    if (releaseLockOnExit) {
+      releaseHostLock(hostLock);
+      releaseBrokerHostLock(config.stateRoot, request.runKey);
+    }
   }
 }
 

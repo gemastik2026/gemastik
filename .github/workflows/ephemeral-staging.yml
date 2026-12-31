@@ -43,7 +43,7 @@ jobs:
       github.repository == 'gemastik2026/gemastik-ci-acceptance-public') &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     environment: staging-supervisor
     permissions:
       actions: read # izin: metadata-job
@@ -191,24 +191,6 @@ jobs:
             --expected-run-attempt "$GITHUB_RUN_ATTEMPT" \
             --expected-job-id "$STAGING_JOB_ID" \
             --expected-label "$RUNNER_LABEL"
-      - name: Buat token pendaftar runner JIT
-        id: registrar_token
-        env:
-          JIT_REGISTRAR_APP_ID: ${{ vars.JIT_REGISTRAR_APP_ID }}
-          JIT_REGISTRAR_INSTALLATION_ID: ${{ vars.JIT_REGISTRAR_INSTALLATION_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.JIT_REGISTRAR_APP_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          node infra/ephemeral-staging/scripts/github-app-token.ts --app-id "$JIT_REGISTRAR_APP_ID" --installation-id "$JIT_REGISTRAR_INSTALLATION_ID" --repository "$GITHUB_REPOSITORY" --permissions administration=write --github-output "$GITHUB_OUTPUT"
-      - name: Daftarkan runner JIT satu job
-        id: jit
-        env:
-          GH_TOKEN: ${{ steps.registrar_token.outputs.token }}
-          RUNNER_LABEL: ${{ steps.label.outputs.runner_label }}
-        run: |
-          set -euo pipefail
-          labels="self-hosted,linux,x64,${RUNNER_LABEL}"
-          node infra/ephemeral-staging/scripts/jit-runner.ts --command generate --repository "$GITHUB_REPOSITORY" --expected-repository "$GITHUB_REPOSITORY" --name "gemastik-${RUNNER_LABEL}" --labels "$labels" --work-folder _work --runner-group-id 1 --output "$RUNNER_TEMP/jit-config" --github-output "$GITHUB_OUTPUT"
       - name: Siapkan akses supervisor terbatas
         env:
           SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
@@ -230,7 +212,91 @@ jobs:
           curl -fsSL --proto '=https' --tlsv1.2 -o "$cf" "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64"
           echo "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  $cf" | sha256sum -c -
           chmod 0755 "$cf"
+      - name: Ajukan reservasi slot host untuk nightly
+        id: reserve
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REQUEST_FILE: ${{ runner.temp }}/nightly-reservation-request.json
+          RESERVATION_FILE: ${{ runner.temp }}/reservation.json
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const e = process.env;
+            const text = (name, pattern) => {
+              const value = e[name] ?? "";
+              if (!pattern.test(value)) throw new Error(`${name} tidak valid`);
+              return value;
+            };
+            const positive = (name) => Number(text(name, /^[1-9][0-9]*$/));
+            const request = {
+              repository: text("REPOSITORY", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+              repositoryId: positive("REPOSITORY_ID"),
+              workflowRef: text("WORKFLOW_REF", /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/\.github\/workflows\/nightly\.yml@refs\/heads\/main$/),
+              event: text("EVENT_NAME", /^(schedule|workflow_dispatch)$/),
+              ref: text("REF", /^refs\/heads\/main$/),
+              runId: positive("GITHUB_RUN_ID"),
+              runAttempt: positive("GITHUB_RUN_ATTEMPT"),
+              candidateSha: text("CANDIDATE_SHA", /^[0-9a-f]{40}$/),
+              expectedMainSha: text("EXPECTED_MAIN_SHA", /^[0-9a-f]{40}$/),
+            };
+            fs.writeFileSync(e.REQUEST_FILE, `${JSON.stringify(request)}\n`, { mode: 0o600 });
+          '
+          ssh_opts=(
+            -T
+            -o ProxyCommand="$RUNNER_TEMP/cloudflared access ssh --hostname %h"
+            -i "$RUNNER_TEMP/supervisor-ssh/key"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/supervisor-ssh/known_hosts"
+            -o ClearAllForwardings=yes
+            -o ForwardAgent=no
+            -o ForwardX11=no
+            -o PermitLocalCommand=no
+            -o RequestTTY=no
+            -o ControlMaster=no
+            -o ControlPath=none
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o ConnectTimeout=30
+          )
+          timeout 60m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-reserve < "$REQUEST_FILE" > "$RUNNER_TEMP/reservation.json"
+          test -s "$RUNNER_TEMP/reservation.json"
+          node -e '
+            const fs = require("fs");
+            const r = JSON.parse(fs.readFileSync(process.env.RESERVATION_FILE, "utf8"));
+            if (!r.ok || typeof r.reservationId !== "number" || typeof r.sessionId !== "number") {
+              throw new Error("Respons reservasi tidak valid");
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `reservation_id=${r.reservationId}\nsession_id=${r.sessionId}\nstatus=${r.status}\n`);
+          '
+      - name: Buat token pendaftar runner JIT
+        id: registrar_token
+        env:
+          JIT_REGISTRAR_APP_ID: ${{ vars.JIT_REGISTRAR_APP_ID }}
+          JIT_REGISTRAR_INSTALLATION_ID: ${{ vars.JIT_REGISTRAR_INSTALLATION_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.JIT_REGISTRAR_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          node infra/ephemeral-staging/scripts/github-app-token.ts --app-id "$JIT_REGISTRAR_APP_ID" --installation-id "$JIT_REGISTRAR_INSTALLATION_ID" --repository "$GITHUB_REPOSITORY" --permissions administration=write --github-output "$GITHUB_OUTPUT"
+      - name: Daftarkan runner JIT satu job
+        id: jit
+        env:
+          GH_TOKEN: ${{ steps.registrar_token.outputs.token }}
+          RUNNER_LABEL: ${{ steps.label.outputs.runner_label }}
+        run: |
+          set -euo pipefail
+          labels="self-hosted,linux,x64,${RUNNER_LABEL}"
+          node infra/ephemeral-staging/scripts/jit-runner.ts --command generate --repository "$GITHUB_REPOSITORY" --expected-repository "$GITHUB_REPOSITORY" --name "gemastik-${RUNNER_LABEL}" --labels "$labels" --work-folder _work --runner-group-id 1 --output "$RUNNER_TEMP/jit-config" --github-output "$GITHUB_OUTPUT"
       - name: Kirim request provisioning tervalidasi ke broker supervisor
+        id: broker_provision
         env:
           CANDIDATE_SHA: ${{ inputs.candidate_sha }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
@@ -404,6 +470,45 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.registrar_token.outputs.token }}
         run: node infra/ephemeral-staging/scripts/github-app-token.ts --revoke
+      - name: Batalkan reservasi nightly yang tidak terpakai
+        if: always() && steps.reserve.outcome == 'success' && steps.broker_provision.outcome != 'success'
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          REQUEST_FILE: ${{ runner.temp }}/nightly-reservation-cancel.json
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const e = process.env;
+            const request = {
+              repository: e.REPOSITORY,
+              repositoryId: Number(e.REPOSITORY_ID),
+              runId: Number(e.GITHUB_RUN_ID),
+              runAttempt: Number(e.GITHUB_RUN_ATTEMPT),
+            };
+            fs.writeFileSync(e.REQUEST_FILE, `${JSON.stringify(request)}\n`, { mode: 0o600 });
+          '
+          ssh_opts=(
+            -T
+            -o ProxyCommand="$RUNNER_TEMP/cloudflared access ssh --hostname %h"
+            -i "$RUNNER_TEMP/supervisor-ssh/key"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/supervisor-ssh/known_hosts"
+            -o ClearAllForwardings=yes
+            -o ForwardAgent=no
+            -o ForwardX11=no
+            -o PermitLocalCommand=no
+            -o RequestTTY=no
+            -o ControlMaster=no
+            -o ControlPath=none
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o ConnectTimeout=30
+          )
+          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-cancel < "$REQUEST_FILE"
   staging:
     name: staging
     runs-on:
@@ -984,6 +1089,51 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.cleanup_registrar.outputs.token }}
         run: node infra/ephemeral-staging/scripts/github-app-token.ts --revoke
+      - name: Lepas slot nightly setelah cleanup dan penghapusan runner terbukti
+        if: >-
+          always() &&
+          needs.provision.outputs.run_key != '' &&
+          steps.finalize.outcome == 'success' &&
+          (needs.provision.outputs.runner_id == '' || steps.cleanup_runner.outcome == 'success')
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          RUNNER_REMOVED: ${{ needs.provision.outputs.runner_id == '' || steps.cleanup_runner.outcome == 'success' }}
+          REQUEST_FILE: ${{ runner.temp }}/nightly-release-request.json
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const e = process.env;
+            const request = {
+              repository: e.REPOSITORY,
+              repositoryId: Number(e.REPOSITORY_ID),
+              runId: Number(e.GITHUB_RUN_ID),
+              runAttempt: Number(e.GITHUB_RUN_ATTEMPT),
+              runnerRemoved: e.RUNNER_REMOVED === "true",
+            };
+            fs.writeFileSync(e.REQUEST_FILE, `${JSON.stringify(request)}\n`, { mode: 0o600 });
+          '
+          ssh_opts=(
+            -T
+            -o ProxyCommand="$RUNNER_TEMP/cloudflared access ssh --hostname %h"
+            -i "$RUNNER_TEMP/supervisor-ssh/key"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/supervisor-ssh/known_hosts"
+            -o ClearAllForwardings=yes
+            -o ForwardAgent=no
+            -o ForwardX11=no
+            -o PermitLocalCommand=no
+            -o RequestTTY=no
+            -o ControlMaster=no
+            -o ControlPath=none
+            -o PasswordAuthentication=no
+            -o KbdInteractiveAuthentication=no
+            -o ConnectTimeout=30
+          )
+          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-release < "$REQUEST_FILE"
       - name: Unggah bukti staging dari supervisor
         if: needs.staging.result == 'success' && steps.staging_evidence.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

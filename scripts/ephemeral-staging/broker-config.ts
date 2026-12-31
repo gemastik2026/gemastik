@@ -35,6 +35,7 @@ export interface BrokerConfig {
   hostLockTtlMs: number;
   maxRequestBytes: number;
   protectedPaths: string[];
+  previewQueueRoot: string | null;
 }
 
 function fail(message: string): never {
@@ -148,6 +149,7 @@ const OPTIONAL_CONFIG_KEYS = [
   "hostLockTtlMs",
   "maxRequestBytes",
   "protectedPaths",
+  "previewQueueRoot",
 ] as const;
 
 export function validateBrokerConfig(input: unknown): BrokerConfig {
@@ -237,6 +239,7 @@ export function validateBrokerConfig(input: unknown): BrokerConfig {
     ),
     maxRequestBytes,
     protectedPaths: parseProtectedPaths(record["protectedPaths"]),
+    previewQueueRoot: requireOptionalAbsolutePath(record["previewQueueRoot"], "previewQueueRoot"),
   };
 }
 

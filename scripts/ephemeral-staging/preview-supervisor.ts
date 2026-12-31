@@ -1,0 +1,270 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { mintInstallationToken } from "../../infra/ephemeral-staging/scripts/github-app-token.ts";
+import {
+  loadPreviewContract,
+  normalizeRepositoryPermission,
+  permissionAllows,
+} from "./preview-contract.ts";
+import type { PreviewContract } from "./preview-contract.ts";
+import { createFetchPreviewGitHubApi, flushPreviewOutbox } from "./preview-github.ts";
+import { PreviewQueueStore } from "./preview-queue.ts";
+import {
+  createFailClosedPreviewRuntime,
+  previewHostRequirements,
+  type PreviewRuntimeAdapter,
+} from "./preview-runtime.ts";
+import { PreviewScheduler } from "./preview-scheduler.ts";
+import { isRecord } from "./util.ts";
+
+export interface PreviewSupervisorConfig {
+  schemaVersion: 1;
+  stateRoot: string;
+  contractFile: string;
+  adapterModule: string | null;
+  intervalMs: number;
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+function requireAbsolute(value: unknown, label: string): string {
+  if (typeof value !== "string" || !path.isAbsolute(value)) {
+    fail(`${label} wajib berupa path absolut`);
+  }
+  return path.normalize(value);
+}
+
+export function validatePreviewSupervisorConfig(input: unknown): PreviewSupervisorConfig {
+  if (!isRecord(input)) fail("Konfigurasi supervisor preview wajib berupa objek");
+  if (input["schemaVersion"] !== 1) fail("schemaVersion supervisor preview wajib 1");
+  const allowed = new Set([
+    "schemaVersion",
+    "stateRoot",
+    "contractFile",
+    "adapterModule",
+    "intervalMs",
+  ]);
+  for (const key of Object.keys(input)) {
+    if (!allowed.has(key))
+      fail(`Konfigurasi supervisor preview memuat field tidak dikenal: ${key}`);
+  }
+  const intervalMs = input["intervalMs"];
+  if (typeof intervalMs !== "number" || !Number.isSafeInteger(intervalMs) || intervalMs < 1000) {
+    fail("intervalMs supervisor preview minimal 1000");
+  }
+  const adapter = input["adapterModule"];
+  return {
+    schemaVersion: 1,
+    stateRoot: requireAbsolute(input["stateRoot"], "stateRoot"),
+    contractFile: requireAbsolute(input["contractFile"], "contractFile"),
+    adapterModule:
+      adapter === undefined || adapter === null || adapter === ""
+        ? null
+        : requireAbsolute(adapter, "adapterModule"),
+    intervalMs,
+  };
+}
+
+export function loadPreviewSupervisorConfig(file: string): PreviewSupervisorConfig {
+  const parsed: unknown = JSON.parse(
+    readFileSync(path.resolve(file), "utf8").replace(/^\uFEFF/, ""),
+  );
+  return validatePreviewSupervisorConfig(parsed);
+}
+
+type RuntimeAdapterFactory = (input: { config: PreviewSupervisorConfig }) => unknown;
+
+function isRuntimeAdapterFactory(value: unknown): value is RuntimeAdapterFactory {
+  return typeof value === "function";
+}
+
+function isRuntimeAdapter(value: unknown): value is PreviewRuntimeAdapter {
+  return (
+    isRecord(value) &&
+    typeof value["start"] === "function" &&
+    typeof value["stop"] === "function" &&
+    typeof value["inspect"] === "function"
+  );
+}
+
+async function loadRuntimeAdapter(config: PreviewSupervisorConfig): Promise<PreviewRuntimeAdapter> {
+  if (config.adapterModule === null) {
+    return createFailClosedPreviewRuntime("Modul adapter runtime preview belum dikonfigurasi");
+  }
+  let loaded: unknown;
+  try {
+    loaded = await import(pathToFileURL(config.adapterModule).href);
+  } catch (error) {
+    return createFailClosedPreviewRuntime(
+      `Modul adapter preview gagal dimuat: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const factory = isRecord(loaded) ? loaded["createPreviewRuntimeAdapter"] : undefined;
+  if (!isRuntimeAdapterFactory(factory)) {
+    return createFailClosedPreviewRuntime(
+      "Modul adapter preview tidak mengekspor createPreviewRuntimeAdapter",
+    );
+  }
+  try {
+    const created: unknown = await Promise.resolve(factory({ config }));
+    if (!isRuntimeAdapter(created)) {
+      return createFailClosedPreviewRuntime("Adapter runtime preview tidak memenuhi kontrak");
+    }
+    return created;
+  } catch (error) {
+    return createFailClosedPreviewRuntime(
+      `Pembuatan adapter runtime preview gagal: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function tokenProviderFromEnv(
+  env: NodeJS.ProcessEnv,
+): (input: { repository: string }) => Promise<string> {
+  const direct = env["GEMASTIK_PREVIEW_GITHUB_TOKEN"];
+  if (typeof direct === "string" && direct.length > 0) {
+    return () => Promise.resolve(direct);
+  }
+  const appIdRaw = env["GEMASTIK_PREVIEW_APP_ID"];
+  const installationRaw = env["GEMASTIK_PREVIEW_INSTALLATION_ID"];
+  const privateKeyRaw = env["GEMASTIK_PREVIEW_APP_PRIVATE_KEY"];
+  if (!appIdRaw || !installationRaw || !privateKeyRaw) {
+    return () => Promise.reject(new Error("Kredensial GitHub App preview belum dikonfigurasi"));
+  }
+  const appId = Number.parseInt(appIdRaw, 10);
+  const installationId = Number.parseInt(installationRaw, 10);
+  if (
+    !Number.isSafeInteger(appId) ||
+    appId <= 0 ||
+    !Number.isSafeInteger(installationId) ||
+    installationId <= 0
+  ) {
+    return () => Promise.reject(new Error("Identitas GitHub App preview tidak valid"));
+  }
+  const cache = new Map<string, { token: string; expiresAt: number }>();
+  return async (input) => {
+    const cached = cache.get(input.repository);
+    if (cached && cached.expiresAt - Date.now() > 60_000) return cached.token;
+    const minted = await mintInstallationToken({
+      fetchImpl: (url, init) => fetch(url, init),
+      appId,
+      installationId,
+      privateKey: privateKeyRaw,
+      repository: input.repository,
+      permissions: {
+        metadata: "read",
+        contents: "read",
+        pull_requests: "read",
+        actions: "read",
+        checks: "read",
+        statuses: "read",
+        issues: "write",
+        deployments: "write",
+      },
+    });
+    const expiresAt =
+      minted.expiresAt === null ? Date.now() + 50 * 60 * 1000 : Date.parse(minted.expiresAt);
+    cache.set(input.repository, {
+      token: minted.token,
+      expiresAt: Number.isFinite(expiresAt) ? expiresAt : Date.now() + 50 * 60 * 1000,
+    });
+    return minted.token;
+  };
+}
+
+export async function runPreviewSupervisor(options: {
+  config: PreviewSupervisorConfig;
+  env?: NodeJS.ProcessEnv | undefined;
+  api?: ReturnType<typeof createFetchPreviewGitHubApi> | undefined;
+  log?: ((line: string) => void) | undefined;
+  maxCycles?: number | undefined;
+}): Promise<number> {
+  const env = options.env ?? process.env;
+  const log = options.log ?? ((line: string) => process.stdout.write(`${line}\n`));
+  const contract: PreviewContract = loadPreviewContract(options.config.contractFile);
+  const requirements = previewHostRequirements(contract);
+  if (requirements["maxConcurrentRuns"] !== 1) {
+    throw new Error("Kebijakan host preview wajib maxConcurrentRuns 1");
+  }
+  const runtime = await loadRuntimeAdapter(options.config);
+  const queue = new PreviewQueueStore({ stateRoot: options.config.stateRoot });
+  const api =
+    options.api ??
+    createFetchPreviewGitHubApi({
+      tokenProvider: tokenProviderFromEnv(env),
+    });
+  const scheduler = new PreviewScheduler({
+    queue,
+    contract,
+    runtime,
+    stateRoot: options.config.stateRoot,
+    authorizeActor: async (request) => {
+      const repository = queue.repositoryFullName(request.repositoryId);
+      if (!repository) return false;
+      const rawPermission = await api.getRepositoryPermission(repository, request.actorLogin);
+      const permission = normalizeRepositoryPermission(rawPermission);
+      const allowed =
+        request.requirement === "maintain"
+          ? contract.permissions.maintain
+          : contract.permissions.manage;
+      return permissionAllows(allowed, permission);
+    },
+  });
+  try {
+    const reconciled = await scheduler.reconcileAfterRestart();
+    log(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        event: "supervisor_start",
+        ok: reconciled.ok,
+        blocked: reconciled.blocked,
+        blockedReason: reconciled.blockedReason,
+      }),
+    );
+    let cycle = 0;
+    for (;;) {
+      const tick = await scheduler.tick();
+      await flushPreviewOutbox({ queue, contract, api });
+      log(
+        JSON.stringify({
+          timestamp: tick.now,
+          event: "supervisor_tick",
+          active: tick.active?.id ?? null,
+          started: tick.started?.id ?? null,
+          stopped: tick.stopped?.id ?? null,
+          blocked: tick.blocked,
+          waitingNightly: tick.waitingNightly,
+          queuedPreviews: tick.queuedPreviews,
+        }),
+      );
+      cycle += 1;
+      if (options.maxCycles !== undefined && cycle >= options.maxCycles) break;
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, options.config.intervalMs);
+      });
+    }
+    return 0;
+  } finally {
+    queue.close();
+  }
+}
+
+async function main(): Promise<void> {
+  const configFile = process.env["GEMASTIK_PREVIEW_SUPERVISOR_CONFIG"];
+  if (!configFile) throw new Error("GEMASTIK_PREVIEW_SUPERVISOR_CONFIG wajib diisi");
+  const config = loadPreviewSupervisorConfig(configFile);
+  process.exitCode = await runPreviewSupervisor({ config });
+}
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  void main().catch((error: unknown) => {
+    process.stderr.write(
+      `[preview-supervisor] ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exitCode = 1;
+  });
+}
