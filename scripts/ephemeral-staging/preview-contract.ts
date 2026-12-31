@@ -495,10 +495,8 @@ export function validatePreviewContract(input: unknown): PreviewContract {
     "ppidHostnameTemplate",
   );
   if (
-    !platformHostnameTemplate.includes("{pr}") ||
-    !platformHostnameTemplate.includes("{domain}") ||
-    !ppidHostnameTemplate.includes("{pr}") ||
-    !ppidHostnameTemplate.includes("{domain}")
+    platformHostnameTemplate !== "pr-{pr}.{domain}" ||
+    ppidHostnameTemplate !== "ppid-pr-{pr}.{domain}"
   ) {
     fail("Template hostname preview tidak valid");
   }
@@ -550,20 +548,14 @@ export function loadPreviewContract(file: string): PreviewContract {
   return validatePreviewContract(parsed);
 }
 
-export function previewPlatformHostname(contract: PreviewContract, prNumber: number): string {
+export function previewPlatformHostname(_contract: PreviewContract, prNumber: number): string {
   if (!Number.isSafeInteger(prNumber) || prNumber <= 0) fail("Nomor PR tidak valid");
-  return contract.platformHostnameTemplate
-    .replace("{pr}", String(prNumber))
-    .replace("{domain}", contract.previewDomain)
-    .toLowerCase();
+  return `pr-${String(prNumber)}.preview.localhost`;
 }
 
-export function previewPpidHostname(contract: PreviewContract, prNumber: number): string {
+export function previewPpidHostname(_contract: PreviewContract, prNumber: number): string {
   if (!Number.isSafeInteger(prNumber) || prNumber <= 0) fail("Nomor PR tidak valid");
-  return contract.ppidHostnameTemplate
-    .replace("{pr}", String(prNumber))
-    .replace("{domain}", contract.previewDomain)
-    .toLowerCase();
+  return `ppid-pr-${String(prNumber)}.preview.localhost`;
 }
 
 export function previewPlatformOrigin(contract: PreviewContract, prNumber: number): string {
