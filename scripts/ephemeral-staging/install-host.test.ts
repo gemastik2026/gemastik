@@ -165,6 +165,56 @@ void test("installer dapat mengganti current dan aktivasi hanya memanggil system
   }
 });
 
+void test("installer memasang kunci workflow terbatas tanpa menghapus kunci pengguna lain", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    mkdirSync(path.join(home, ".ssh"), { recursive: true });
+    writeFileSync(
+      path.join(home, ".ssh", "authorized_keys"),
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl loki@laptop\n",
+    );
+    const key =
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl workflow@github";
+    installHostRelease({
+      sourceRoot: source,
+      version: "v1",
+      home,
+      xdgRuntimeDir: path.join(root, "run"),
+      workflowPublicKey: key,
+    });
+    const file = path.join(home, ".ssh", "authorized_keys");
+    const first = readFileSync(file, "utf8");
+    assert.match(first, /loki@laptop/);
+    assert.match(first, /restrict ssh-ed25519/);
+    assert.match(first, /command=".*ssh-dispatcher"/);
+    installHostRelease({
+      sourceRoot: source,
+      version: "v2",
+      home,
+      xdgRuntimeDir: path.join(root, "run"),
+      workflowPublicKey: key,
+    });
+    const second = readFileSync(file, "utf8");
+    assert.equal((second.match(/gemastik-workflow-dispatcher BEGIN/g) ?? []).length, 1);
+    assert.equal(second, first);
+    assert.throws(
+      () =>
+        installHostRelease({
+          sourceRoot: source,
+          version: "v3",
+          home,
+          xdgRuntimeDir: path.join(root, "run"),
+          workflowPublicKey: `${key}\nssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC7 evil@host`,
+        }),
+      /Kunci publik workflow/,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 void test("installer menolak versi dan source tidak aman", () => {
   const root = mkdtempSync(path.join(tmpdir(), "install-host-"));
   try {

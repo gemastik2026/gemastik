@@ -82,6 +82,7 @@ export interface InstallHostOptions {
   uid?: number | undefined;
   nodeBinary?: string | undefined;
   activate?: boolean | undefined;
+  workflowPublicKey?: string | undefined;
   runner?: ((command: string, args: readonly string[]) => void) | undefined;
   now?: (() => Date) | undefined;
 }
@@ -434,6 +435,39 @@ function writeFixedCommands(layout: HostLayout, nodeBinary: string): void {
   }
 }
 
+const WORKFLOW_KEY_PATTERN =
+  /^(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]{20,}(?: [^\r\n]{0,200})?$/;
+const AUTHORIZED_KEY_BEGIN = "# gemastik-workflow-dispatcher BEGIN";
+const AUTHORIZED_KEY_END = "# gemastik-workflow-dispatcher END";
+
+export function installWorkflowAuthorizedKey(layout: HostLayout, publicKeyInput: string): void {
+  const normalized = publicKeyInput.trim();
+  if (!WORKFLOW_KEY_PATTERN.test(normalized) || /["\\]/.test(normalized)) {
+    throw new Error("Kunci publik workflow tidak valid");
+  }
+  if (layout.bin.includes('"') || /[\r\n\0]/.test(layout.bin)) {
+    throw new Error("Path dispatcher tidak aman untuk authorized_keys");
+  }
+  const sshDir = path.join(layout.home, ".ssh");
+  const authorizedKeys = path.join(sshDir, "authorized_keys");
+  mkdirSync(sshDir, { recursive: true, mode: 0o700 });
+  chmodSync(sshDir, 0o700);
+  let existing = "";
+  if (existsSync(authorizedKeys)) {
+    existing = readFileSync(authorizedKeys, "utf8");
+  }
+  const managedLine = `command="${path.join(layout.bin, "ssh-dispatcher")}",restrict ${normalized}`;
+  const block = `${AUTHORIZED_KEY_BEGIN}\n${managedLine}\n${AUTHORIZED_KEY_END}`;
+  const pattern = new RegExp(
+    `${AUTHORIZED_KEY_BEGIN.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]*?${AUTHORIZED_KEY_END.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+  );
+  const next = pattern.test(existing)
+    ? existing.replace(pattern, block)
+    : `${existing}${existing.length > 0 && !existing.endsWith("\n") ? "\n" : ""}${block}\n`;
+  atomicWriteFile(authorizedKeys, next, { mode: 0o600 });
+  chmodSync(authorizedKeys, 0o600);
+}
+
 function installSystemdUnits(sourceRoot: string, layout: HostLayout): void {
   for (const unit of ["gemastik-supervisor.service", "gemastik-preview-proxy.service"]) {
     const source = path.join(sourceRoot, "infra", "ephemeral-staging", "relays", unit);
@@ -515,6 +549,9 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
   writeConfigsIfMissing(layout, nodeBinary);
   writeFixedCommands(layout, nodeBinary);
   installSystemdUnits(sourceRoot, layout);
+  if (options.workflowPublicKey !== undefined) {
+    installWorkflowAuthorizedKey(layout, options.workflowPublicKey);
+  }
   const manifest = readJsonFile(path.join(releaseDir, "release-manifest.json"));
   if (!isRecord(manifest) || manifest["version"] !== version) {
     throw new Error("Manifest rilis tidak valid setelah pemasangan");
@@ -575,6 +612,10 @@ function main(): void {
     xdgConfigHome: args["config-home"] ?? process.env["XDG_CONFIG_HOME"],
     nodeBinary: args["node"] ?? "/opt/node22.24.0/bin/node",
     activate: args["activate"] === "true",
+    workflowPublicKey:
+      args["workflow-public-key"] === undefined
+        ? undefined
+        : readFileSync(path.resolve(args["workflow-public-key"]), "utf8"),
   });
   process.stdout.write(
     `${JSON.stringify(
