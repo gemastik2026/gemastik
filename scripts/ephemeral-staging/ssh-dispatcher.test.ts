@@ -11,6 +11,13 @@ import {
   resolveStagingCommand,
   runSshDispatcher,
 } from "./ssh-dispatcher.ts";
+import type { DispatcherChildProcess, DispatcherSpawnOptions } from "./ssh-dispatcher.ts";
+
+class FakeChildProcess extends EventEmitter implements DispatcherChildProcess {
+  readonly stdin = new PassThrough();
+  readonly stdout = new PassThrough();
+  readonly stderr = new PassThrough();
+}
 
 void test("dispatcher hanya menerima tujuh perintah terdaftar lewat fixed command", () => {
   for (const command of DISPATCHER_COMMANDS) {
@@ -61,16 +68,17 @@ void test("dispatcher menolak rilis hilang atau symlink keluar instalasi tanpa s
     let spawned = 0;
     const stderr = new PassThrough();
     stderr.resume();
+    const failingSpawn = (): FakeChildProcess => {
+      spawned += 1;
+      throw new Error("tidak boleh spawn");
+    };
     const code = await runSshDispatcher({
       originalCommand: "~/.gemastik/bin/staging-reserve",
       home,
       stdin: new PassThrough(),
       stdout: new PassThrough(),
       stderr,
-      spawnProcess: (() => {
-        spawned += 1;
-        throw new Error("tidak boleh spawn");
-      }) as never,
+      spawnProcess: failingSpawn,
     });
     assert.equal(code, 2);
     assert.equal(spawned, 0);
@@ -95,10 +103,7 @@ void test("dispatcher menolak rilis hilang atau symlink keluar instalasi tanpa s
       stdin: new PassThrough(),
       stdout: new PassThrough(),
       stderr,
-      spawnProcess: (() => {
-        spawned += 1;
-        throw new Error("tidak boleh spawn");
-      }) as never,
+      spawnProcess: failingSpawn,
     });
     assert.equal(code2, 2);
     assert.equal(spawned, 0);
@@ -120,7 +125,11 @@ void test("dispatcher meneruskan stdin ke child tanpa shell dan mengembalikan ko
       path.join(home, ".gemastik", "current"),
       process.platform === "win32" ? "junction" : "dir",
     );
-    const calls: Array<{ command: string; args: readonly string[]; shell: boolean }> = [];
+    const calls: Array<{
+      command: string;
+      args: readonly string[];
+      options: DispatcherSpawnOptions;
+    }> = [];
     const output = new PassThrough();
     let outputText = "";
     output.on("data", (chunk: Buffer) => {
@@ -132,28 +141,23 @@ void test("dispatcher meneruskan stdin ke child tanpa shell dan mengembalikan ko
       stdin: new PassThrough(),
       stdout: output,
       stderr: new PassThrough(),
-      spawnProcess: ((command: string, args: readonly string[], options: { shell: boolean }) => {
-        calls.push({ command, args, shell: options.shell });
-        const child = new EventEmitter() as EventEmitter & {
-          stdin: PassThrough;
-          stdout: PassThrough;
-          stderr: PassThrough;
-        };
-        child.stdin = new PassThrough();
-        child.stdout = new PassThrough();
-        child.stderr = new PassThrough();
+      spawnProcess: (command, args, options) => {
+        calls.push({ command, args, options });
+        const child = new FakeChildProcess();
         setImmediate(() => {
           child.stdout.write("ok");
           child.emit("close", 7, null);
         });
         return child;
-      }) as never,
+      },
     });
     assert.equal(code, 7);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0]?.shell, false);
-    assert.deepEqual(calls[0]?.args.slice(1), ["staging-reserve"]);
-    assert.match(calls[0]?.args[0] ?? "", /preview-cli\.ts$/);
+    const call = calls[0];
+    assert.ok(call);
+    assert.equal(call.options.shell, false);
+    assert.deepEqual(call.args.slice(1), ["staging-reserve"]);
+    assert.match(call.args[0] ?? "", /preview-cli\.ts$/);
     assert.equal(outputText, "ok");
   } finally {
     rmSync(root, { recursive: true, force: true });

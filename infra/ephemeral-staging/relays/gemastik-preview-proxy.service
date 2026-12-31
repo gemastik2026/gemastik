@@ -6,7 +6,7 @@ Wants=default.target
 [Service]
 Type=simple
 EnvironmentFile=%h/.gemastik/config/preview-proxy.env
-ExecStart=/usr/bin/env node %h/.gemastik/current/lib/scripts/ephemeral-staging/preview-proxy.ts
+ExecStart=/opt/node22.24.0/bin/node %h/.gemastik/current/lib/scripts/ephemeral-staging/preview-proxy.ts
 RuntimeDirectory=gemastik
 RuntimeDirectoryMode=0700
 UMask=0077

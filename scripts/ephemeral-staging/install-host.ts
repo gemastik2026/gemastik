@@ -1,0 +1,604 @@
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { resolveHostLayout } from "./host-layout.ts";
+import type { HostLayout } from "./host-layout.ts";
+import { atomicWriteFile, atomicWriteJson, isRecord, readJsonFile, sha256File } from "./util.ts";
+
+const VERSION_PATTERN = /^[A-Za-z0-9._+-]{1,128}$/;
+const SKIPPED_NAMES = new Set([
+  ".git",
+  "node_modules",
+  ".cache",
+  ".data",
+  ".worktrees",
+  "evidence",
+  "plans",
+  "test-results",
+  ".playwright",
+  ".playwright-cli",
+  "__pycache__",
+  ".env",
+  ".env.local",
+  ".next",
+  ".turbo",
+  ".venv",
+  "venv",
+  "coverage",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".ruff_cache",
+  "dist",
+]);
+const FIXED_COMMANDS: Readonly<Record<string, string>> = {
+  "ssh-dispatcher": "scripts/ephemeral-staging/ssh-dispatcher.ts",
+  "staging-reserve": "scripts/ephemeral-staging/ssh-dispatcher.ts",
+  "staging-broker": "scripts/ephemeral-staging/ssh-dispatcher.ts",
+  "jit-launcher": "scripts/ephemeral-staging/ssh-dispatcher.ts",
+  "staging-cancel": "scripts/ephemeral-staging/ssh-dispatcher.ts",
+  "staging-evidence": "scripts/ephemeral-staging/ssh-dispatcher.ts",
+  "staging-finalizer": "scripts/ephemeral-staging/ssh-dispatcher.ts",
+  "staging-release": "scripts/ephemeral-staging/ssh-dispatcher.ts",
+  "preview-preflight": "scripts/ephemeral-staging/preview-preflight.ts",
+  "preview-release": "scripts/ephemeral-staging/preview-release.ts",
+  "preview-release-cleanup": "scripts/ephemeral-staging/preview-release-cleanup.ts",
+  "preview-supervisor": "scripts/ephemeral-staging/preview-supervisor.ts",
+  "preview-proxy": "scripts/ephemeral-staging/preview-proxy.ts",
+  "install-preview-app": "infra/ephemeral-staging/provisioning/install-preview-app.ts",
+  "install-verifier-app": "infra/ephemeral-staging/provisioning/install-verifier-app.ts",
+  "infra-decommission": "scripts/ephemeral-staging/decommission.ts",
+};
+const DISPATCHER_ALIAS_COMMANDS = new Set([
+  "staging-reserve",
+  "staging-broker",
+  "jit-launcher",
+  "staging-cancel",
+  "staging-evidence",
+  "staging-finalizer",
+  "staging-release",
+]);
+
+export interface InstallHostOptions {
+  sourceRoot: string;
+  version: string;
+  home: string;
+  xdgRuntimeDir?: string | undefined;
+  xdgConfigHome?: string | undefined;
+  uid?: number | undefined;
+  nodeBinary?: string | undefined;
+  activate?: boolean | undefined;
+  runner?: ((command: string, args: readonly string[]) => void) | undefined;
+  now?: (() => Date) | undefined;
+}
+
+export interface InstalledReleaseFile {
+  path: string;
+  sha256: string;
+}
+
+export interface InstallHostResult {
+  version: string;
+  releaseDir: string;
+  currentLink: string;
+  layout: HostLayout;
+  files: InstalledReleaseFile[];
+  activated: boolean;
+}
+
+function validateVersion(version: string): string {
+  if (!VERSION_PATTERN.test(version)) throw new Error("Versi rilis tidak valid");
+  return version;
+}
+
+function shouldSkip(name: string): boolean {
+  return (
+    SKIPPED_NAMES.has(name) ||
+    name.endsWith(".test.ts") ||
+    name === "preview-test-support.ts" ||
+    name.endsWith(".pyc") ||
+    name.startsWith(".preview-run")
+  );
+}
+
+function copyReleaseTree(sourceRoot: string, destination: string): void {
+  const entries = readdirSync(sourceRoot).sort();
+  for (const entry of entries) {
+    if (shouldSkip(entry)) continue;
+    const source = path.join(sourceRoot, entry);
+    const target = path.join(destination, entry);
+    const stat = lstatSync(source);
+    if (stat.isSymbolicLink()) throw new Error(`Symlink tidak boleh ada di source rilis: ${entry}`);
+    if (stat.isDirectory()) {
+      cpSync(source, target, {
+        recursive: true,
+        dereference: false,
+        filter: (candidate) => !shouldSkip(path.basename(candidate)),
+      });
+    } else if (stat.isFile()) {
+      copyFileSync(source, target);
+    }
+  }
+}
+
+function listFiles(root: string, prefix = ""): InstalledReleaseFile[] {
+  const result: InstalledReleaseFile[] = [];
+  for (const entry of readdirSync(path.join(root, prefix)).sort()) {
+    const relative = prefix === "" ? entry : `${prefix}/${entry}`;
+    const absolute = path.join(root, relative);
+    const stat = statSync(absolute);
+    if (stat.isDirectory()) result.push(...listFiles(root, relative));
+    else if (stat.isFile()) result.push({ path: relative, sha256: sha256File(absolute) });
+  }
+  return result;
+}
+
+function replaceStringDeep(value: unknown, replacements: ReadonlyArray<[string, string]>): unknown {
+  if (typeof value === "string") {
+    let result = value;
+    for (const [from, to] of replacements) result = result.split(from).join(to);
+    return result;
+  }
+  if (Array.isArray(value)) return value.map((entry) => replaceStringDeep(entry, replacements));
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, replaceStringDeep(entry, replacements)]),
+    );
+  }
+  return value;
+}
+
+export function previewConfigTemplates(
+  layout: HostLayout,
+  nodeBinary: string,
+): Record<string, unknown> {
+  const replacements: ReadonlyArray<[string, string]> = [
+    ["/home/faishal", layout.home],
+    ["/run/user/1004/gemastik/web.sock", layout.runtimeSocket],
+    ["/run/user/1004/gemastik", layout.runtimeRoot],
+  ];
+  const templates: Record<string, unknown> = {
+    "preview-contract.json": replaceStringDeep(
+      {
+        schemaVersion: 2,
+        repository: "gemastik2026/gemastik",
+        repositoryId: 1279226035,
+        allowedRepositories: [
+          "gemastik2026/gemastik",
+          "gemastik2026/gemastik-ci-acceptance-public",
+        ],
+        targetBranch: "staging",
+        label: "preview",
+        command: "/preview",
+        requiredChecks: [
+          {
+            kind: "workflow_run",
+            name: "pr-validation",
+            workflowName: "PR validation",
+            workflowPath: ".github/workflows/pr.yml",
+            event: "pull_request",
+            publisherId: 15368,
+            publisherLogin: "github-actions[bot]",
+          },
+          {
+            kind: "commit_status",
+            name: "trusted-quality-policy",
+            context: "trusted-quality-policy",
+            creatorId: 41898282,
+            creatorLogin: "github-actions[bot]",
+            workflowPath: ".github/workflows/trusted-quality.yml",
+            targetRunPathPattern: "/actions/runs/",
+          },
+        ],
+        permissions: { manage: ["write", "maintain", "admin"], maintain: ["maintain", "admin"] },
+        sessionTtlMs: 7200000,
+        extendTtlMs: 3600000,
+        maxSessionTtlMs: 21600000,
+        idleTimeoutMs: 1800000,
+        buildTimeoutMs: 2700000,
+        startupTimeoutMs: 900000,
+        cleanupTimeoutMs: 1200000,
+        previewDomain: "preview.localhost",
+        platformHostnameTemplate: "pr-{pr}.{domain}",
+        ppidHostnameTemplate: "ppid-pr-{pr}.{domain}",
+        environmentTemplate: "preview-pr-{pr}",
+        proxy: {
+          socketPath: layout.runtimeSocket,
+          tlsCertFile: path.join(layout.secrets.tls, "preview.crt"),
+          tlsKeyFile: path.join(layout.secrets.tls, "preview.key"),
+          inactiveStatus: 404,
+          revokedStatus: 410,
+          allowedServices: ["platform", "ppid-gateway"],
+          upstreamTimeoutMs: 30000,
+          revocationSweepMs: 250,
+        },
+        vmProfile: {
+          cpus: 4,
+          memoryMiB: 8192,
+          diskGiB: 60,
+          egress: "restricted",
+          isolatedModules: ["qemu", "preview-http-channel", "preview-ai-channel"],
+          allowHostDockerSocket: false,
+          allowWritableSharedCache: false,
+          allowProductionCredentials: false,
+          aiGateway: "host-ai-gateway",
+        },
+        isolatedRequirements: {
+          realAiPlane: true,
+          officialMigrations: true,
+          uniqueCredentialsPerRun: true,
+          uniqueDatabasePerRun: true,
+          uniqueBucketPerRun: true,
+          uniqueVolumePerRun: true,
+          blockExternalSending: true,
+          blockProductionMutation: true,
+          disableFixturesMocksTestRunners: true,
+        },
+        ownerActorIds: [141229114],
+        githubPollIntervalMs: 60000,
+        previewPort: 13443,
+      },
+      replacements,
+    ),
+    "preview-launcher.json": {
+      schemaVersion: 1,
+      stateRoot: layout.state,
+      workRoot: path.join(layout.runs, "previews"),
+      qemuBinary: "/usr/bin/qemu-system-x86_64",
+      qemuBinarySha256: "0000000000000000000000000000000000000000000000000000000000000000",
+      guestImage: path.join(layout.images, "preview-guest.qcow2"),
+      guestImageSha256: "0000000000000000000000000000000000000000000000000000000000000000",
+      qemuImgBinary: "/usr/bin/qemu-img",
+      privateChannelSocketDir: path.join(layout.runtimeRoot, "preview-channels"),
+      platformChannelName: "preview-platform-http",
+      ppidChannelName: "preview-ppid-http",
+      platformTarget: "http://127.0.0.1:19190",
+      ppidTarget: "http://127.0.0.1:19191",
+      platformHealthUrl: "http://127.0.0.1:19190/api/health",
+      ppidHealthUrl: "http://127.0.0.1:19191/api/health",
+      readinessTimeoutMs: 2700000,
+      probeIntervalMs: 5000,
+      processStopGraceMs: 30000,
+      aiChannelName: "preview-ai-http",
+      aiOllamaBaseUrl: "http://127.0.0.1:11434",
+      aiRerankBaseUrl: "http://127.0.0.1:8001",
+      aiMineruBaseUrl: "http://127.0.0.1:8000",
+      aiAllowedModels: ["gemma4:26b", "bge-m3", "bge-m3:latest", "BAAI/bge-reranker-v2-m3"],
+      aiRequestTimeoutMs: 1800000,
+    },
+    "preview-supervisor.json": {
+      schemaVersion: 1,
+      stateRoot: layout.state,
+      contractFile: path.join(layout.config, "preview-contract.json"),
+      adapterModule: path.join(
+        layout.current,
+        "lib",
+        "scripts",
+        "ephemeral-staging",
+        "preview-host-adapter.ts",
+      ),
+      intervalMs: 10000,
+    },
+    "preview-release.json": {
+      schemaVersion: 1,
+      stateRoot: layout.state,
+      workRoot: path.join(layout.runs, "previews"),
+      backupRoot: path.join(layout.backups, "preview-release"),
+      releaseStateFile: path.join(layout.state, "release-state.json"),
+      allowedTargetRoots: [layout.releases, layout.config, layout.bin, layout.systemdUser],
+      services: {
+        supervisor: "gemastik-supervisor.service",
+        edge: ["gemastik-preview-proxy.service"],
+        ingress: [],
+      },
+      cleanupCommand: [
+        nodeBinary,
+        path.join(
+          layout.current,
+          "lib",
+          "scripts",
+          "ephemeral-staging",
+          "preview-release-cleanup.ts",
+        ),
+      ],
+      schedulerProcessPattern: "preview-supervisor.ts",
+    },
+    "broker.json": {
+      schemaVersion: 1,
+      target: { repository: "gemastik2026/gemastik", repositoryId: 1279226035 },
+      stateRoot: layout.state,
+      workRoot: path.join(layout.runs, "nightly"),
+      controllerRoot: path.join(layout.current, "lib"),
+      cacheRoot: layout.cache,
+      modelStorageRoot: "/mnt/model-storage",
+      adapterModule: path.join(
+        layout.current,
+        "lib",
+        "scripts",
+        "ephemeral-staging",
+        "host-adapter.ts",
+      ),
+      workflowPath: ".github/workflows/nightly.yml",
+      stagingJobName: "staging",
+      gpuDevices: ["1"],
+      signingKeyEnv: "GEMASTIK_BROKER_SIGNING_KEY",
+      assignmentTimeoutMs: 300000,
+      leaseTtlMs: 21600000,
+      hostLockTtlMs: 21600000,
+      maxRequestBytes: 2097152,
+      protectedPaths: ["/mnt/model-storage"],
+      previewQueueRoot: layout.state,
+    },
+  };
+  return templates;
+}
+
+function ensurePrivateDirectories(layout: HostLayout): void {
+  const directories: Array<[string, number]> = [
+    [layout.installRoot, 0o700],
+    [layout.bin, 0o700],
+    [layout.releases, 0o700],
+    [layout.config, 0o700],
+    [layout.secrets.root, 0o700],
+    [layout.secrets.nightly, 0o700],
+    [layout.secrets.preview, 0o700],
+    [layout.secrets.tls, 0o700],
+    [layout.state, 0o700],
+    [layout.runs, 0o700],
+    [layout.images, 0o700],
+    [layout.cache, 0o700],
+    [layout.logs, 0o700],
+    [layout.backups, 0o700],
+    [layout.systemdUser, 0o755],
+  ];
+  for (const [directory, mode] of directories) {
+    mkdirSync(directory, { recursive: true, mode });
+    chmodSync(directory, mode);
+  }
+  for (const directory of [
+    layout.queueDir,
+    path.join(layout.runs, "previews"),
+    path.join(layout.runs, "nightly"),
+  ]) {
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    chmodSync(directory, 0o700);
+  }
+}
+
+function writeConfigsIfMissing(layout: HostLayout, nodeBinary: string): void {
+  for (const [name, value] of Object.entries(previewConfigTemplates(layout, nodeBinary))) {
+    const file = path.join(layout.config, name);
+    if (!existsSync(file)) atomicWriteJson(file, value, 0o600);
+  }
+  const envFiles: Array<[string, string]> = [
+    [
+      "preview-proxy.env",
+      [
+        `GEMASTIK_PREVIEW_STATE_ROOT=${layout.state}`,
+        `GEMASTIK_PREVIEW_CONTRACT=${path.join(layout.config, "preview-contract.json")}`,
+        "",
+      ].join("\n"),
+    ],
+    [
+      "preview-supervisor.env",
+      [
+        `GEMASTIK_PREVIEW_STATE_ROOT=${layout.state}`,
+        `GEMASTIK_PREVIEW_CONTRACT=${path.join(layout.config, "preview-contract.json")}`,
+        "# GEMASTIK_PREVIEW_APP_ID=",
+        "# GEMASTIK_PREVIEW_INSTALLATION_ID=",
+        "# GEMASTIK_PREVIEW_APP_PRIVATE_KEY=",
+        "",
+      ].join("\n"),
+    ],
+    [
+      "broker.env",
+      ["# GEMASTIK_BROKER_SIGNING_KEY=", "# GEMASTIK_VERIFIER_APP_FILE=", ""].join("\n"),
+    ],
+  ];
+  for (const [name, content] of envFiles) {
+    const file = path.join(layout.config, name);
+    if (!existsSync(file)) atomicWriteFile(file, content, { mode: 0o600 });
+    chmodSync(file, 0o600);
+  }
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+function writeFixedCommands(layout: HostLayout, nodeBinary: string): void {
+  for (const [name, relative] of Object.entries(FIXED_COMMANDS)) {
+    const scriptPath = path.join("$HOME", ".gemastik", "current", "lib", ...relative.split("/"));
+    const lines = ["#!/bin/sh", "set -eu"];
+    if (DISPATCHER_ALIAS_COMMANDS.has(name)) {
+      lines.push(`export SSH_ORIGINAL_COMMAND='~/.gemastik/bin/${name}'`);
+    }
+    lines.push(`exec ${shellQuote(nodeBinary)} "${scriptPath}" "$@"`);
+    const file = path.join(layout.bin, name);
+    atomicWriteFile(file, `${lines.join("\n")}\n`, { mode: 0o700 });
+    chmodSync(file, 0o700);
+  }
+}
+
+function installSystemdUnits(sourceRoot: string, layout: HostLayout): void {
+  for (const unit of ["gemastik-supervisor.service", "gemastik-preview-proxy.service"]) {
+    const source = path.join(sourceRoot, "infra", "ephemeral-staging", "relays", unit);
+    if (!existsSync(source)) throw new Error(`Unit systemd tidak ditemukan: ${unit}`);
+    const target = path.join(layout.systemdUser, unit);
+    atomicWriteFile(target, readFileSync(source, "utf8"), { mode: 0o644 });
+  }
+}
+
+function activateCurrentLink(layout: HostLayout, releaseDir: string): void {
+  const temporary = `${layout.current}.tmp-${String(process.pid)}-${String(Date.now())}`;
+  rmSync(temporary, { recursive: true, force: true });
+  if (process.platform === "win32") {
+    symlinkSync(releaseDir, temporary, "junction");
+  } else {
+    symlinkSync(path.join("releases", path.basename(releaseDir)), temporary, "dir");
+  }
+  try {
+    renameSync(temporary, layout.current);
+  } catch {
+    rmSync(layout.current, { recursive: true, force: true });
+    renameSync(temporary, layout.current);
+  }
+}
+
+export function installHostRelease(options: InstallHostOptions): InstallHostResult {
+  const version = validateVersion(options.version);
+  const sourceRoot = path.resolve(options.sourceRoot);
+  if (!existsSync(path.join(sourceRoot, "scripts", "ephemeral-staging"))) {
+    throw new Error("Source root tidak memuat scripts/ephemeral-staging");
+  }
+  const nodeBinary = options.nodeBinary ?? "/opt/node22.24.0/bin/node";
+  if (!nodeBinary.startsWith("/") || /[\0\r\n]/.test(nodeBinary)) {
+    throw new Error("Path biner Node tidak valid");
+  }
+  const layout = resolveHostLayout({
+    home: options.home,
+    xdgRuntimeDir: options.xdgRuntimeDir,
+    xdgConfigHome: options.xdgConfigHome,
+    uid: options.uid,
+  });
+  const now = options.now ?? (() => new Date());
+  ensurePrivateDirectories(layout);
+  const releaseDir = path.join(layout.releases, version);
+  if (existsSync(releaseDir)) throw new Error(`Rilis ${version} sudah terpasang`);
+  const stagingDir = path.join(
+    layout.releases,
+    `.staging-${version}-${String(process.pid)}-${String(now().getTime())}`,
+  );
+  rmSync(stagingDir, { recursive: true, force: true });
+  mkdirSync(stagingDir, { recursive: true, mode: 0o700 });
+  try {
+    const libDir = path.join(stagingDir, "lib");
+    mkdirSync(libDir, { recursive: true, mode: 0o700 });
+    copyReleaseTree(sourceRoot, libDir);
+    atomicWriteFile(
+      path.join(stagingDir, "package.json"),
+      `${JSON.stringify({ name: "gemastik-host-release", private: true, type: "module", version }, null, 2)}\n`,
+      { mode: 0o600 },
+    );
+    const files = listFiles(stagingDir);
+    atomicWriteJson(
+      path.join(stagingDir, "release-manifest.json"),
+      {
+        schemaVersion: 1,
+        version,
+        createdAt: now().toISOString(),
+        sourceRoot: path.basename(sourceRoot),
+        files,
+      },
+      0o600,
+    );
+    renameSync(stagingDir, releaseDir);
+  } catch (error) {
+    rmSync(stagingDir, { recursive: true, force: true });
+    throw error;
+  }
+  activateCurrentLink(layout, releaseDir);
+  writeConfigsIfMissing(layout, nodeBinary);
+  writeFixedCommands(layout, nodeBinary);
+  installSystemdUnits(sourceRoot, layout);
+  const manifest = readJsonFile(path.join(releaseDir, "release-manifest.json"));
+  if (!isRecord(manifest) || manifest["version"] !== version) {
+    throw new Error("Manifest rilis tidak valid setelah pemasangan");
+  }
+  let activated = false;
+  if (options.activate === true) {
+    const runner =
+      options.runner ??
+      ((command: string, args: readonly string[]) => {
+        execFileSync(command, [...args], { stdio: "inherit" });
+      });
+    runner("systemctl", ["--user", "daemon-reload"]);
+    runner("systemctl", ["--user", "enable", "gemastik-supervisor.service"]);
+    runner("systemctl", ["--user", "enable", "gemastik-preview-proxy.service"]);
+    activated = true;
+  }
+  return {
+    version,
+    releaseDir,
+    currentLink: layout.current,
+    layout,
+    files: listFiles(releaseDir),
+    activated,
+  };
+}
+
+function parseArgs(argv: readonly string[]): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) continue;
+    if (!arg.startsWith("--")) throw new Error(`Argumen tidak dikenal: ${arg}`);
+    const key = arg.slice(2);
+    if (key === "activate") {
+      result[key] = "true";
+      continue;
+    }
+    const value = argv[index + 1];
+    if (value === undefined) throw new Error(`Nilai --${key} wajib diisi`);
+    result[key] = value;
+    index += 1;
+  }
+  return result;
+}
+
+function main(): void {
+  const args = parseArgs(process.argv.slice(2));
+  const home = args["home"] ?? process.env["HOME"] ?? process.env["USERPROFILE"];
+  const source = args["source"] ?? process.cwd();
+  const version = args["version"];
+  if (!home) throw new Error("--home atau HOME wajib diisi");
+  if (!version) throw new Error("--version wajib diisi");
+  const result = installHostRelease({
+    sourceRoot: source,
+    version,
+    home,
+    xdgRuntimeDir: args["runtime-dir"] ?? process.env["XDG_RUNTIME_DIR"],
+    xdgConfigHome: args["config-home"] ?? process.env["XDG_CONFIG_HOME"],
+    nodeBinary: args["node"] ?? "/opt/node22.24.0/bin/node",
+    activate: args["activate"] === "true",
+  });
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        ok: true,
+        version: result.version,
+        releaseDir: result.releaseDir,
+        currentLink: result.currentLink,
+        activated: result.activated,
+        fileCount: result.files.length,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  try {
+    main();
+  } catch (error) {
+    process.stderr.write(
+      `[install-host] ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exitCode = 1;
+  }
+}
