@@ -25,10 +25,12 @@ import {
   validatePreviewStopProof,
 } from "./preview-runtime.ts";
 import type {
+  PreviewHostInspection,
   PreviewRuntimeAdapter,
   PreviewStartResult,
   PreviewStopResult,
 } from "./preview-runtime.ts";
+import type { HostLockHandle } from "./runtime.ts";
 
 const DEFAULT_HOST_LOCK_TTL_MS = 30 * 60 * 1000;
 
@@ -453,7 +455,7 @@ export class PreviewScheduler {
         };
       }
     }
-    let handle;
+    let handle: HostLockHandle;
     try {
       handle = acquirePreviewSessionLock({
         stateRoot: this.stateRoot,
@@ -523,7 +525,7 @@ export class PreviewScheduler {
       const stopping = this.queue.beginSessionStop({
         sessionId: provisioning.id,
         generation: provisioning.generation,
-        reason: startResult.ok ? "start_failed" : "start_failed",
+        reason: "start_failed",
         now,
       });
       const failedSession = this.queue.transitionSession({
@@ -685,7 +687,7 @@ export class PreviewScheduler {
       this.queue.revokeSessionRoutes(sessionId, now, 410);
     }
     const active = this.queue.getActiveSession();
-    let inspection;
+    let inspection: PreviewHostInspection;
     try {
       inspection = await withTimeout(
         this.runtime.inspect({ contract: this.contract, stateRoot: this.stateRoot }),

@@ -15,6 +15,7 @@ import type { Socket } from "node:net";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { isUnknownArray, isValidHostname } from "./util.ts";
 
 export interface PreviewEgressRule {
   host: string;
@@ -38,8 +39,6 @@ export interface EgressLookupResult {
 
 export type EgressLookup = (host: string) => Promise<readonly EgressLookupResult[]>;
 
-const HOST_PATTERN =
-  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const MAX_PROXY_HEADER_BYTES = 64 * 1024;
 const CONNECT_TIMEOUT_MS = 15_000;
 const PROXY_TERM_GRACE_MS = 1_500;
@@ -124,7 +123,7 @@ export function validatePreviewEgressAllowlist(input: unknown): PreviewEgressAll
     if (!allowedKeys.has(key)) fail(`Allowlist egress memuat field tidak dikenal: ${key}`);
   }
   const rawAllow = input["allow"];
-  if (!Array.isArray(rawAllow)) fail("allow wajib berupa larik");
+  if (!isUnknownArray(rawAllow)) fail("allow wajib berupa larik");
   const seen = new Set<string>();
   const allow: PreviewEgressRule[] = [];
   for (const entry of rawAllow) {
@@ -137,7 +136,7 @@ export function validatePreviewEgressAllowlist(input: unknown): PreviewEgressAll
     const port = entry["port"];
     if (typeof hostRaw !== "string") fail("host allowlist egress tidak valid");
     const host = hostRaw.toLowerCase();
-    if (isIP(host) !== 0 || !HOST_PATTERN.test(host)) {
+    if (isIP(host) !== 0 || !isValidHostname(host)) {
       fail(`host allowlist egress wajib FQDN persis: ${hostRaw}`);
     }
     if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
@@ -178,7 +177,7 @@ export async function resolveAllowedEgressTarget(input: {
   lookup?: EgressLookup | undefined;
 }): Promise<readonly EgressLookupResult[]> {
   const host = input.host.toLowerCase();
-  if (isIP(host) !== 0 || !HOST_PATTERN.test(host)) {
+  if (isIP(host) !== 0 || !isValidHostname(host)) {
     throw new Error("Host tujuan egress tidak valid");
   }
   if (!input.allowlist.allow.some((rule) => rule.host === host && rule.port === input.port)) {
@@ -551,7 +550,7 @@ function parseProxyTarget(header: string): {
   if (url.protocol !== "http:") throw new Error("Proxy hanya mendukung HTTP/HTTPS");
   const host = url.hostname.toLowerCase();
   const port = url.port === "" ? 80 : Number.parseInt(url.port, 10);
-  if (isIP(host) !== 0 || !HOST_PATTERN.test(host)) throw new Error("Host tujuan HTTP tidak valid");
+  if (isIP(host) !== 0 || !isValidHostname(host)) throw new Error("Host tujuan HTTP tidak valid");
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("Port tujuan HTTP tidak valid");
   }

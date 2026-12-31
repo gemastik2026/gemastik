@@ -30,6 +30,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 function fail(message: string): never {
   throw new Error(message);
 }
@@ -86,13 +90,13 @@ export function validatePreviewBootstrap(input: unknown): PreviewBootstrapConfig
     fail("composeProject bootstrap tidak valid");
   }
   const rawComposeFiles = input["composeFiles"];
-  if (!Array.isArray(rawComposeFiles) || rawComposeFiles.length === 0) {
+  if (!isUnknownArray(rawComposeFiles) || rawComposeFiles.length === 0) {
     fail("composeFiles bootstrap wajib terisi");
   }
   const composeFiles = rawComposeFiles.map((entry) => safeRelative(entry, "composeFiles"));
   const envFile = safeRelative(input["envFile"], "envFile");
   const rawServices = input["services"];
-  if (!Array.isArray(rawServices) || rawServices.length === 0) {
+  if (!isUnknownArray(rawServices) || rawServices.length === 0) {
     fail("services bootstrap wajib terisi");
   }
   const services: string[] = [];
@@ -103,7 +107,7 @@ export function validatePreviewBootstrap(input: unknown): PreviewBootstrapConfig
     services.push(service);
   }
   const rawChecks = input["readinessChecks"];
-  if (!Array.isArray(rawChecks) || rawChecks.length === 0) {
+  if (!isUnknownArray(rawChecks) || rawChecks.length === 0) {
     fail("readinessChecks bootstrap wajib terisi");
   }
   const readinessChecks: PreviewReadinessCheck[] = [];
@@ -217,7 +221,7 @@ export function validatePreviewComposePolicy(config: PreviewComposeConfig): {
       }
     }
     const volumes = service["volumes"];
-    if (Array.isArray(volumes)) {
+    if (isUnknownArray(volumes)) {
       for (const volume of volumes) {
         const source = isRecord(volume)
           ? volume["source"]

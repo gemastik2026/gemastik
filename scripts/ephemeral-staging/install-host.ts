@@ -31,6 +31,7 @@ import {
   atomicWriteFile,
   atomicWriteJson,
   isRecord,
+  isUnknownArray,
   readJsonFile,
   sha256File,
   treeSize,
@@ -406,7 +407,7 @@ function recordInstalledAssets(input: {
       name,
       path.join(input.layout.bin, name),
       `Perintah tetap ${name} (${relative})`,
-      DISPATCHER_ALIAS_COMMANDS.has(name) || name === "ssh-dispatcher" ? "both" : "both",
+      "both",
       "installed",
       "hapus perintah tetap saat decommission",
     );
@@ -728,7 +729,7 @@ function replaceStringDeep(value: unknown, replacements: ReadonlyArray<[string, 
     for (const [from, to] of replacements) result = result.split(from).join(to);
     return result;
   }
-  if (Array.isArray(value)) return value.map((entry) => replaceStringDeep(entry, replacements));
+  if (isUnknownArray(value)) return value.map((entry) => replaceStringDeep(entry, replacements));
   if (isRecord(value)) {
     return Object.fromEntries(
       Object.entries(value).map(([key, entry]) => [key, replaceStringDeep(entry, replacements)]),
@@ -1147,7 +1148,11 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     copyRuntimeDependencies(sourceRoot, libDir);
     atomicWriteFile(
       path.join(stagingDir, "package.json"),
-      `${JSON.stringify({ name: "gemastik-host-release", private: true, type: "module", version }, null, 2)}\n`,
+      JSON.stringify(
+        { name: "gemastik-host-release", private: true, type: "module", version },
+        null,
+        2,
+      ) + "\n",
       { mode: 0o600 },
     );
     const files = listFiles(stagingDir);
@@ -1253,7 +1258,7 @@ function main(): void {
         : readFileSync(path.resolve(args["workflow-public-key"]), "utf8"),
   });
   process.stdout.write(
-    `${JSON.stringify(
+    JSON.stringify(
       {
         ok: true,
         installationId: result.installationId,
@@ -1265,7 +1270,7 @@ function main(): void {
       },
       null,
       2,
-    )}\n`,
+    ) + "\n",
   );
 }
 

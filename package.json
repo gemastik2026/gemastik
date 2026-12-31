@@ -168,7 +168,7 @@
   },
   "overrides": {
     "@darraghor/eslint-plugin-nestjs-typed": {
-      "glob": "15.0.9"
+      "glob": "15.0.20"
     },
     "@nestjs/cli": {
       "minimatch": "11.0.25"

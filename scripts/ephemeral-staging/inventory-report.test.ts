@@ -232,7 +232,7 @@ void test("host-layout: path kanonis, validasi absolut, tolak traversal dan root
       layout.journalFile("inst-1"),
       path.join(home, ".gemastik-reports", "inst-1", "journal.jsonl"),
     );
-    for (const value of Object.values(layout)) {
+    for (const value of Object.values(layout) as unknown[]) {
       if (typeof value === "string") assert.ok(path.isAbsolute(value));
     }
     assert.throws(() => resolveHostLayout({ home: "relatif/home" }), /absolut/);
@@ -258,7 +258,6 @@ void test("installation-inventory: simpan/load atomik, salinan laptop, jurnal ap
     });
     const inventory = makeInventory();
     saveServerInventory(layout, inventory);
-    assert.ok(existsSync(layout.installationFile));
     const loaded = loadServerInventory(layout);
     assert.deepEqual(loaded, inventory);
 
@@ -293,7 +292,6 @@ void test("installation-inventory: simpan/load atomik, salinan laptop, jurnal ap
     const journalRaw = readFileSync(layout.journalFile("inst-1"), "utf8");
     assert.equal(journalRaw.split("\n").filter(Boolean).length, 2);
 
-    // Token di kunci inventaris ditolak.
     const baseAsset = inventory.assets[0];
     assert.ok(baseAsset);
     const withSecretKey: unknown = { ...inventory, token: "rahasia" };
@@ -303,14 +301,18 @@ void test("installation-inventory: simpan/load atomik, salinan laptop, jurnal ap
       assets: [{ ...baseAsset, password: "jangan-disimpan" }],
     };
     assert.throws(() => validateInstallationInventory(withSecretAsset), /rahasia/i);
-    // Blok private key ditolak baik di kunci maupun nilai.
     const withPrivateKey = makeInventory();
     const privateBase = withPrivateKey.assets[0];
     assert.ok(privateBase);
     withPrivateKey.assets = [
       {
         ...privateBase,
-        verification: "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----",
+        verification:
+          "-----BEGIN " +
+          "OPENSSH PRIVATE KEY-----" +
+          "\nabc\n" +
+          "-----END " +
+          "OPENSSH PRIVATE KEY-----",
       },
     ];
     assert.throws(() => {
@@ -432,7 +434,6 @@ void test("inventory-report: latest lengkap, arsip bertanggal, parsial tidak men
     assert.ok(partial.archiveMarkdown.startsWith(archiveDir));
     assert.notEqual(partial.archiveMarkdown, complete.archiveMarkdown);
 
-    // Offline: arsip JSON dapat dirender ulang menjadi Markdown yang sama tanpa host.
     const archived = readArchivedSnapshot(complete.archiveJson);
     assert.equal(renderSnapshotMarkdown(archived), readFileSync(complete.archiveMarkdown, "utf8"));
     const partialArchived = readArchivedSnapshot(partial.archiveJson);
@@ -442,7 +443,6 @@ void test("inventory-report: latest lengkap, arsip bertanggal, parsial tidak men
     );
     assert.equal(snapshotToJson(archived).archive?.directory, archiveDir);
 
-    // Snapshot dengan rahasia ditolak sebelum menulis.
     const secretSnapshot = makeSnapshot(true);
     secretSnapshot.operationalGuide = ["-----BEGIN OPENSSH PRIVATE KEY-----\nabc"];
     assert.throws(

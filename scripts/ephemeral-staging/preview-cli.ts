@@ -225,12 +225,12 @@ export async function runPreviewCli(
             releasePreviewSessionLock(stateRoot, session);
           }
         }
-        streams.stdout.write(`${JSON.stringify({ ok: true, reservation }, null, 2)}\n`);
+        streams.stdout.write(JSON.stringify({ ok: true, reservation }, null, 2) + "\n");
         return 0;
       }
       if (command === "nightly-status") {
         const reservation = queue.getNightlyReservation(identity.repositoryId, runId, runAttempt);
-        streams.stdout.write(`${JSON.stringify({ ok: true, reservation }, null, 2)}\n`);
+        streams.stdout.write(JSON.stringify({ ok: true, reservation }, null, 2) + "\n");
         return 0;
       }
       if (command === "nightly-release") {
@@ -249,7 +249,7 @@ export async function runPreviewCli(
           releasePreviewSessionLock(stateRoot, released.session);
         }
         streams.stdout.write(
-          `${JSON.stringify(
+          JSON.stringify(
             {
               ok: true,
               reservation: released.reservation,
@@ -258,7 +258,7 @@ export async function runPreviewCli(
             },
             null,
             2,
-          )}\n`,
+          ) + "\n",
         );
         return 0;
       }
@@ -282,7 +282,8 @@ export async function runPreviewCli(
       }
       if (timeoutMs === 0 && registered.reservation.status === "waiting") {
         streams.stdout.write(
-          `${JSON.stringify({ ok: true, ...formatReservation(registered.reservation) }, null, 2)}\n`,
+          JSON.stringify({ ok: true, ...formatReservation(registered.reservation) }, null, 2) +
+            "\n",
         );
         return 0;
       }
@@ -295,7 +296,7 @@ export async function runPreviewCli(
         sleep: streams.sleep ?? defaultSleep,
       });
       streams.stdout.write(
-        `${JSON.stringify({ ok: true, ...formatReservation(granted) }, null, 2)}\n`,
+        JSON.stringify({ ok: true, ...formatReservation(granted) }, null, 2) + "\n",
       );
       return 0;
     } finally {

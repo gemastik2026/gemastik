@@ -110,7 +110,7 @@ function relay(path: string, targetPort: number): void {
     closeSync(fd);
   });
   readLoop();
-  process.stdout.write(`${JSON.stringify({ event: "relay_start", path, targetPort })}\n`);
+  process.stdout.write(JSON.stringify({ event: "relay_start", path, targetPort }) + "\n");
 }
 
 const args = parseArgs();

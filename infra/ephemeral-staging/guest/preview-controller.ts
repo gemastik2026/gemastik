@@ -31,10 +31,12 @@ const BUILD_PROXY_URL = "http://10.0.2.100:3128";
 const BUILD_NO_PROXY = "localhost,127.0.0.1,::1,10.0.2.100,172.17.0.1,host.docker.internal";
 
 async function sealBuildEgress(): Promise<void> {
-  if (!existsSync(BUILD_EGRESS_CONTROL)) {
+  let fd: number;
+  try {
+    fd = openSync(BUILD_EGRESS_CONTROL, constants.O_RDWR | constants.O_NONBLOCK);
+  } catch {
     throw new Error("Kanal kontrol egress build tidak tersedia");
   }
-  const fd = openSync(BUILD_EGRESS_CONTROL, constants.O_RDWR | constants.O_NONBLOCK);
   try {
     writeSync(fd, "BUILD_DONE\n");
     const deadline = Date.now() + 60_000;
@@ -230,7 +232,7 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
       readyAt: new Date().toISOString(),
     };
     const fs = await import("node:fs");
-    fs.writeFileSync(config.readyMarker, `${JSON.stringify(marker)}\n`, { mode: 0o600 });
+    fs.writeFileSync(config.readyMarker, JSON.stringify(marker) + "\n", { mode: 0o600 });
     return config;
   } catch (error) {
     await execFileAsync("docker", [...baseArgs, "down", "-v", "--remove-orphans"], {
@@ -255,7 +257,7 @@ async function main(): Promise<void> {
   const parsed: unknown = JSON.parse(readFileSync(bootstrapFile, "utf8").replace(/^\uFEFF/, ""));
   const config = await bootstrapPreviewGuest(parsed);
   process.stdout.write(
-    `${JSON.stringify({ ok: true, sessionId: config.sessionId, generation: config.generation })}\n`,
+    JSON.stringify({ ok: true, sessionId: config.sessionId, generation: config.generation }) + "\n",
   );
 }
 

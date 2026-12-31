@@ -30,6 +30,7 @@ const REPO = "gemastik2026/gemastik";
 const REPO_ID = 1279226035;
 const SHA = "a".repeat(40);
 const BASE = "d".repeat(40);
+const TEST_CA = testTlsPem("CERTIFICATE", TEST_TLS_CERT_BODY);
 const FRAME_DATA = 2;
 const FRAME_END = 3;
 
@@ -177,7 +178,7 @@ void test("integrasi proxy TLS, bridge kanal, dan guest HTTP mengirim request ta
         {
           socketPath: proxyPath,
           servername: "pr-142.preview.localhost",
-          rejectUnauthorized: false,
+          ca: TEST_CA,
           path: "/api/health?x=1",
           headers: {
             host: "pr-142.preview.localhost:13443",

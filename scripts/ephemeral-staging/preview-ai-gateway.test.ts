@@ -117,11 +117,13 @@ void test("gateway AI host mengizinkan chat streaming, menjadi allowlist model, 
         const parsed: unknown = JSON.parse(payload.toString("utf8"));
         if (isRecord(parsed) && typeof parsed["status"] === "number") {
           const rawHeaders = parsed["headers"];
-          const headers: Record<string, string> = {};
+          let headers: Record<string, string> = {};
           if (isRecord(rawHeaders)) {
+            const entries: Array<[string, string]> = [];
             for (const [key, value] of Object.entries(rawHeaders)) {
-              if (typeof value === "string") headers[key] = value;
+              if (typeof value === "string") entries.push([key, value]);
             }
+            headers = Object.fromEntries(entries);
           }
           state.headers = { status: parsed["status"], headers };
         }
