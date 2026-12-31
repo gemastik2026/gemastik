@@ -162,6 +162,7 @@ function assetForPath(input: {
 }): InstallationAsset {
   const stat = statSync(input.location);
   const isDirectory = stat.isDirectory();
+  const isSocket = stat.isSocket();
   return {
     id: `install:${input.kind}:${input.location}`,
     kind: input.kind,
@@ -178,14 +179,20 @@ function assetForPath(input: {
       ? input.kind === "model-cache"
         ? treeSize(input.location)
         : null
-      : stat.size,
+      : isSocket
+        ? 0
+        : stat.size,
     checksum:
-      isDirectory || input.kind === "credential" || input.kind === "tls"
+      isDirectory || isSocket || input.kind === "credential" || input.kind === "tls"
         ? null
         : sha256File(input.location),
     status: "active",
     state: input.state,
-    verification: isDirectory ? "direktori ada dan dapat dibaca" : "sha256 dicatat",
+    verification: isSocket
+      ? "socket ada"
+      : isDirectory
+        ? "direktori ada dan dapat dibaca"
+        : "sha256 dicatat",
     cleanupAction: input.cleanupAction,
     createdAt: input.previous?.createdAt ?? input.now,
     updatedAt: input.now,
@@ -410,6 +417,7 @@ function recordInstalledAssets(input: {
     "preview-supervisor.json",
     "preview-release.json",
     "broker.json",
+    "preview-egress-allowlist.json",
     "preview-proxy.env",
     "preview-supervisor.env",
     "broker.env",
@@ -568,6 +576,24 @@ function recordInstalledAssets(input: {
     });
     managed.push({ ...asset, status: "retained" });
   }
+  add(
+    "socket",
+    "web.sock",
+    input.layout.runtimeSocket,
+    "Socket TLS proxy preview di direktori runtime",
+    "preview",
+    "active",
+    "hentikan proxy lalu hapus socket saat decommission",
+  );
+  add(
+    "directory",
+    "preview-channels",
+    path.join(input.layout.runtimeRoot, "preview-channels"),
+    "Direktori socket kanal privat VM preview",
+    "preview",
+    "active",
+    "hapus setelah VM preview berhenti saat decommission",
+  );
   add(
     "image",
     "preview-guest.qcow2",
