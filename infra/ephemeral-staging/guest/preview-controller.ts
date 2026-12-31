@@ -12,6 +12,9 @@ import {
 import type { PreviewBootstrapConfig, PreviewComposeConfig } from "./preview-bootstrap.ts";
 
 const execFileAsync = promisify(execFile);
+const logProgress = (message: string): void => {
+  process.stderr.write(`[preview-controller] ${message}\n`);
+};
 const DEFAULT_BOOTSTRAP_FILE = "/run/gemastik-preview/bootstrap.json";
 const DEFAULT_DEPENDENCIES_FILE = "/run/gemastik-preview/deps.json";
 const BUILD_COMPOSE_FILE = "/opt/gemastik-preview/source/compose.build.preview.yml";
@@ -101,7 +104,9 @@ async function loadOfflineDependencies(stateFile: string): Promise<void> {
 async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapConfig> {
   const config = validatePreviewBootstrap(input);
   verifyPreviewBootstrapFiles(config);
+  logProgress("memuat arsip OCI dependensi");
   await loadOfflineDependencies(DEFAULT_DEPENDENCIES_FILE);
+  logProgress("arsip OCI selesai dimuat");
   const baseArgs = composeArgs(config, []);
   const rendered = await execFileAsync("docker", [...baseArgs, "config", "--format", "json"], {
     timeout: 60_000,
@@ -135,12 +140,14 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
       DOCKER_BUILDKIT: "1",
     };
     for (const service of config.services) {
+      logProgress(`build ${service}`);
       await execFileAsync("docker", [...buildBaseArgs, "build", service], {
         env: buildEnv,
         timeout: 60 * 60 * 1000,
         maxBuffer: 64 * 1024 * 1024,
       });
     }
+    logProgress("build selesai; menjalankan compose");
     await execFileAsync(
       "docker",
       [
@@ -156,9 +163,11 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
       ],
       { timeout: 45 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 },
     );
+    logProgress("compose selesai; memeriksa readiness");
     for (const check of config.readinessChecks) {
       await waitReady(check);
     }
+    logProgress("semua layanan siap");
     mkdirSync(path.dirname(config.readyMarker), { recursive: true, mode: 0o700 });
     const marker = {
       schemaVersion: 1,
