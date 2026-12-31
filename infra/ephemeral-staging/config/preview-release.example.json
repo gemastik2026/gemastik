@@ -11,12 +11,14 @@
   ],
   "services": {
     "supervisor": "gemastik-supervisor.service",
-    "edge": ["gemastik-preview-proxy.service"],
+    "edge": [
+      "gemastik-preview-proxy.service"
+    ],
     "ingress": []
   },
   "cleanupCommand": [
     "/opt/node22.24.0/bin/node",
-    "/opt/gemastik-ephemeral/lib/preview-release-cleanup.ts"
+    "/opt/gemastik-ephemeral/lib/scripts/ephemeral-staging/preview-release-cleanup.ts"
   ],
   "schedulerProcessPattern": "preview-supervisor.ts"
 }
