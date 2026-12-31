@@ -511,7 +511,12 @@ export class PreviewReleaseCoordinator {
     } else if (this.config.cleanupCommand !== null) {
       const [command, ...args] = this.config.cleanupCommand;
       if (!command) fail("cleanupCommand kosong");
-      await this.runOk(command, args);
+      await this.runOk("/usr/bin/env", [
+        `GEMASTIK_PREVIEW_STATE_ROOT=${this.config.stateRoot}`,
+        `GEMASTIK_PREVIEW_WORK_ROOT=${this.config.workRoot}`,
+        command,
+        ...args,
+      ]);
     }
     await this.assertHostIdle();
     if (!existsSync(backupDir)) fail("Backup rilis hilang sebelum pemulihan");
