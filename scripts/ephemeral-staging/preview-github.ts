@@ -1357,7 +1357,7 @@ export function createFetchPreviewGitHubApi(options: {
         if (!isRecord(entry)) continue;
         const context = entry["context"];
         const state = entry["state"];
-        const statusSha = entry["sha"];
+        const statusSha = typeof entry["sha"] === "string" ? entry["sha"] : sha;
         if (typeof context !== "string" || typeof state !== "string" || statusSha !== sha) continue;
         const creator = entry["creator"];
         const creatorId =
