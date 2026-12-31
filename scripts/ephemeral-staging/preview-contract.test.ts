@@ -20,8 +20,16 @@ void test("kontrak preview v2 memakai domain lokal, port 13443, Unix socket TLS,
   assert.equal(contract.previewDomain, "preview.localhost");
   assert.equal(contract.previewPort, 13443);
   assert.equal(contract.proxy.socketPath, "/run/gemastik-preview/web.sock");
-  assert.equal(contract.ownerActorIds.length, 1);
+  assert.deepEqual(contract.ownerActorIds, [141229114]);
   assert.equal(contract.githubPollIntervalMs, 60000);
+  const prValidation = contract.requiredChecks.find((check) => check.name === "pr-validation");
+  const trustedQuality = contract.requiredChecks.find(
+    (check) => check.name === "trusted-quality-policy",
+  );
+  assert.equal(prValidation?.kind, "workflow_run");
+  assert.equal(trustedQuality?.kind, "commit_status");
+  assert.equal(trustedQuality.context, "trusted-quality-policy");
+  assert.equal(trustedQuality.creatorId, 41898282);
   assert.equal(previewPlatformOrigin(contract, 142), "https://pr-142.preview.localhost:13443");
   assert.equal(previewPpidOrigin(contract, 142), "https://ppid-pr-142.preview.localhost:13443");
 });

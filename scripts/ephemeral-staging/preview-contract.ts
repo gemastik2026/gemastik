@@ -22,7 +22,8 @@ function parseRepositoryPermission(value: unknown): RepositoryPermission | null 
   return PERMISSION_LEVELS.find((level) => level === value) ?? null;
 }
 
-export interface RequiredCheckSpec {
+export interface WorkflowRunCheckSpec {
+  kind: "workflow_run";
   name: string;
   workflowName: string;
   workflowPath: string;
@@ -30,6 +31,18 @@ export interface RequiredCheckSpec {
   publisherId: number;
   publisherLogin: string;
 }
+
+export interface CommitStatusCheckSpec {
+  kind: "commit_status";
+  name: string;
+  context: string;
+  creatorId: number;
+  creatorLogin: string;
+  workflowPath: string;
+  targetRunPathPattern: string;
+}
+
+export type RequiredCheckSpec = WorkflowRunCheckSpec | CommitStatusCheckSpec;
 
 export interface PreviewProxyPolicy {
   socketPath: string;
@@ -169,32 +182,79 @@ function parseRequiredChecks(value: unknown): RequiredCheckSpec[] {
   const checks: RequiredCheckSpec[] = [];
   for (const entry of value) {
     const record = requireRecord(entry, "requiredChecks");
-    assertExactKeys(
-      record,
-      ["name", "workflowName", "workflowPath", "event", "publisherId", "publisherLogin"],
-      "requiredChecks",
-    );
-    const event = requireString(record["event"], "requiredChecks.event");
-    if (event !== "pull_request" && event !== "workflow_run") {
-      fail("requiredChecks.event tidak valid");
+    const kind = requireString(record["kind"], "requiredChecks.kind");
+    if (kind === "workflow_run") {
+      assertExactKeys(
+        record,
+        ["kind", "name", "workflowName", "workflowPath", "event", "publisherId", "publisherLogin"],
+        "requiredChecks",
+      );
+      const event = requireString(record["event"], "requiredChecks.event");
+      if (event !== "pull_request" && event !== "workflow_run") {
+        fail("requiredChecks.event tidak valid");
+      }
+      const workflowPath = requireString(record["workflowPath"], "requiredChecks.workflowPath");
+      if (!WORKFLOW_PATH_PATTERN.test(workflowPath)) {
+        fail("requiredChecks.workflowPath tidak valid");
+      }
+      checks.push({
+        kind: "workflow_run",
+        name: requireString(record["name"], "requiredChecks.name"),
+        workflowName: requireString(record["workflowName"], "requiredChecks.workflowName"),
+        workflowPath,
+        event,
+        publisherId: requirePositiveInteger(record["publisherId"], "requiredChecks.publisherId"),
+        publisherLogin: requireString(record["publisherLogin"], "requiredChecks.publisherLogin"),
+      });
+      continue;
     }
-    const workflowPath = requireString(record["workflowPath"], "requiredChecks.workflowPath");
-    if (!WORKFLOW_PATH_PATTERN.test(workflowPath)) {
-      fail("requiredChecks.workflowPath tidak valid");
+    if (kind === "commit_status") {
+      assertExactKeys(
+        record,
+        [
+          "kind",
+          "name",
+          "context",
+          "creatorId",
+          "creatorLogin",
+          "workflowPath",
+          "targetRunPathPattern",
+        ],
+        "requiredChecks",
+      );
+      const workflowPath = requireString(record["workflowPath"], "requiredChecks.workflowPath");
+      const targetRunPathPattern = requireString(
+        record["targetRunPathPattern"],
+        "requiredChecks.targetRunPathPattern",
+      );
+      if (!WORKFLOW_PATH_PATTERN.test(workflowPath)) {
+        fail("requiredChecks.workflowPath tidak valid");
+      }
+      if (!/^\/actions\/runs\/$/.test(targetRunPathPattern)) {
+        fail("requiredChecks.targetRunPathPattern tidak valid");
+      }
+      checks.push({
+        kind: "commit_status",
+        name: requireString(record["name"], "requiredChecks.name"),
+        context: requireString(record["context"], "requiredChecks.context"),
+        creatorId: requirePositiveInteger(record["creatorId"], "requiredChecks.creatorId"),
+        creatorLogin: requireString(record["creatorLogin"], "requiredChecks.creatorLogin"),
+        workflowPath,
+        targetRunPathPattern,
+      });
+      continue;
     }
-    checks.push({
-      name: requireString(record["name"], "requiredChecks.name"),
-      workflowName: requireString(record["workflowName"], "requiredChecks.workflowName"),
-      workflowPath,
-      event,
-      publisherId: requirePositiveInteger(record["publisherId"], "requiredChecks.publisherId"),
-      publisherLogin: requireString(record["publisherLogin"], "requiredChecks.publisherLogin"),
-    });
+    fail("requiredChecks.kind tidak dikenal");
   }
   const names = new Set(checks.map((check) => check.name));
   if (names.size !== checks.length) fail("requiredChecks memuat nama duplikat");
-  if (!names.has("pr-validation") || !names.has("trusted-quality-policy")) {
+  const prValidation = checks.find((check) => check.name === "pr-validation");
+  const trustedQuality = checks.find((check) => check.name === "trusted-quality-policy");
+  if (!prValidation || !trustedQuality) {
     fail("requiredChecks wajib memuat pr-validation dan trusted-quality-policy");
+  }
+  if (prValidation.kind !== "workflow_run" || trustedQuality.kind !== "commit_status") {
+    fail("Jenis pemeriksaan pr-validation dan trusted-quality-policy tidak valid");
   }
   return checks;
 }

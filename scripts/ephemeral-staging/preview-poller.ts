@@ -1,9 +1,11 @@
 import {
   authorizePreviewCommand,
   parsePreviewCommandDetailed,
+  verifyCommitStatusValidation,
   verifyWorkflowRunValidation,
 } from "./preview-github.ts";
 import type {
+  GitHubCommitStatus,
   GitHubPullRequest,
   PreviewCommand,
   PreviewGitHubApi,
@@ -45,6 +47,11 @@ export interface PreviewPollerGitHubApi extends PreviewGitHubApi {
   ): Promise<PreviewPollComment[]>;
   listIssueEvents(repository: string, page: number): Promise<PreviewPollIssueEvent[]>;
   listValidationRuns(repository: string, headSha: string): Promise<Record<string, unknown>[]>;
+  listCommitStatuses(
+    repository: string,
+    headSha: string,
+    page: number,
+  ): Promise<GitHubCommitStatus[]>;
 }
 
 export interface PreviewPollSummary {
@@ -246,8 +253,8 @@ async function pollComments(input: {
       ) {
         continue;
       }
-      const permission = await api.getRepositoryPermission(repository, item.actor.login);
-      if (!authorizePreviewCommand(contract, parsed.command, permission, item.actor.id)) continue;
+      const access = await api.getRepositoryPermission(repository, item.actor.login);
+      if (!authorizePreviewCommand(contract, parsed.command, access, item.actor.id)) continue;
       const pr = await api.getPullRequest(repository, item.prNumber);
       const commandId = `comment:${String(item.id)}:${item.createdAt}:${parsed.command}`;
       queue.transaction(() => {
@@ -321,8 +328,8 @@ async function pollLabels(input: {
         if (stopMark !== null && Date.parse(event.createdAt) <= Date.parse(stopMark.stoppedAt)) {
           continue;
         }
-        const permission = await api.getRepositoryPermission(repository, event.actor.login);
-        if (!authorizePreviewCommand(contract, "preview", permission, event.actor.id)) continue;
+        const access = await api.getRepositoryPermission(repository, event.actor.login);
+        if (!authorizePreviewCommand(contract, "preview", access, event.actor.id)) continue;
         const pr = await api.getPullRequest(repository, event.prNumber);
         const eventId = `label:${String(event.id)}:${event.event}`;
         queue.transaction(() => {
@@ -431,6 +438,39 @@ async function syncSubscriptions(input: {
       ) {
         continue;
       }
+      queue.recordValidationCheck({
+        repositoryId: outcome.repositoryId,
+        prNumber: outcome.prNumber,
+        headSha: outcome.headSha,
+        checkName: outcome.check.name,
+        passed: outcome.passed,
+        failureReason: outcome.failureReason,
+        runUrl: outcome.runUrl,
+        requiredChecks,
+        now,
+      });
+      summary.validationsRecorded += 1;
+    }
+    for (const check of contract.requiredChecks) {
+      if (check.kind !== "commit_status") continue;
+      let selected: GitHubCommitStatus | null = null;
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const statuses = await api.listCommitStatuses(contract.repository, pr.headSha, page);
+        for (const status of statuses) {
+          if (selected === null && status.context === check.context) selected = status;
+        }
+        if (statuses.length < PAGE_SIZE) break;
+      }
+      if (selected === null) continue;
+      const verification = verifyCommitStatusValidation(contract, selected, {
+        repositoryId: contract.repositoryId,
+        repository: contract.repository,
+        prNumber: subscription.prNumber,
+        headSha: pr.headSha,
+        baseSha: pr.baseSha,
+      });
+      if (!verification.ok) continue;
+      const outcome = verification.outcome;
       queue.recordValidationCheck({
         repositoryId: outcome.repositoryId,
         prNumber: outcome.prNumber,

@@ -56,7 +56,12 @@ export async function startPreviewChannelBridge(input: {
   readyTimeoutMs: number;
 }): Promise<PreviewChannelBridge> {
   const listen = new URL(input.listenUrl);
-  if (listen.protocol !== "http:" || listen.hostname !== "127.0.0.1" || !listen.port) {
+  if (
+    listen.protocol !== "http:" ||
+    listen.hostname !== "127.0.0.1" ||
+    !/^[0-9]{1,5}$/.test(listen.port) ||
+    Number.parseInt(listen.port, 10) > 65535
+  ) {
     throw new Error("Target bridge kanal preview wajib loopback HTTP");
   }
   const channel = await connectWithRetry(input.channelSocketPath, input.readyTimeoutMs);
@@ -130,8 +135,13 @@ export async function startPreviewChannelBridge(input: {
       resolve();
     });
   });
+  const address = server.address();
+  const port =
+    address !== null && typeof address === "object"
+      ? address.port
+      : Number.parseInt(listen.port, 10);
   return {
-    target: `http://127.0.0.1:${listen.port}`,
+    target: `http://127.0.0.1:${String(port)}`,
     async close() {
       for (const client of clients.values()) client.destroy();
       clients.clear();

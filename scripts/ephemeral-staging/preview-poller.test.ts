@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadPreviewContract } from "./preview-contract.ts";
 import type { RepositoryPermission } from "./preview-contract.ts";
-import type { GitHubPullRequest } from "./preview-github.ts";
+import type { GitHubCommitStatus, GitHubPullRequest, RepositoryAccess } from "./preview-github.ts";
 import { pollPreviewGitHub } from "./preview-poller.ts";
 import type {
   PreviewPollerGitHubApi,
@@ -43,9 +43,17 @@ class FakePollerApi implements PreviewPollerGitHubApi {
     headRepository: REPO,
     htmlUrl: "https://github.com/gemastik2026/gemastik/pull/142",
   };
+  statuses: GitHubCommitStatus[] = [];
   outboxActions: string[] = [];
-  getRepositoryPermission(): Promise<RepositoryPermission> {
-    return Promise.resolve(this.permission);
+  getRepositoryPermission(): Promise<RepositoryAccess> {
+    return Promise.resolve({ role: this.permission, userId: OWNER_ID });
+  }
+  listCommitStatuses(
+    _repository: string,
+    _sha: string,
+    page: number,
+  ): Promise<GitHubCommitStatus[]> {
+    return Promise.resolve(page === 1 ? this.statuses : []);
   }
   getPullRequest(): Promise<GitHubPullRequest> {
     return Promise.resolve(this.pullRequest);
@@ -319,6 +327,71 @@ void test("validasi CI dari workflow diverifikasi sebelum kandidat siap dan SHA 
     ];
     const validated = await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
     assert.equal(validated.validationsRecorded >= 1, true);
+    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
+  } finally {
+    queue.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("trusted-quality-policy diverifikasi sebagai commit status dan base berubah membatalkan bukti lama", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "preview-poller-status-"));
+  const clock = { value: new Date("2026-01-01T00:00:00Z") };
+  const queue = new PreviewQueueStore({ stateRoot: root, now: () => clock.value });
+  const api = new FakePollerApi();
+  const workflowRun = {
+    id: 124,
+    name: "PR validation",
+    path: ".github/workflows/pr.yml",
+    event: "pull_request",
+    conclusion: "success",
+    head_sha: SHA_A,
+    html_url: "https://github.com/gemastik2026/gemastik/actions/runs/124",
+    repository: { id: REPO_ID, full_name: REPO },
+    head_repository: { id: REPO_ID, full_name: REPO },
+    pull_requests: [{ number: 142, head: { sha: SHA_A }, base: { sha: BASE, ref: "staging" } }],
+  };
+  const status = (overrides: Partial<GitHubCommitStatus> = {}): GitHubCommitStatus => ({
+    context: "trusted-quality-policy",
+    state: "success",
+    sha: SHA_A,
+    creatorId: 41898282,
+    creatorLogin: "github-actions[bot]",
+    targetUrl: `https://github.com/${REPO}/actions/runs/900?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
+    description: "lolos",
+    updatedAt: "2026-01-01T00:01:30Z",
+    ...overrides,
+  });
+  try {
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    clock.value = new Date("2026-01-01T00:01:00Z");
+    api.comments = [comment(50, "/preview", "2026-01-01T00:01:10Z")];
+    api.runs = [
+      {
+        action: "completed",
+        repository: { id: REPO_ID, full_name: REPO },
+        app: { id: 15368, slug: "github-actions" },
+        workflow_run: workflowRun,
+      },
+    ];
+    api.statuses = [status({ state: "pending" })];
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
+    api.statuses = [status()];
+    const passed = await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    assert.equal(passed.validationsRecorded >= 2, true);
+    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "ci_passed");
+    clock.value = new Date("2026-01-01T00:02:00Z");
+    api.pullRequest = { ...api.pullRequest, baseSha: SHA_B };
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
+    assert.equal(queue.getSubscription(REPO_ID, 142)?.baseSha, SHA_B);
+    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
+    api.statuses = [
+      status({
+        targetUrl: `https://github.com/${REPO}/actions/runs/900?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
+      }),
+    ];
+    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
   } finally {
     queue.close();
