@@ -516,3 +516,36 @@ void test("adapter gagal tertutup untuk digest salah, probe gagal, dan kunci hos
     failingProbe.close();
   }
 });
+
+void test("probe yang melempar tetap dianggap belum siap sampai berhasil", async () => {
+  let calls = 0;
+  const ctx = setup({
+    probes: {
+      check: () => {
+        calls += 1;
+        if (calls === 1) return Promise.reject(new Error("timeout"));
+        return Promise.resolve({
+          platformHealthy: true,
+          ppidHealthy: true,
+          ingressIdentityVerified: true,
+        });
+      },
+    },
+  });
+  try {
+    const result = await ctx.adapter.start({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(calls, 2);
+  } finally {
+    ctx.close();
+  }
+});
