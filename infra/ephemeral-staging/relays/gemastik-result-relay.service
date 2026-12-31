@@ -1,0 +1,20 @@
+﻿[Unit]
+Description=Gemastik result relay penerima JIT nightly
+After=default.target
+Wants=default.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.gemastik/current/lib/infra/ephemeral-staging/relays/result-relay.py --socket-path %h/.gemastik/state/receiver/result.sock --spool-dir %h/.gemastik/state/results
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.gemastik/state
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=default.target

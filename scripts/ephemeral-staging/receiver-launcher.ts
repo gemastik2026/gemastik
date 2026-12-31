@@ -22,8 +22,10 @@ import { createServer } from "node:net";
 import type { Socket } from "node:net";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import type { BrokerLauncherAdapter, BrokerLauncherLaunchInput } from "./broker-adapters.ts";
 import { BrokerError } from "./broker-request.ts";
+import { loadPreviewEgressAllowlist } from "./preview-egress.ts";
 import { validateJitReceiverVmSpec } from "./isolation.ts";
 import type { JitReceiverVmSpec, ReceiverVmHandle, ValidationResult } from "./isolation.ts";
 import { atomicWriteJson, isRecord, pathInside, safeJoin, sleepSync } from "./util.ts";
@@ -59,7 +61,7 @@ export interface ReceiverLauncherConfig {
   qemuImgPath: string;
   qemuImgSha256: string;
   kvmDevicePath: string;
-  egressRelaySocket: string;
+  egressAllowlistPath: string;
   resultRelaySocket: string;
   cgroupRoot: string;
   memoryMaxBytes: number;
@@ -235,7 +237,7 @@ const CONFIG_KEYS = [
   "qemuImgPath",
   "qemuImgSha256",
   "kvmDevicePath",
-  "egressRelaySocket",
+  "egressAllowlistPath",
   "resultRelaySocket",
   "cgroupRoot",
   "memoryMaxBytes",
@@ -259,14 +261,14 @@ export function validateReceiverLauncherConfig(input: unknown): ReceiverLauncher
   const qemuSystemPath = requireAbsolutePath(record["qemuSystemPath"], "qemuSystemPath");
   const qemuImgPath = requireAbsolutePath(record["qemuImgPath"], "qemuImgPath");
   const kvmDevicePath = requireAbsolutePath(record["kvmDevicePath"], "kvmDevicePath");
-  const egressRelaySocket = requireAbsolutePath(record["egressRelaySocket"], "egressRelaySocket");
+  const egressAllowlistPath = requireAbsolutePath(
+    record["egressAllowlistPath"],
+    "egressAllowlistPath",
+  );
   const resultRelaySocket = requireAbsolutePath(record["resultRelaySocket"], "resultRelaySocket");
   const cgroupRoot = requireAbsolutePath(record["cgroupRoot"], "cgroupRoot");
   if (pathInside(workRoot, guestImagePath)) {
     fail("Image guest tidak boleh berada di dalam workRoot");
-  }
-  if (egressRelaySocket === resultRelaySocket) {
-    fail("Relay egress dan relay hasil wajib memakai endpoint terpisah");
   }
   if (qemuSystemPath === qemuImgPath) {
     fail("Executable QEMU dan qemu-img wajib berbeda");
@@ -298,7 +300,7 @@ export function validateReceiverLauncherConfig(input: unknown): ReceiverLauncher
     qemuImgPath,
     qemuImgSha256: requireDigest(record["qemuImgSha256"], "qemuImgSha256"),
     kvmDevicePath,
-    egressRelaySocket,
+    egressAllowlistPath,
     resultRelaySocket,
     cgroupRoot,
     memoryMaxBytes,
@@ -438,7 +440,24 @@ function defaultProbeRelays(config: ReceiverLauncherConfig): void {
   if (process.platform !== "linux") {
     fail("Relay egress/result terisolasi memerlukan Linux");
   }
-  verifyRelaySocket(config.egressRelaySocket, "Relay egress");
+  const allowlistPath = requireAbsolutePath(config.egressAllowlistPath, "egressAllowlistPath");
+  let allowlistStat: Stats;
+  try {
+    allowlistStat = lstatSync(allowlistPath);
+  } catch {
+    fail("Relay egress allowlist tidak tersedia");
+  }
+  if (allowlistStat.isSymbolicLink() || !allowlistStat.isFile()) {
+    fail("Relay egress allowlist harus berupa berkas reguler");
+  }
+  if ((allowlistStat.mode & 0o022) !== 0) {
+    fail("Relay egress allowlist tidak boleh dapat ditulis grup atau pengguna lain");
+  }
+  try {
+    loadPreviewEgressAllowlist(allowlistPath);
+  } catch (error) {
+    fail(`Relay egress allowlist tidak valid: ${errorMessage(error)}`);
+  }
   verifyRelaySocket(config.resultRelaySocket, "Relay hasil");
 }
 
@@ -800,6 +819,11 @@ function buildPinnedEnvironment(sourceEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   return env;
 }
 
+function receiverEgressProxyCommand(): string {
+  const script = fileURLToPath(new URL("./preview-egress.ts", import.meta.url));
+  return `${process.execPath} ${script}`;
+}
+
 function redactSecret(text: string, secret: string): string {
   if (!text || !secret) return text;
   return text.split(secret).join("[REDACTED]");
@@ -877,7 +901,7 @@ export function buildReceiverQemuArgs(options: {
     "-drive",
     `file=${overlayPath},format=qcow2,if=virtio,media=disk,readonly=off`,
     "-netdev",
-    `stream,id=egress,server=off,addr.type=unix,addr.path=${options.config.egressRelaySocket}`,
+    `user,id=egress,net=10.77.0.0/24,host=10.77.0.1,restrict=on,ipv4=on,ipv6=off,guestfwd=tcp:10.77.0.100:3128-cmd:${receiverEgressProxyCommand()}`,
     "-device",
     `virtio-net-pci,netdev=egress,mac=${deterministicMac(options.spec.runKey, options.spec.nonce)}`,
     "-device",
@@ -1445,6 +1469,14 @@ export function createReceiverLauncherAdapter(
         if (jitChannel.socketPath !== jitSocketPath) {
           fail("Kanal JIT tidak memakai endpoint tetap yang ditetapkan");
         }
+        const egressPidDir = path.join(runDir, "egress-pids");
+        mkdirSync(egressPidDir, { mode: 0o700 });
+        const qemuEnv: NodeJS.ProcessEnv = {
+          ...env,
+          GEMASTIK_EGRESS_ALLOWLIST: config.egressAllowlistPath,
+          GEMASTIK_EGRESS_SEAL: path.join(runDir, "egress.sealed"),
+          GEMASTIK_EGRESS_PIDS: egressPidDir,
+        };
         const args = buildReceiverQemuArgs({
           config,
           spec: input.spec,
@@ -1458,7 +1490,7 @@ export function createReceiverLauncherAdapter(
             detached: true,
             windowsHide: true,
             stdio: ["ignore", "ignore", "ignore"],
-            env,
+            env: qemuEnv,
           });
         } catch (error) {
           fail(`QEMU gagal dijalankan: ${errorMessage(error)}`);
