@@ -10,6 +10,7 @@
     { "host": "raw.githubusercontent.com", "port": 443 },
     { "host": "release-assets.githubusercontent.com", "port": 443 },
     { "host": "pipelines.actions.githubusercontent.com", "port": 443 },
+    { "host": "pipelinesghubeus21.actions.githubusercontent.com", "port": 443 },
     { "host": "results-receiver.actions.githubusercontent.com", "port": 443 },
     { "host": "token.actions.githubusercontent.com", "port": 443 },
     { "host": "vstoken.actions.githubusercontent.com", "port": 443 },
