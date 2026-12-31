@@ -448,6 +448,11 @@ export async function startPreviewAiGateway(
       handleFrame(type, id, payload);
     }
   });
+  channel.on("error", () => {
+    closed = true;
+    for (const state of connections.values()) state.upstream?.destroy();
+    connections.clear();
+  });
   channel.on("close", () => {
     closed = true;
     for (const state of connections.values()) state.upstream?.destroy();
