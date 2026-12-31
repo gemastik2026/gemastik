@@ -541,7 +541,7 @@ export function buildPreviewQemuArgs(input: {
     "-sandbox",
     "on",
     "-drive",
-    `file=${spec.overlayPath},format=qcow2,if=virtio,boot=on`,
+    `file=${spec.overlayPath},format=qcow2,if=virtio`,
     "-nic",
     "user,model=virtio-net-pci,restrict=on",
     "-device",
