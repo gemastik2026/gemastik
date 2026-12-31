@@ -23,6 +23,7 @@
         "scripts/ephemeral-staging/preview-host-adapter.ts",
         "scripts/ephemeral-staging/preview-proxy.ts",
         "scripts/ephemeral-staging/preview-release.ts",
+        "scripts/ephemeral-staging/preview-release-cleanup.ts",
         "e2e/synthetic/playwright.config.ts",
         "e2e/synthetic/tests/*.ts"
       ],
@@ -34,6 +35,7 @@
         "scripts/public-rulesets.ts",
         "provisioning/install-verifier-app.ts",
         "provisioning/install-preview-app.ts",
+        "guest/preview-controller.ts",
         "tests/*.test.ts"
       ],
       "project": ["**/*.ts"]
