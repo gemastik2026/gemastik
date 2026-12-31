@@ -280,7 +280,8 @@ void test("validasi CI dari workflow diverifikasi sebelum kandidat siap dan SHA 
         app: { id: 15368, slug: "github-actions" },
         workflow_run: {
           id: 123,
-          name: "PR validation",
+          name: "Validasi PR #142",
+          display_title: "Validasi PR #142",
           path: ".github/workflows/pr.yml",
           event: "pull_request",
           conclusion: "success",
@@ -307,7 +308,8 @@ void test("validasi CI dari workflow diverifikasi sebelum kandidat siap dan SHA 
         app: { id: 15368, slug: "github-actions" },
         workflow_run: {
           id: 124,
-          name: "PR validation",
+          name: "Validasi PR #142",
+          display_title: "Validasi PR #142",
           path: ".github/workflows/pr.yml",
           event: "pull_request",
           conclusion: "success",
@@ -341,7 +343,8 @@ void test("trusted-quality-policy diverifikasi sebagai commit status dan base be
   const api = new FakePollerApi();
   const workflowRun = {
     id: 124,
-    name: "PR validation",
+    name: "Validasi PR #142",
+    display_title: "Validasi PR #142",
     path: ".github/workflows/pr.yml",
     event: "pull_request",
     conclusion: "success",

@@ -27,6 +27,7 @@ void test("kontrak preview v2 memakai domain lokal, port 13443, Unix socket TLS,
     (check) => check.name === "trusted-quality-policy",
   );
   assert.equal(prValidation?.kind, "workflow_run");
+  assert.equal(prValidation.runTitlePrefix, "Validasi PR");
   assert.equal(trustedQuality?.kind, "commit_status");
   assert.equal(trustedQuality.context, "trusted-quality-policy");
   assert.equal(trustedQuality.creatorId, 41898282);
