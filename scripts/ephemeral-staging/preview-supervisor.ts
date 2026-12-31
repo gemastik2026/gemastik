@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -179,8 +179,10 @@ export function resolvePreviewGitHubCredentials(
   }
 }
 
-const APP_TOKEN_SCRIPT = fileURLToPath(
-  new URL("../../infra/ephemeral-staging/scripts/github-app-token.ts", import.meta.url),
+const APP_TOKEN_SCRIPT = realpathSync(
+  fileURLToPath(
+    new URL("../../infra/ephemeral-staging/scripts/github-app-token.ts", import.meta.url),
+  ),
 );
 
 interface PreviewMintedToken {
