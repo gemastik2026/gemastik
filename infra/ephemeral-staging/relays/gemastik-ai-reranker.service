@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 EnvironmentFile=%h/.gemastik/config/ai-plane-host.env
 ExecStartPre=-/usr/bin/docker rm -f gemastik-ai-reranker
-ExecStart=/usr/bin/docker run --rm --name gemastik-ai-reranker --runtime=nvidia --gpus device=1 --user %U:%G --read-only --tmpfs /tmp:rw,size=2g,mode=1777,exec --pids-limit 2048 --memory 16g -e HOME=/tmp -e LOGNAME=ai-plane -e USER=ai-plane -e PYTHONPATH=/opt/mineru-runtime -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -e CUDA_VISIBLE_DEVICES=0 -v %h/.gemastik/cache/models/bge-reranker-v2-m3/snapshots/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e:/models/bge-reranker-v2-m3:ro -p 127.0.0.1:8001:8001 --entrypoint python3 ${GEMASTIK_AI_IMAGE} /opt/gemastik/inference_supervisor.py
+ExecStart=/usr/bin/docker run --rm --name gemastik-ai-reranker --runtime=nvidia --gpus device=1 --user %U:%G --read-only --tmpfs /tmp:rw,size=2g,mode=1777,exec --pids-limit 2048 --memory 16g --no-healthcheck -e HOME=/tmp -e LOGNAME=ai-plane -e USER=ai-plane -e PYTHONPATH=/opt/mineru-runtime -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -e CUDA_VISIBLE_DEVICES=0 -v %h/.gemastik/cache/models/bge-reranker-v2-m3/snapshots/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e:/models/bge-reranker-v2-m3:ro -p 127.0.0.1:8001:8001 --entrypoint python3 ${GEMASTIK_AI_IMAGE} /opt/gemastik/inference_supervisor.py
 ExecStopPost=-/usr/bin/docker rm -f gemastik-ai-reranker
 Restart=on-failure
 RestartSec=10
