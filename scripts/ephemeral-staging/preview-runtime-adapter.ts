@@ -1,9 +1,18 @@
 import { spawn as spawnProcess, execFile } from "node:child_process";
 import { request as httpRequest } from "node:http";
 import { promisify } from "node:util";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import {
   previewEnvironmentName,
   previewPlatformHostname,
@@ -27,6 +36,8 @@ import type { PreviewSeedDiskResult } from "./preview-seed.ts";
 import { defaultPreviewSourceProvider } from "./preview-source.ts";
 import type { PreviewSourceProvider } from "./preview-source.ts";
 import type { PreviewChannelBridge } from "./preview-channel-bridge.ts";
+import { loadPreviewEgressAllowlist, startPreviewEgressControl } from "./preview-egress.ts";
+import type { PreviewEgressControl } from "./preview-egress.ts";
 import {
   atomicWriteJson,
   isRecord,
@@ -135,6 +146,7 @@ export interface PreviewProcessController {
     command: string;
     args: readonly string[];
     logPath: string;
+    env?: NodeJS.ProcessEnv | undefined;
   }): Promise<{ pid: number }>;
   stop(pid: number, graceMs: number): Promise<boolean>;
   isAlive(pid: number): boolean;
@@ -153,6 +165,13 @@ export interface IsolatedPreviewRuntimeOptions {
       }) => Promise<PreviewChannelBridge>)
     | undefined;
   startAiGateway?: ((config: PreviewAiGatewayConfig) => Promise<PreviewAiGateway>) | undefined;
+  startEgressControl?:
+    | ((input: {
+        socketPath: string;
+        sealFile: string;
+        readyTimeoutMs: number;
+      }) => Promise<PreviewEgressControl>)
+    | undefined;
   sourceProvider?: PreviewSourceProvider | undefined;
   createSeedDisk?:
     | ((input: {
@@ -524,8 +543,10 @@ export function buildPreviewQemuArgs(input: {
     `file=${spec.overlayPath},format=qcow2,if=none,id=gemastik-root`,
     "-device",
     "virtio-blk-pci,drive=gemastik-root,bootindex=0,serial=gemastik-root",
-    "-nic",
-    "user,model=virtio-net-pci,restrict=off",
+    "-netdev",
+    `user,id=preview-net,restrict=on,guestfwd=tcp:10.0.2.100:3128-cmd:${egressProxyCommand()}`,
+    "-device",
+    "virtio-net-pci,netdev=preview-net",
     "-device",
     "virtio-rng-pci",
     "-device",
@@ -542,6 +563,10 @@ export function buildPreviewQemuArgs(input: {
     `socket,id=preview-ai,path=${spec.network.privateHttpChannel.aiSocketPath},server=on,wait=off`,
     "-device",
     `virtserialport,chardev=preview-ai,name=${config.aiChannelName}`,
+    "-chardev",
+    `socket,id=preview-build-control,path=${buildControlSocketPath(spec)},server=on,wait=off`,
+    "-device",
+    "virtserialport,chardev=preview-build-control,name=preview-build-control",
   ];
   if (input.seedManifestSha256 !== undefined) {
     if (!/^[0-9a-f]{64}$/.test(input.seedManifestSha256)) {
@@ -562,6 +587,23 @@ export function buildPreviewQemuArgs(input: {
 
 function markerPath(runtimeDir: string): string {
   return safeJoin(runtimeDir, MARKER_FILE);
+}
+
+function buildControlSocketPath(spec: PreviewVmSpec): string {
+  return safeJoin(spec.runtimeDir, "build-control.sock");
+}
+
+function egressSealFile(spec: PreviewVmSpec): string {
+  return safeJoin(spec.runtimeDir, "egress.sealed");
+}
+
+function egressAllowlistFile(config: PreviewHostLauncherConfig): string {
+  return path.join(path.dirname(config.stateRoot), "config", "preview-egress-allowlist.json");
+}
+
+function egressProxyCommand(): string {
+  const script = realpathSync(fileURLToPath(new URL("./preview-egress.ts", import.meta.url)));
+  return `${process.execPath} ${script}`;
 }
 
 function readMarker(runtimeDir: string): PreviewRunMarker | null {
@@ -628,6 +670,7 @@ function createDefaultProcessController(): PreviewProcessController {
             shell: false,
             windowsHide: true,
             stdio: ["ignore", "ignore", "ignore"],
+            env: input.env ?? process.env,
           });
           if (typeof child.pid !== "number") {
             reject(new Error("QEMU preview tidak memperoleh PID"));
@@ -810,6 +853,8 @@ export function createIsolatedPreviewRuntimeAdapter(
   const startChannelBridge = options.startChannelBridge ?? startPreviewChannelBridge;
   const startAiGateway = options.startAiGateway ?? startPreviewAiGateway;
   const aiGateways = new Map<string, PreviewAiGateway>();
+  const egressControls = new Map<string, PreviewEgressControl>();
+  const startEgressControl = options.startEgressControl ?? startPreviewEgressControl;
   const sourceProvider = options.sourceProvider ?? defaultPreviewSourceProvider;
   const createSeedDisk = options.createSeedDisk ?? createPreviewSeedDisk;
   const bridges = new Map<string, { platform: PreviewChannelBridge; ppid: PreviewChannelBridge }>();
@@ -883,6 +928,11 @@ export function createIsolatedPreviewRuntimeAdapter(
     if (gateway) {
       aiGateways.delete(key);
       await gateway.close().catch(() => undefined);
+    }
+    const egress = egressControls.get(key);
+    if (egress) {
+      egressControls.delete(key);
+      await egress.close().catch(() => undefined);
     }
   }
 
@@ -1006,6 +1056,14 @@ export function createIsolatedPreviewRuntimeAdapter(
         } finally {
           await source.cleanup().catch(() => undefined);
         }
+        const allowlistFile = egressAllowlistFile(config);
+        try {
+          loadPreviewEgressAllowlist(allowlistFile);
+        } catch (error) {
+          throw new Error(
+            `Allowlist egress preview tidak valid: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
         const args = buildPreviewQemuArgs({
           config,
           spec,
@@ -1015,6 +1073,11 @@ export function createIsolatedPreviewRuntimeAdapter(
           command: config.qemuBinary,
           args,
           logPath: spec.logPath,
+          env: {
+            ...process.env,
+            GEMASTIK_EGRESS_ALLOWLIST: allowlistFile,
+            GEMASTIK_EGRESS_SEAL: egressSealFile(spec),
+          },
         });
         if (!Number.isSafeInteger(spawned.pid) || spawned.pid <= 1) {
           throw new Error("PID QEMU preview tidak valid");
@@ -1022,6 +1085,12 @@ export function createIsolatedPreviewRuntimeAdapter(
         spawnPid = spawned.pid;
         writeMarker(spec.runtimeDir, { ...marker, pid: spawned.pid });
         const bridgeKey = `${String(input.session.id)}:${String(input.session.generation)}`;
+        const egressControl = await startEgressControl({
+          socketPath: buildControlSocketPath(spec),
+          sealFile: egressSealFile(spec),
+          readyTimeoutMs: config.readinessTimeoutMs,
+        });
+        egressControls.set(bridgeKey, egressControl);
         const platformBridge = await startChannelBridge({
           channelSocketPath: spec.network.privateHttpChannel.platformSocketPath,
           listenUrl: config.platformTarget,
@@ -1097,6 +1166,9 @@ export function createIsolatedPreviewRuntimeAdapter(
             failureReason: reason,
             residue,
           };
+        }
+        if (!existsSync(egressSealFile(spec))) {
+          throw new Error("Egress build preview belum dicabut sebelum runtime dimulai");
         }
         return {
           ok: true,

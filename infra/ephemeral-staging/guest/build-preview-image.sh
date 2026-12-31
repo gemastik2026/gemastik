@@ -144,7 +144,7 @@ echo "== install docker engine in guest =="
 rm -f "$MNT/etc/resolv.conf"
 printf 'nameserver 10.0.2.3\noptions timeout:2 attempts:2\n' > "$MNT/etc/resolv.conf"
 install -d -o root -g root -m 0755 "$MNT/etc/docker"
-printf '{"dns":["10.0.2.3"]}\n' > "$MNT/etc/docker/daemon.json"
+printf '{}\n' > "$MNT/etc/docker/daemon.json"
 KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head -n1)")"
 test -n "$KERNEL_VERSION"
 chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get update
