@@ -267,7 +267,7 @@ jobs:
             -o KbdInteractiveAuthentication=no
             -o ConnectTimeout=30
           )
-          timeout 60m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-reserve < "$REQUEST_FILE" > "$RUNNER_TEMP/reservation.json"
+          timeout 60m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" ~/.gemastik/bin/staging-reserve < "$REQUEST_FILE" > "$RUNNER_TEMP/reservation.json"
           test -s "$RUNNER_TEMP/reservation.json"
           node -e '
             const fs = require("fs");
@@ -379,7 +379,7 @@ jobs:
             -o KbdInteractiveAuthentication=no
             -o ConnectTimeout=30
           )
-          timeout 30m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-broker < "$REQUEST_FILE"
+          timeout 30m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" ~/.gemastik/bin/staging-broker < "$REQUEST_FILE"
       - name: Kirim request launch JIT tervalidasi ke launcher supervisor
         env:
           CANDIDATE_SHA: ${{ inputs.candidate_sha }}
@@ -464,7 +464,7 @@ jobs:
             -o KbdInteractiveAuthentication=no
             -o ConnectTimeout=30
           )
-          timeout 10m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/jit-launcher < "$REQUEST_FILE"
+          timeout 10m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" ~/.gemastik/bin/jit-launcher < "$REQUEST_FILE"
       - name: Cabut token pendaftar runner
         if: always() && steps.registrar_token.outputs.token != ''
         env:
@@ -475,6 +475,8 @@ jobs:
         env:
           REPOSITORY: ${{ github.repository }}
           REPOSITORY_ID: ${{ github.repository_id }}
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
           REQUEST_FILE: ${{ runner.temp }}/nightly-reservation-cancel.json
         run: |
           set -euo pipefail
@@ -508,7 +510,7 @@ jobs:
             -o KbdInteractiveAuthentication=no
             -o ConnectTimeout=30
           )
-          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-cancel < "$REQUEST_FILE"
+          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" ~/.gemastik/bin/staging-cancel < "$REQUEST_FILE"
   staging:
     name: staging
     runs-on:
@@ -908,7 +910,7 @@ jobs:
           )
           evidence_tmp="$RUNNER_TEMP/staging-evidence.json.tmp"
           rm -f "$evidence_tmp"
-          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-evidence < "$REQUEST_FILE" > "$evidence_tmp"
+          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" ~/.gemastik/bin/staging-evidence < "$REQUEST_FILE" > "$evidence_tmp"
           test -s "$evidence_tmp"
           mv "$evidence_tmp" evidence/staging/staging-evidence.json
       - name: Musnahkan runtime dan terbitkan bukti cleanup
@@ -995,7 +997,7 @@ jobs:
           cleanup_tmp="$RUNNER_TEMP/cleanup-evidence.json.tmp"
           rm -f "$cleanup_tmp"
           set +e
-          timeout 20m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-finalizer < "$REQUEST_FILE" > "$cleanup_tmp"
+          timeout 20m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" ~/.gemastik/bin/staging-finalizer < "$REQUEST_FILE" > "$cleanup_tmp"
           finalize_status=$?
           set -e
           if [[ -s "$cleanup_tmp" ]]; then
@@ -1050,7 +1052,7 @@ jobs:
           CLEANUP_JOB_ID: ${{ steps.cleanup_job.outputs.job_id }}
         run: |
           set -euo pipefail
-          node -e 'const fs=require("fs"); const e=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const resources=Array.isArray(e.inventoryManifest?.resources)?e.inventoryManifest.resources:[`runner:${process.env.RUNNER_ID}`,`dir:/srv/ephemeral-staging/runs/${process.env.RUN_KEY}`]; fs.writeFileSync(process.argv[2], JSON.stringify(resources));' "$RUNNER_TEMP/cleanup-evidence.json" "$RUNNER_TEMP/cleanup-inventory.json"
+          node -e 'const fs=require("fs"); const e=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const resources=e.inventoryManifest?.resources; if(!Array.isArray(resources)||resources.length===0||typeof e.inventoryManifest?.digest!=="string") throw new Error("inventaris cleanup wajib tersedia"); fs.writeFileSync(process.argv[2], JSON.stringify(resources));' "$RUNNER_TEMP/cleanup-evidence.json" "$RUNNER_TEMP/cleanup-inventory.json"
           node infra/ephemeral-staging/scripts/finalizer-evidence.ts create \
             --repository "$GITHUB_REPOSITORY" \
             --repository-id "$REPOSITORY_ID" \
@@ -1098,6 +1100,8 @@ jobs:
         env:
           REPOSITORY: ${{ github.repository }}
           REPOSITORY_ID: ${{ github.repository_id }}
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          SUPERVISOR_USER: ${{ vars.SUPERVISOR_USER }}
           RUNNER_REMOVED: ${{ needs.provision.outputs.runner_id == '' || steps.cleanup_runner.outcome == 'success' }}
           REQUEST_FILE: ${{ runner.temp }}/nightly-release-request.json
         run: |
@@ -1133,7 +1137,7 @@ jobs:
             -o KbdInteractiveAuthentication=no
             -o ConnectTimeout=30
           )
-          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" /opt/gemastik-ephemeral/bin/staging-release < "$REQUEST_FILE"
+          timeout 5m ssh "${ssh_opts[@]}" "${SUPERVISOR_USER}@${SUPERVISOR_HOST}" ~/.gemastik/bin/staging-release < "$REQUEST_FILE"
       - name: Unggah bukti staging dari supervisor
         if: needs.staging.result == 'success' && steps.staging_evidence.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

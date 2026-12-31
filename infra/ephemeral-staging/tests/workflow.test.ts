@@ -262,18 +262,18 @@ void test("workflow hanya memanggil fixed command supervisor lewat stdin tanpa r
   const sshLines = lines.filter((line) => /^\s*timeout \d+m ssh\s/.test(line));
   assert.equal(sshLines.length, 7);
   const expectedCommands = new Set([
-    "/opt/gemastik-ephemeral/bin/staging-reserve",
-    "/opt/gemastik-ephemeral/bin/staging-broker",
-    "/opt/gemastik-ephemeral/bin/jit-launcher",
-    "/opt/gemastik-ephemeral/bin/staging-evidence",
-    "/opt/gemastik-ephemeral/bin/staging-finalizer",
-    "/opt/gemastik-ephemeral/bin/staging-cancel",
-    "/opt/gemastik-ephemeral/bin/staging-release",
+    "~/.gemastik/bin/staging-reserve",
+    "~/.gemastik/bin/staging-broker",
+    "~/.gemastik/bin/jit-launcher",
+    "~/.gemastik/bin/staging-evidence",
+    "~/.gemastik/bin/staging-finalizer",
+    "~/.gemastik/bin/staging-cancel",
+    "~/.gemastik/bin/staging-release",
   ]);
   const seenCommands = new Set<string>();
   for (const line of sshLines) {
     const match = line.match(
-      /timeout \d+m ssh "\$\{ssh_opts\[@\]\}" "\$\{SUPERVISOR_USER\}@\$\{SUPERVISOR_HOST\}" (\/opt\/gemastik-ephemeral\/bin\/[a-z-]+) < "\$REQUEST_FILE"/,
+      /timeout \d+m ssh "\$\{ssh_opts\[@\]\}" "\$\{SUPERVISOR_USER\}@\$\{SUPERVISOR_HOST\}" (~\/\.gemastik\/bin\/[a-z-]+) < "\$REQUEST_FILE"/,
     );
     assert.ok(match, `Pemanggilan SSH tidak sesuai kontrak fixed command: ${line}`);
     const command = match[1];
@@ -286,6 +286,8 @@ void test("workflow hanya memanggil fixed command supervisor lewat stdin tanpa r
     );
   }
   assert.deepEqual(seenCommands, expectedCommands);
+  assert.doesNotMatch(workflows.ephemeral, /\/opt\/gemastik-ephemeral\/bin/);
+  assert.doesNotMatch(workflows.ephemeral, /\/srv\/ephemeral-staging\/runs/);
   assert.doesNotMatch(workflows.ephemeral, /JIT_LAUNCHER_PATH|JIT_LAUNCHER_SHA256/);
   assert.doesNotMatch(workflows.ephemeral, /supervisor\.ts|start-jit-runner\.ts/);
   assert.doesNotMatch(workflows.ephemeral, /cat \/var\/lib\/ephemeral-staging/);
@@ -311,7 +313,9 @@ void test("reservasi nightly dilakukan sebelum registrasi runner JIT dengan pemb
   assert.match(provision, /staging-reserve/);
   assert.match(provision, /steps\.reserve\.outcome == 'success'/);
   assert.match(provision, /steps\.broker_provision\.outcome != 'success'/);
-  assert.match(provision, /\/opt\/gemastik-ephemeral\/bin\/staging-cancel/);
+  assert.match(provision, /~\/\.gemastik\/bin\/staging-cancel/);
+  assert.match(provision, /SUPERVISOR_HOST:/);
+  assert.match(provision, /SUPERVISOR_USER:/);
   assert.match(provision, /workflowRef:/);
   assert.match(provision, /candidateSha:/);
   assert.match(provision, /expectedMainSha:/);
@@ -322,7 +326,10 @@ void test("reservasi nightly dilakukan sebelum registrasi runner JIT dengan pemb
   assert.ok(finalizeIndex >= 0);
   assert.ok(runnerRemovalIndex > finalizeIndex);
   assert.ok(releaseIndex > runnerRemovalIndex);
-  assert.match(cleanup, /\/opt\/gemastik-ephemeral\/bin\/staging-release/);
+  assert.match(cleanup, /~\/\.gemastik\/bin\/staging-release/);
+  const releaseStep = cleanup.slice(releaseIndex);
+  assert.match(releaseStep, /SUPERVISOR_HOST:/);
+  assert.match(releaseStep, /SUPERVISOR_USER:/);
   assert.match(cleanup, /runnerRemoved: e\.RUNNER_REMOVED === "true"/);
 });
 
@@ -331,8 +338,10 @@ void test("finalizer mengambil bukti staging dari supervisor via fixed command t
   assert.doesNotMatch(cleanup, /actions\/download-artifact@/);
   assert.match(
     cleanup,
-    /\/opt\/gemastik-ephemeral\/bin\/staging-evidence < "\$REQUEST_FILE" > "\$evidence_tmp"/,
+    /~\/\.gemastik\/bin\/staging-evidence < "\$REQUEST_FILE" > "\$evidence_tmp"/,
   );
+  assert.match(cleanup, /inventaris cleanup wajib tersedia/);
+  assert.doesNotMatch(cleanup, /`runner:\$\{process\.env\.RUNNER_ID\}`/);
   assert.match(cleanup, /test -s "\$evidence_tmp"/);
   assert.match(cleanup, /mv "\$evidence_tmp" evidence\/staging\/staging-evidence\.json/);
   assert.match(cleanup, /--staging-evidence evidence\/staging\/staging-evidence\.json/);
