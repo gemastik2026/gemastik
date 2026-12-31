@@ -1,24 +1,23 @@
 {
   "schemaVersion": 1,
-  "stateRoot": "/var/lib/gemastik-ephemeral",
-  "workRoot": "/srv/ephemeral-staging/previews",
-  "backupRoot": "/var/backups/gemastik-preview",
-  "releaseStateFile": "/var/lib/gemastik-ephemeral/release-state.json",
+  "stateRoot": "/home/faishal/.gemastik/state",
+  "workRoot": "/home/faishal/.gemastik/runs/previews",
+  "backupRoot": "/home/faishal/.gemastik/backups/preview-release",
+  "releaseStateFile": "/home/faishal/.gemastik/state/release-state.json",
   "allowedTargetRoots": [
-    "/opt/gemastik-ephemeral",
-    "/etc/gemastik-ephemeral",
-    "/etc/systemd/system"
+    "/home/faishal/.gemastik/releases",
+    "/home/faishal/.gemastik/config",
+    "/home/faishal/.gemastik/bin",
+    "/home/faishal/.config/systemd/user"
   ],
   "services": {
     "supervisor": "gemastik-supervisor.service",
-    "edge": [
-      "gemastik-preview-proxy.service"
-    ],
+    "edge": ["gemastik-preview-proxy.service"],
     "ingress": []
   },
   "cleanupCommand": [
-    "/opt/node22.24.0/bin/node",
-    "/opt/gemastik-ephemeral/lib/scripts/ephemeral-staging/preview-release-cleanup.ts"
+    "/usr/bin/node",
+    "/home/faishal/.gemastik/current/lib/scripts/ephemeral-staging/preview-release-cleanup.ts"
   ],
   "schedulerProcessPattern": "preview-supervisor.ts"
 }

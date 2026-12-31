@@ -282,18 +282,20 @@ function parseProxy(value: unknown): PreviewProxyPolicy {
     fail("proxy.allowedServices wajib hanya platform dan ppid-gateway");
   }
   const socketPath = requireString(record["socketPath"], "proxy.socketPath");
-  if (socketPath !== "/run/gemastik-preview/web.sock") {
-    fail("proxy.socketPath wajib /run/gemastik-preview/web.sock");
+  if (!/^\/run\/user\/[0-9]+\/gemastik\/web\.sock$/.test(socketPath)) {
+    fail("proxy.socketPath wajib berada di /run/user/<uid>/gemastik/web.sock");
   }
   const tlsCertFile = requireString(record["tlsCertFile"], "proxy.tlsCertFile");
   const tlsKeyFile = requireString(record["tlsKeyFile"], "proxy.tlsKeyFile");
+  const tlsPattern =
+    /^\/(?:home|Users)\/[A-Za-z0-9._-]+\/\.gemastik\/secrets\/tls\/[A-Za-z0-9._-]+$/;
   if (
     !path.isAbsolute(tlsCertFile) ||
     !path.isAbsolute(tlsKeyFile) ||
-    !tlsCertFile.startsWith("/etc/gemastik-preview/tls/") ||
-    !tlsKeyFile.startsWith("/etc/gemastik-preview/tls/")
+    !tlsPattern.test(tlsCertFile) ||
+    !tlsPattern.test(tlsKeyFile)
   ) {
-    fail("Berkas TLS proxy wajib berada di /etc/gemastik-preview/tls");
+    fail("Berkas TLS proxy wajib berada di ~/.gemastik/secrets/tls");
   }
   return {
     socketPath,

@@ -26,25 +26,32 @@ export interface SshHostVerifierOptions {
   readonly user?: string | undefined;
   readonly sshCommand?: string | undefined;
   readonly timeoutMs?: number | undefined;
+  readonly remoteHome?: string | undefined;
 }
 
-const CREDENTIAL_PATHS: Readonly<
-  Record<HostCredentialKind, { keyPath: string; metadataPath: string; remoteCommand: string }>
-> = {
-  verifier: {
-    keyPath: "/etc/gemastik-ephemeral/verifier-app.pem",
-    metadataPath: "/etc/gemastik-ephemeral/verifier-app.json",
-    remoteCommand:
-      "sudo -n /opt/node22.24.0/bin/node /opt/gemastik-ephemeral/bin/install-verifier-app.ts",
-  },
-  preview: {
-    keyPath: "/etc/gemastik-ephemeral/preview-app.pem",
-    metadataPath: "/etc/gemastik-ephemeral/preview-app.json",
-    remoteCommand:
-      "sudo -n /opt/node22.24.0/bin/node /opt/gemastik-ephemeral/bin/install-preview-app.ts",
-  },
-};
 const TARGET_PATTERN = /^[A-Za-z0-9_.:-]+$/;
+const USER_PATTERN = /^[A-Za-z0-9_.-]+$/;
+const ABSOLUTE_HOME_PATTERN = /^\/[A-Za-z0-9._/-]+$/;
+
+function credentialPaths(
+  remoteHome: string,
+): Readonly<
+  Record<HostCredentialKind, { keyPath: string; metadataPath: string; remoteCommand: string }>
+> {
+  const root = remoteHome.replace(/\/+$/, "");
+  return {
+    verifier: {
+      keyPath: `${root}/.gemastik/secrets/nightly/verifier-app.pem`,
+      metadataPath: `${root}/.gemastik/secrets/nightly/verifier-app.json`,
+      remoteCommand: `"${root}/.gemastik/bin/install-verifier-app"`,
+    },
+    preview: {
+      keyPath: `${root}/.gemastik/secrets/preview/preview-app.pem`,
+      metadataPath: `${root}/.gemastik/secrets/preview/preview-app.json`,
+      remoteCommand: `"${root}/.gemastik/bin/install-preview-app"`,
+    },
+  };
+}
 
 function safeErrorOutput(text: string, privateKey: string): string {
   return text
@@ -71,13 +78,18 @@ export function createSshHostVerifierStore(
   const sshCommand = options.sshCommand ?? "ssh";
   const timeoutMs = options.timeoutMs ?? 60_000;
   if (!TARGET_PATTERN.test(host)) throw new Error("Host supervisor SSH tidak valid");
-  if (user !== undefined && !/^[A-Za-z0-9_.-]+$/.test(user)) {
+  if (user !== undefined && !USER_PATTERN.test(user)) {
     throw new Error("Pengguna SSH supervisor tidak valid");
   }
+  const remoteHome = options.remoteHome ?? (user === undefined ? "/home/faishal" : `/home/${user}`);
+  if (!ABSOLUTE_HOME_PATTERN.test(remoteHome) || remoteHome.includes("..")) {
+    throw new Error("Home pengguna supervisor tidak valid");
+  }
+  const pathsByKind = credentialPaths(remoteHome);
   return (input) =>
     new Promise<HostVerifierInstallResult>((resolve, reject) => {
       const credentialKind = input.credentialKind ?? "verifier";
-      const paths = CREDENTIAL_PATHS[credentialKind];
+      const paths = pathsByKind[credentialKind];
       const privateKeyText = input.privateKey.toString("utf8");
       if (!privateKeyText.includes("-----BEGIN ") || !privateKeyText.includes("PRIVATE KEY-----")) {
         reject(new Error("Kunci privat App host-only tidak valid"));

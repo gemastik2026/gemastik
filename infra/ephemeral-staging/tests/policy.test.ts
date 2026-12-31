@@ -707,7 +707,7 @@ void test("evaluatePromotionGate lulus hanya saat bukti run, staging, finalizer,
 void test("isolasi compose menolak socket, mount liar, cache writable, dan nama tetap", () => {
   assert.equal(
     validateBindMount(
-      { source: "/srv/ephemeral-staging/runs/100-1/config/a", target: "/app/cfg", readOnly: false },
+      { source: "/home/faishal/.gemastik/runs/100-1/config/a", target: "/app/cfg", readOnly: false },
       hostPolicy,
     ).scope,
     "run",
@@ -715,7 +715,7 @@ void test("isolasi compose menolak socket, mount liar, cache writable, dan nama 
   assert.equal(
     validateBindMount(
       {
-        source: "/mnt/model-storage/ci-cache/models/x",
+        source: "/home/faishal/.gemastik/cache/models/x",
         target: "/models",
         readOnly: true,
       },
@@ -727,7 +727,7 @@ void test("isolasi compose menolak socket, mount liar, cache writable, dan nama 
     () =>
       validateBindMount(
         {
-          source: "/mnt/model-storage/ci-cache/models/x",
+          source: "/home/faishal/.gemastik/cache/models/x",
           target: "/models",
           readOnly: false,
         },
@@ -773,8 +773,8 @@ void test("isolasi compose menolak socket, mount liar, cache writable, dan nama 
       api: {
         container_name: "gemastik-100-1-api",
         volumes: [
-          "/srv/ephemeral-staging/runs/100-1/config/a:/app/a:ro",
-          "/mnt/model-storage/ci-cache/models:/models:ro",
+          "/home/faishal/.gemastik/runs/100-1/config/a:/app/a:ro",
+          "/home/faishal/.gemastik/cache/models:/models:ro",
         ],
       },
     },

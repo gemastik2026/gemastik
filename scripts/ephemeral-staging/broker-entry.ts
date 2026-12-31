@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -7,9 +8,29 @@ import { isBrokerCommandName } from "./broker-entry-helpers.ts";
 
 export { isBrokerCommandName };
 
-const ENV_FILE_PATH = "/etc/gemastik-ephemeral/broker.env";
-const BROKER_CONFIG_PATH = "/etc/gemastik-ephemeral/broker.json";
 const MAX_ENV_FILE_BYTES = 16 * 1024;
+
+function resolveHome(baseEnv: NodeJS.ProcessEnv): string {
+  const home = baseEnv["HOME"] ?? homedir();
+  if (!path.isAbsolute(home) || /[\0\r\n]/.test(home)) {
+    throw new Error("HOME pengguna broker wajib path absolut");
+  }
+  return path.normalize(home);
+}
+
+export function brokerConfigPaths(baseEnv: NodeJS.ProcessEnv): {
+  envFile: string;
+  configFile: string;
+  home: string;
+} {
+  const home = resolveHome(baseEnv);
+  const configDir = path.join(home, ".gemastik", "config");
+  return {
+    home,
+    envFile: path.join(configDir, "broker.env"),
+    configFile: path.join(configDir, "broker.json"),
+  };
+}
 
 export function parseBrokerEnvFile(text: string): Record<string, string> {
   if (Buffer.byteLength(text, "utf8") > MAX_ENV_FILE_BYTES) {
@@ -29,8 +50,9 @@ export function parseBrokerEnvFile(text: string): Record<string, string> {
 }
 
 export function buildBrokerProcessEnv(baseEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const envFile = baseEnv["GEMASTIK_BROKER_ENV_FILE"] ?? ENV_FILE_PATH;
-  if (envFile !== ENV_FILE_PATH) {
+  const paths = brokerConfigPaths(baseEnv);
+  const envFile = baseEnv["GEMASTIK_BROKER_ENV_FILE"] ?? paths.envFile;
+  if (envFile !== paths.envFile) {
     throw new Error("Path berkas environment broker tidak diizinkan");
   }
   const parsed = parseBrokerEnvFile(readFileSync(envFile, "utf8"));
@@ -46,8 +68,8 @@ export function buildBrokerProcessEnv(baseEnv: NodeJS.ProcessEnv): NodeJS.Proces
     }
     env[key] = value;
   }
-  env["GEMASTIK_BROKER_CONFIG"] = BROKER_CONFIG_PATH;
-  env["HOME"] = "/var/lib/gemastik-supervisor";
+  env["GEMASTIK_BROKER_CONFIG"] = paths.configFile;
+  env["HOME"] = paths.home;
   return env;
 }
 

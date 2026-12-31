@@ -1,8 +1,18 @@
-import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-const DIRECTORY = "/etc/gemastik-ephemeral";
+const DIRECTORY = path.join(homedir(), ".gemastik", "secrets", "nightly");
 const KEY_PATH = path.join(DIRECTORY, "verifier-app.pem");
 const METADATA_PATH = path.join(DIRECTORY, "verifier-app.json");
 const MAX_INPUT_BYTES = 256 * 1024;
@@ -29,6 +39,7 @@ function atomicWrite(target: string, content: string): void {
     closeSync(fd);
     fd = undefined;
     renameSync(temporary, target);
+    chmodSync(target, 0o600);
   } catch (error) {
     if (fd !== undefined) {
       try {
@@ -69,9 +80,6 @@ function readInput(): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  if (process.platform !== "linux" || process.getuid?.() !== 0) {
-    throw new Error("Pemasang kredensial verifier wajib dijalankan sebagai root di Linux");
-  }
   const raw = await readInput();
   let parsed: unknown;
   try {
@@ -98,6 +106,8 @@ async function main(): Promise<void> {
   ) {
     throw new Error("Kunci privat verifier tidak valid");
   }
+  mkdirSync(DIRECTORY, { recursive: true, mode: 0o700 });
+  chmodSync(DIRECTORY, 0o700);
   const keyContent = privateKey.endsWith("\n") ? privateKey : `${privateKey}\n`;
   const metadata = {
     schemaVersion: 1,

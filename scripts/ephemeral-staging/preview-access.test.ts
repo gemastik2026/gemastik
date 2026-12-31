@@ -133,7 +133,7 @@ void test("proxy hanya meneruskan hostname persis milik generasi aktif tanpa fal
     const otherHost = resolvePreviewRoute(queue, CONTRACT, "preview.localhost", clock.value);
     assert.equal(otherHost.status, 404);
     const config = buildLightweightProxyConfig(queue, CONTRACT, clock.value);
-    assert.equal(config.listener, "/run/gemastik-preview/web.sock");
+    assert.equal(config.listener, "/run/user/1004/gemastik/web.sock");
     assert.equal(config.routes.length, 2);
     assert.equal(config.defaultStatus, 404);
     assert.equal(config.fallbackRoute, null);

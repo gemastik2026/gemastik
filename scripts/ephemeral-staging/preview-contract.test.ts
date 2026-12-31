@@ -19,7 +19,7 @@ void test("kontrak preview v2 memakai domain lokal, port 13443, Unix socket TLS,
   assert.equal(contract.schemaVersion, 2);
   assert.equal(contract.previewDomain, "preview.localhost");
   assert.equal(contract.previewPort, 13443);
-  assert.equal(contract.proxy.socketPath, "/run/gemastik-preview/web.sock");
+  assert.equal(contract.proxy.socketPath, "/run/user/1004/gemastik/web.sock");
   assert.deepEqual(contract.ownerActorIds, [141229114]);
   assert.equal(contract.githubPollIntervalMs, 60000);
   const prValidation = contract.requiredChecks.find((check) => check.name === "pr-validation");
