@@ -1,8 +1,10 @@
 import { spawn as spawnProcess, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -538,7 +540,7 @@ export function buildPreviewQemuArgs(input: {
     "-display",
     "none",
     "-serial",
-    "none",
+    `file:${spec.logPath}.serial`,
     "-monitor",
     "none",
     "-sandbox",
@@ -672,12 +674,14 @@ function createDefaultProcessController(): PreviewProcessController {
   return {
     spawn(input) {
       return new Promise((resolve, reject) => {
+        let logFd: number | undefined;
         try {
+          logFd = openSync(input.logPath, "a", 0o600);
           const child = spawnProcess(input.command, [...input.args], {
             detached: false,
             shell: false,
             windowsHide: true,
-            stdio: ["ignore", "ignore", "ignore"],
+            stdio: ["ignore", logFd, logFd],
             env: input.env ?? process.env,
           });
           if (typeof child.pid !== "number") {
@@ -690,6 +694,8 @@ function createDefaultProcessController(): PreviewProcessController {
           resolve({ pid: child.pid });
         } catch (error) {
           reject(error instanceof Error ? error : new Error(String(error)));
+        } finally {
+          if (logFd !== undefined) closeSync(logFd);
         }
       });
     },
