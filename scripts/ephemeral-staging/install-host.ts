@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { hostname } from "node:os";
 import {
   chmodSync,
   copyFileSync,
@@ -18,7 +19,21 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { resolveHostLayout } from "./host-layout.ts";
 import type { HostLayout } from "./host-layout.ts";
-import { atomicWriteFile, atomicWriteJson, isRecord, readJsonFile, sha256File } from "./util.ts";
+import {
+  appendJournalEntry,
+  createEmptyInventory,
+  loadServerInventory,
+  saveServerInventory,
+} from "./installation-inventory.ts";
+import type { InstallationAsset, InstallationInventory } from "./installation-inventory.ts";
+import {
+  atomicWriteFile,
+  atomicWriteJson,
+  isRecord,
+  readJsonFile,
+  sha256File,
+  treeSize,
+} from "./util.ts";
 
 const VERSION_PATTERN = /^[A-Za-z0-9._+-]{1,128}$/;
 const SKIPPED_NAMES = new Set([
@@ -93,12 +108,213 @@ export interface InstalledReleaseFile {
 }
 
 export interface InstallHostResult {
+  installationId: string;
   version: string;
   releaseDir: string;
   currentLink: string;
   layout: HostLayout;
   files: InstalledReleaseFile[];
   activated: boolean;
+}
+
+function resolveInstallationIdentity(
+  layout: HostLayout,
+  existing: InstallationInventory | null,
+  now: Date,
+  version: string,
+): { installationId: string; inventory: InstallationInventory } {
+  if (existing !== null) return { installationId: existing.installationId, inventory: existing };
+  const uid = layout.uid ?? (typeof process.getuid === "function" ? process.getuid() : 0);
+  const safeHost = hostname()
+    .replace(/[^A-Za-z0-9._-]/g, "-")
+    .slice(0, 80);
+  const installationId = `gemastik-${safeHost}-${String(uid)}`;
+  return {
+    installationId,
+    inventory: createEmptyInventory({
+      installationId,
+      host: {
+        hostname: hostname(),
+        uid,
+        ...(process.env["USER"] ? { user: process.env["USER"] } : {}),
+      },
+      createdAt: now.toISOString(),
+      releaseSha: version,
+    }),
+  };
+}
+
+function assetForPath(input: {
+  installationId: string;
+  kind: string;
+  scope: "server" | "laptop";
+  name: string;
+  location: string;
+  owner: string;
+  function: string;
+  consumers: "nightly" | "preview" | "both" | "none";
+  now: string;
+  state: string;
+  cleanupAction: string;
+  previous: InstallationAsset | undefined;
+}): InstallationAsset {
+  const stat = statSync(input.location);
+  const isDirectory = stat.isDirectory();
+  return {
+    id: `install:${input.kind}:${input.location}`,
+    kind: input.kind,
+    scope: input.scope,
+    name: input.name,
+    location: input.location,
+    owner: input.owner,
+    ownership: "project-exclusive",
+    function: input.function,
+    consumers: input.consumers,
+    label: input.installationId,
+    installationId: input.installationId,
+    sizeBytes: isDirectory ? treeSize(input.location) : stat.size,
+    checksum: isDirectory ? null : sha256File(input.location),
+    status: "active",
+    state: input.state,
+    verification: isDirectory ? "direktori ada dan dapat dibaca" : "sha256 dicatat",
+    cleanupAction: input.cleanupAction,
+    createdAt: input.previous?.createdAt ?? input.now,
+    updatedAt: input.now,
+    lastUsedAt: input.previous?.lastUsedAt ?? null,
+    lastVerifiedAt: input.now,
+  };
+}
+
+function recordInstalledAssets(input: {
+  layout: HostLayout;
+  inventory: InstallationInventory;
+  releaseDir: string;
+  version: string;
+  now: Date;
+}): void {
+  const nowText = input.now.toISOString();
+  const owner =
+    process.env["USER"] ??
+    process.env["USERNAME"] ??
+    `uid-${String(input.layout.uid ?? process.getuid?.() ?? 0)}`;
+  const existingByLocation = new Map(
+    input.inventory.assets.map((asset) => [asset.location, asset]),
+  );
+  const managed: InstallationAsset[] = [];
+  const add = (
+    kind: string,
+    name: string,
+    location: string,
+    functionText: string,
+    consumers: "nightly" | "preview" | "both" | "none",
+    state: string,
+    cleanupAction: string,
+  ): void => {
+    if (!existsSync(location)) return;
+    managed.push(
+      assetForPath({
+        installationId: input.inventory.installationId,
+        kind,
+        scope: "server",
+        name,
+        location,
+        owner,
+        function: functionText,
+        consumers,
+        now: nowText,
+        state,
+        cleanupAction,
+        previous: existingByLocation.get(location),
+      }),
+    );
+  };
+  add(
+    "release",
+    `Rilis ${input.version}`,
+    input.releaseDir,
+    "Rilis terverifikasi supervisor, broker, proxy, dan dispatcher",
+    "both",
+    "installed",
+    "hapus rilis saat decommission",
+  );
+  add(
+    "symlink",
+    "current",
+    input.layout.current,
+    "Tautan aktif ke rilis terverifikasi",
+    "both",
+    "active",
+    "lepas tautan tanpa mengikuti target",
+  );
+  for (const [name, relative] of Object.entries(FIXED_COMMANDS)) {
+    add(
+      "command",
+      name,
+      path.join(input.layout.bin, name),
+      `Perintah tetap ${name} (${relative})`,
+      DISPATCHER_ALIAS_COMMANDS.has(name) || name === "ssh-dispatcher" ? "both" : "both",
+      "installed",
+      "hapus perintah tetap saat decommission",
+    );
+  }
+  for (const name of [
+    "preview-contract.json",
+    "preview-launcher.json",
+    "preview-supervisor.json",
+    "preview-release.json",
+    "broker.json",
+    "preview-proxy.env",
+    "preview-supervisor.env",
+    "broker.env",
+  ]) {
+    add(
+      "config",
+      name,
+      path.join(input.layout.config, name),
+      "Konfigurasi instalasi milik user",
+      "both",
+      "installed",
+      "hapus konfigurasi saat decommission",
+    );
+  }
+  for (const unit of ["gemastik-supervisor.service", "gemastik-preview-proxy.service"]) {
+    add(
+      "unit",
+      unit,
+      path.join(input.layout.systemdUser, unit),
+      "Unit systemd user untuk layanan preview",
+      "preview",
+      "installed",
+      "hentikan, nonaktifkan, dan hapus unit saat decommission",
+    );
+  }
+  add(
+    "state-directory",
+    "state",
+    input.layout.state,
+    "State supervisor, antrean, lock, dan inventaris",
+    "both",
+    "active",
+    "hapus state dan database antrean saat decommission",
+  );
+  add(
+    "secrets-directory",
+    "secrets",
+    input.layout.secrets.root,
+    "Direktori kunci privat milik user",
+    "both",
+    "active",
+    "hapus kunci dan direktori secrets saat decommission",
+  );
+  const managedLocations = new Set(managed.map((asset) => asset.location));
+  const retained = input.inventory.assets.filter((asset) => !managedLocations.has(asset.location));
+  const updated: InstallationInventory = {
+    ...input.inventory,
+    updatedAt: nowText,
+    releaseSha: input.version,
+    assets: [...retained, ...managed],
+  };
+  saveServerInventory(input.layout, updated);
 }
 
 function validateVersion(version: string): string {
@@ -510,6 +726,23 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     uid: options.uid,
   });
   const now = options.now ?? (() => new Date());
+  const currentTime = now();
+  const existingInventory = loadServerInventory(layout);
+  const { installationId, inventory } = resolveInstallationIdentity(
+    layout,
+    existingInventory,
+    currentTime,
+    version,
+  );
+  appendJournalEntry(layout, installationId, {
+    schemaVersion: 1,
+    installationId,
+    kind: "install-release",
+    target: layout.installRoot,
+    phase: "intent",
+    message: `memasang rilis ${version}`,
+    at: currentTime.toISOString(),
+  });
   ensurePrivateDirectories(layout);
   const releaseDir = path.join(layout.releases, version);
   if (existsSync(releaseDir)) throw new Error(`Rilis ${version} sudah terpasang`);
@@ -556,6 +789,18 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
   if (!isRecord(manifest) || manifest["version"] !== version) {
     throw new Error("Manifest rilis tidak valid setelah pemasangan");
   }
+  recordInstalledAssets({ layout, inventory, releaseDir, version, now: currentTime });
+  appendJournalEntry(layout, installationId, {
+    schemaVersion: 1,
+    installationId,
+    kind: "install-release",
+    target: releaseDir,
+    phase: "result",
+    status: "ok",
+    changed: true,
+    message: `rilis ${version} terpasang nonaktif`,
+    at: currentTime.toISOString(),
+  });
   let activated = false;
   if (options.activate === true) {
     const runner =
@@ -569,6 +814,7 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     activated = true;
   }
   return {
+    installationId,
     version,
     releaseDir,
     currentLink: layout.current,
@@ -621,6 +867,7 @@ function main(): void {
     `${JSON.stringify(
       {
         ok: true,
+        installationId: result.installationId,
         version: result.version,
         releaseDir: result.releaseDir,
         currentLink: result.currentLink,

@@ -24,6 +24,7 @@
         "scripts/ephemeral-staging/preview-proxy.ts",
         "scripts/ephemeral-staging/preview-release.ts",
         "scripts/ephemeral-staging/preview-release-cleanup.ts",
+        "scripts/ephemeral-staging/ssh-dispatcher.ts",
         "e2e/synthetic/playwright.config.ts",
         "e2e/synthetic/tests/*.ts"
       ],
