@@ -106,6 +106,8 @@ void test("skrip guest preview menyediakan image builder, init, controller, dan 
   assert.match(build, /compose\.preview\.yml/);
   assert.match(build, /preview-init\.sh/);
   assert.match(build, /71-gemastik-preview-ports\.rules/);
+  assert.match(build, /preview-build-control/);
+  assert.match(build, /buildControlChannel/);
   assert.match(build, /node-v\$\{NODE_VERSION\}-linux-x64\.tar\.xz/);
   assert.match(build, /isolation/);
   assert.match(init, /preview-platform-http/);

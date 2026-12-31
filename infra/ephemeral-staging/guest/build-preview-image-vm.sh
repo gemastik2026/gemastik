@@ -138,15 +138,35 @@ mv -f "$SHARE_DIR/out/preview-guest.qcow2" "$FINAL_IMG"
 mv -f "$SHARE_DIR/out/preview-manifest.json" "$FINAL_MANIFEST"
 chmod 0444 "$FINAL_IMG"
 python3 - "$FINAL_MANIFEST" "$FINAL_IMG" <<'PY'
-import json, sys
+import hashlib, json, os, pwd, shutil, sys
 manifest_path, image_path = sys.argv[1], sys.argv[2]
 with open(manifest_path, "r", encoding="utf-8") as handle:
     manifest = json.load(handle)
-manifest["guestImage"]["path"] = image_path
+stat = os.stat(image_path)
+manifest["guestImage"].update({
+    "path": image_path,
+    "mode": "0444",
+    "owner": pwd.getpwuid(stat.st_uid).pw_name,
+    "sizeBytes": stat.st_size,
+})
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+qemu_system = shutil.which("qemu-system-x86_64") or "/usr/bin/qemu-system-x86_64"
+qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
+manifest["qemu"] = {
+    "systemPath": qemu_system,
+    "systemSha256": sha256(qemu_system),
+    "imgPath": qemu_img,
+    "imgSha256": sha256(qemu_img),
+}
 with open(manifest_path + ".tmp", "w", encoding="utf-8") as handle:
     json.dump(manifest, handle, indent=2, sort_keys=True)
     handle.write("\n")
-import os
+os.chmod(manifest_path + ".tmp", 0o644)
 os.replace(manifest_path + ".tmp", manifest_path)
 PY
 chmod 0644 "$FINAL_MANIFEST"
