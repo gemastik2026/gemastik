@@ -291,7 +291,7 @@ async function main(): Promise<void> {
   const stateRoot = requireEnvAbsolute(process.env, "GEMASTIK_PREVIEW_STATE_ROOT");
   const workRoot = requireEnvAbsolute(process.env, "GEMASTIK_PREVIEW_WORK_ROOT");
   const result = await cleanupPreviewHost({ stateRoot, workRoot });
-  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
   if (!result.ok) process.exitCode = 1;
 }
 

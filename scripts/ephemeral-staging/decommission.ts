@@ -8,6 +8,7 @@ import {
   statSync,
   unlinkSync,
 } from "node:fs";
+import type { Stats } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -40,7 +41,14 @@ import {
   type RemainingWorkItem,
   type ScopeReport,
 } from "./inventory-report.ts";
-import { atomicWriteJson, isRecord, pathInside, sha256Text, stableDigest } from "./util.ts";
+import {
+  atomicWriteJson,
+  isRecord,
+  isUnknownArray,
+  pathInside,
+  sha256Text,
+  stableDigest,
+} from "./util.ts";
 
 export type DecommissionScope = InventoryScope;
 
@@ -404,10 +412,6 @@ export interface ParsedCliArgs {
   json: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Util umum
-// ---------------------------------------------------------------------------
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -613,16 +617,16 @@ function isRemoteObservationValue(value: unknown): value is RemoteObservation {
     typeof value["runtimeDir"] !== "string" ||
     typeof value["installationFilePresent"] !== "boolean" ||
     !isRecord(value["layout"]) ||
-    !Array.isArray(value["entries"]) ||
-    !Array.isArray(value["systemdUnits"]) ||
-    !Array.isArray(value["runtimeEntries"]) ||
-    !Array.isArray(value["processes"]) ||
-    !Array.isArray(value["vms"]) ||
-    !Array.isArray(value["legacy"]) ||
+    !isUnknownArray(value["entries"]) ||
+    !isUnknownArray(value["systemdUnits"]) ||
+    !isUnknownArray(value["runtimeEntries"]) ||
+    !isUnknownArray(value["processes"]) ||
+    !isUnknownArray(value["vms"]) ||
+    !isUnknownArray(value["legacy"]) ||
     !isRecord(value["docker"]) ||
-    !Array.isArray(value["aiPlane"]) ||
+    !isUnknownArray(value["aiPlane"]) ||
     !isRecord(value["activeSlot"]) ||
-    !Array.isArray(value["errors"])
+    !isUnknownArray(value["errors"])
   ) {
     return false;
   }
@@ -630,7 +634,7 @@ function isRemoteObservationValue(value: unknown): value is RemoteObservation {
 }
 
 function isRemoteApplyResultValue(value: unknown): value is RemoteApplyResult {
-  if (!isRecord(value) || !Array.isArray(value["results"])) return false;
+  if (!isRecord(value) || !isUnknownArray(value["results"])) return false;
   return value["results"].every((item: unknown) => {
     if (!isRecord(item)) return false;
     const status = item["status"];
@@ -663,10 +667,6 @@ function parseJsonOutput<T>(
   }
   return parsed;
 }
-
-// ---------------------------------------------------------------------------
-// Skrip Python tetap (probe baca-saja dan apply ber-allowlist)
-// ---------------------------------------------------------------------------
 
 const PYTHON_PROBE_BODY = String.raw`
 import os, sys, pwd, stat as statmod, shutil, socket, subprocess, sqlite3, time
@@ -1331,10 +1331,6 @@ export function createRemoteHost(
   return createSshHostForAlias(validateHostAlias(hostAlias), transport);
 }
 
-// ---------------------------------------------------------------------------
-// Klasifikasi observasi menjadi aset inventaris
-// ---------------------------------------------------------------------------
-
 function normalizeRemotePath(value: string): string {
   if (!value.startsWith("/") || /[\0\r\n]/.test(value)) return value;
   const normalized = path.posix.normalize(value);
@@ -1513,7 +1509,6 @@ function observedServerAssets(
     assets.push(updated);
   }
 
-  // Entri filesystem yang tidak tercatat di inventaris -> unknown, tidak boleh dihapus.
   for (const entry of obs.entries) {
     const normalized = normalizeRemotePath(entry.path);
     if (claimedLocations.has(normalized)) continue;
@@ -1559,7 +1554,6 @@ function observedServerAssets(
     );
   }
 
-  // Socket/entri runtime yang tidak tercatat di inventaris.
   for (const entry of obs.runtimeEntries) {
     const normalized = normalizeRemotePath(entry.path);
     if (claimedLocations.has(normalized)) continue;
@@ -1592,7 +1586,6 @@ function observedServerAssets(
     );
   }
 
-  // Unit systemd yang tidak tercatat di inventaris (selain unit lama di luar scope).
   const claimedUnitNames = new Set(
     inventoryAssets.filter((asset) => asset.kind === "systemd-unit").map((asset) => asset.name),
   );
@@ -1627,7 +1620,6 @@ function observedServerAssets(
     );
   }
 
-  // Proses milik instalasi yang tidak tercatat di inventaris.
   const inventoryProcessLocations = new Set(
     inventoryAssets
       .filter((asset) => asset.kind === "process")
@@ -1668,7 +1660,6 @@ function observedServerAssets(
     );
   }
 
-  // VM yang tidak tercatat di inventaris.
   const inventoryVmNames = new Set(
     inventoryAssets.filter((asset) => asset.kind === "vm").map((asset) => asset.name),
   );
@@ -1856,10 +1847,6 @@ function observedLegacyAssets(
   return { server, system };
 }
 
-// ---------------------------------------------------------------------------
-// Koleksi lokal laptop dan GitHub
-// ---------------------------------------------------------------------------
-
 function listAllFiles(root: string, depth = 0, accumulator: string[] = []): string[] {
   if (depth > 8 || !existsSync(root)) return accumulator;
   let entries: string[];
@@ -1870,7 +1857,7 @@ function listAllFiles(root: string, depth = 0, accumulator: string[] = []): stri
   }
   for (const name of entries) {
     const full = path.join(root, name);
-    let stat;
+    let stat: Stats;
     try {
       stat = lstatSync(full);
     } catch {
@@ -1920,7 +1907,7 @@ function collectLaptopAssets(
     const resolved = path.resolve(file);
     if (claimed.has(resolved)) continue;
     if (resolved === tlsRoot) continue;
-    let stat;
+    let stat: Stats;
     try {
       stat = lstatSync(resolved);
     } catch {
@@ -2087,7 +2074,7 @@ async function collectGithub(
       "Environment GitHub",
     );
     const envList =
-      isRecord(envs) && Array.isArray(envs["environments"]) ? envs["environments"] : [];
+      isRecord(envs) && isUnknownArray(envs["environments"]) ? envs["environments"] : [];
     for (const item of envList) {
       if (!isRecord(item) || typeof item["name"] !== "string") continue;
       const name = item["name"];
@@ -2116,7 +2103,7 @@ async function collectGithub(
       "Artefak GitHub",
     );
     const list =
-      isRecord(artifacts) && Array.isArray(artifacts["artifacts"]) ? artifacts["artifacts"] : [];
+      isRecord(artifacts) && isUnknownArray(artifacts["artifacts"]) ? artifacts["artifacts"] : [];
     for (const item of list) {
       if (!isRecord(item)) continue;
       const id = githubIdText(item["id"]);
@@ -2145,7 +2132,7 @@ async function collectGithub(
       "Cache GitHub",
     );
     const list =
-      isRecord(caches) && Array.isArray(caches["actions_caches"]) ? caches["actions_caches"] : [];
+      isRecord(caches) && isUnknownArray(caches["actions_caches"]) ? caches["actions_caches"] : [];
     for (const item of list) {
       if (!isRecord(item)) continue;
       const id = githubIdText(item["id"]);
@@ -2173,7 +2160,7 @@ async function collectGithub(
   ] as const) {
     try {
       const list = await ghApiJson(runner, args, `Daftar ${commandLabel} GitHub`);
-      if (!Array.isArray(list)) throw new Error("format daftar tidak valid");
+      if (!isUnknownArray(list)) throw new Error("format daftar tidak valid");
       for (const item of list) {
         if (!isRecord(item) || typeof item["name"] !== "string") continue;
         const name = item["name"];
@@ -2202,13 +2189,13 @@ async function collectGithub(
       ["api", `repos/${repoForMain}/actions/runners`],
       "Runner GitHub",
     );
-    const list = isRecord(runners) && Array.isArray(runners["runners"]) ? runners["runners"] : [];
+    const list = isRecord(runners) && isUnknownArray(runners["runners"]) ? runners["runners"] : [];
     for (const item of list) {
       if (!isRecord(item)) continue;
       const id = githubIdText(item["id"]);
       if (id === null) continue;
       const name = typeof item["name"] === "string" ? item["name"] : `runner-${id}`;
-      const labels = Array.isArray(item["labels"])
+      const labels = isUnknownArray(item["labels"])
         ? item["labels"]
             .map((entry) =>
               isRecord(entry) && typeof entry["name"] === "string" ? entry["name"] : "",
@@ -2237,7 +2224,7 @@ async function collectGithub(
       ["api", `repos/${repoForMain}/deployments?per_page=100`],
       "Deployment GitHub",
     );
-    if (Array.isArray(deployments)) {
+    if (isUnknownArray(deployments)) {
       for (const item of deployments) {
         if (!isRecord(item)) continue;
         const id = githubIdText(item["id"]);
@@ -2268,7 +2255,6 @@ async function collectGithub(
     problems.push(`Daftar deployment gagal: ${errorMessage(error)}`);
   }
 
-  // Repo acceptance: laporkan objeknya terpisah dari repo utama.
   const acceptance = ACCEPTANCE_REPOSITORY;
   try {
     const envs = await ghApiJson(
@@ -2277,7 +2263,7 @@ async function collectGithub(
       "Environment repositori acceptance",
     );
     const envList =
-      isRecord(envs) && Array.isArray(envs["environments"]) ? envs["environments"] : [];
+      isRecord(envs) && isUnknownArray(envs["environments"]) ? envs["environments"] : [];
     for (const item of envList) {
       if (!isRecord(item) || typeof item["name"] !== "string") continue;
       const name = item["name"];
@@ -2305,7 +2291,7 @@ async function collectGithub(
       "Artefak repositori acceptance",
     );
     const list =
-      isRecord(artifacts) && Array.isArray(artifacts["artifacts"]) ? artifacts["artifacts"] : [];
+      isRecord(artifacts) && isUnknownArray(artifacts["artifacts"]) ? artifacts["artifacts"] : [];
     for (const item of list) {
       if (!isRecord(item)) continue;
       const id = githubIdText(item["id"]);
@@ -2331,7 +2317,7 @@ async function collectGithub(
       "Cache repositori acceptance",
     );
     const list =
-      isRecord(caches) && Array.isArray(caches["actions_caches"]) ? caches["actions_caches"] : [];
+      isRecord(caches) && isUnknownArray(caches["actions_caches"]) ? caches["actions_caches"] : [];
     for (const item of list) {
       if (!isRecord(item)) continue;
       const id = githubIdText(item["id"]);
@@ -2356,7 +2342,7 @@ async function collectGithub(
   ] as const) {
     try {
       const list = await ghApiJson(runner, args, `Daftar ${commandLabel} repositori acceptance`);
-      if (!Array.isArray(list)) throw new Error("format daftar tidak valid");
+      if (!isUnknownArray(list)) throw new Error("format daftar tidak valid");
       for (const item of list) {
         if (!isRecord(item) || typeof item["name"] !== "string") continue;
         const name = item["name"];
@@ -2384,7 +2370,7 @@ async function collectGithub(
       ["api", `repos/${acceptance}/actions/runners`],
       "Runner repositori acceptance",
     );
-    const list = isRecord(runners) && Array.isArray(runners["runners"]) ? runners["runners"] : [];
+    const list = isRecord(runners) && isUnknownArray(runners["runners"]) ? runners["runners"] : [];
     for (const item of list) {
       if (!isRecord(item)) continue;
       const id = githubIdText(item["id"]);
@@ -2413,7 +2399,7 @@ async function collectGithub(
       ["api", `repos/${acceptance}/deployments?per_page=100`],
       "Deployment repositori acceptance",
     );
-    if (Array.isArray(deployments)) {
+    if (isUnknownArray(deployments)) {
       for (const item of deployments) {
         if (!isRecord(item)) continue;
         const id = githubIdText(item["id"]);
@@ -2448,10 +2434,6 @@ async function collectGithub(
     },
   };
 }
-
-// ---------------------------------------------------------------------------
-// Koleksi terpadu
-// ---------------------------------------------------------------------------
 
 function computeChanges(
   baseline: readonly InstallationAsset[],
@@ -2611,12 +2593,9 @@ export async function collectInventory(options: CollectOptions): Promise<Collect
         inventory = laptopCopy;
         inventorySource = "laptop";
       }
-    } catch {
-      // ID belum valid; biarkan missing.
-    }
+    } catch {}
   }
   if (!inventory) {
-    // Coba salinan laptop jika ID belum diketahui tetapi hanya satu ID di arsip.
     const idFromOption = options.installationId;
     if (idFromOption) {
       try {
@@ -2626,9 +2605,7 @@ export async function collectInventory(options: CollectOptions): Promise<Collect
           inventorySource = "laptop";
           installationId = copy.installationId;
         }
-      } catch {
-        // abaikan
-      }
+      } catch {}
     }
   }
   if (!installationId) {
@@ -2683,7 +2660,6 @@ export async function collectInventory(options: CollectOptions): Promise<Collect
         else if (scope === "system") assets = legacy.system;
         else if (scope === "docker") assets = dockerAssets.docker;
         else if (scope === "ai-plane") assets = dockerAssets.aiPlane;
-        // Amankan duplikasi id dalam satu scope
         const seen = new Set<string>();
         assets = assets.filter((asset) => {
           if (seen.has(asset.id)) return false;
@@ -2790,10 +2766,6 @@ export async function collectInventory(options: CollectOptions): Promise<Collect
     snapshot,
   };
 }
-
-// ---------------------------------------------------------------------------
-// Perencanaan (tanpa mutasi)
-// ---------------------------------------------------------------------------
 
 export function computeSnapshotDigest(snapshot: InventorySnapshot): string {
   return stableDigest({
@@ -2973,7 +2945,6 @@ export function buildDecommissionPlan(
       normalizeRemotePath(asset.location) ===
         normalizeRemotePath(collected.observation.layout.installationFile)
     ) {
-      // Inventaris server ditangani sebagai aksi terakhir.
       continue;
     }
     const mapped = actionKindForAsset(asset);
@@ -3006,8 +2977,6 @@ export function buildDecommissionPlan(
     actions.push(action);
   }
 
-  // Dependensi: hentikan unit lebih dulu, lalu docker container sebelum volume/image/network,
-  // dan penghapusan path mengikuti penghentian unit di host yang sama.
   const unitActions = actions.filter((action) => action.kind === "stop-disable-unit");
   const dockerContainers = actions.filter((action) => action.kind === "docker-remove-container");
   for (const action of actions) {
@@ -3029,7 +2998,6 @@ export function buildDecommissionPlan(
     action.dependencies = [...deps].filter((id) => id !== action.id).sort();
   }
 
-  // Hapus inventaris server paling akhir.
   if (
     scopeSet.has("server") &&
     collected.inventorySource === "server" &&
@@ -3165,7 +3133,7 @@ function validateActionValue(value: unknown): DecommissionAction {
   }
   const rawDependencies = value["dependencies"];
   const excluded = value["excluded"];
-  if (!Array.isArray(rawDependencies) || typeof excluded !== "boolean") {
+  if (!isUnknownArray(rawDependencies) || typeof excluded !== "boolean") {
     throw new Error("Dependensi atau penanda excluded aksi tidak valid");
   }
   const dependencies: string[] = [];
@@ -3268,7 +3236,7 @@ export function validateDecommissionPlan(value: unknown): DecommissionPlan {
   if (typeof accountUid !== "number" || typeof accountUser !== "string") {
     throw new Error("Akun rencana tidak valid");
   }
-  if (!Array.isArray(value["scopes"])) throw new Error("Scope rencana tidak valid");
+  if (!isUnknownArray(value["scopes"])) throw new Error("Scope rencana tidak valid");
   const scopes: DecommissionScope[] = [];
   for (const scope of value["scopes"]) {
     if (!isDecommissionScope(scope)) {
@@ -3280,7 +3248,7 @@ export function validateDecommissionPlan(value: unknown): DecommissionPlan {
   const expiresAt = requirePlanDate(value, "expiresAt");
   const snapshotDigest = requireDigest(value, "snapshotDigest");
   const inventoryDigest = requireDigest(value, "inventoryDigest");
-  if (!Array.isArray(value["actions"]) || !Array.isArray(value["exclusions"])) {
+  if (!isUnknownArray(value["actions"]) || !isUnknownArray(value["exclusions"])) {
     throw new Error("Daftar aksi atau pengecualian rencana tidak valid");
   }
   const actionsRaw: unknown[] = value["actions"];
@@ -3312,10 +3280,6 @@ export function writePlanFile(file: string, plan: DecommissionPlan): void {
   assertNoSecrets(plan, "rencana");
   atomicWriteJson(file, plan, 0o600);
 }
-
-// ---------------------------------------------------------------------------
-// Validasi keamanan target
-// ---------------------------------------------------------------------------
 
 function remoteAllowedRoots(obs: RemoteObservation): string[] {
   return [
@@ -3454,14 +3418,13 @@ function validateLaptopTarget(
     if (pathInside(candidate, resolved))
       throw new Error("Target laptop menyentuh direktori bersama");
   }
-  // Tolak induk symlink dan mount asing.
   const relative = path.relative(home, resolved);
   const parts = relative.split(path.sep).filter((part) => part.length > 0);
   let current = home;
   for (let index = 0; index < parts.length - 1; index += 1) {
     current = path.join(current, parts[index] ?? "");
     if (!existsSync(current)) break;
-    let stat;
+    let stat: Stats;
     try {
       stat = lstatSync(current);
     } catch {
@@ -3470,8 +3433,8 @@ function validateLaptopTarget(
     if (stat.isSymbolicLink()) throw new Error(`Induk target adalah symlink: ${current}`);
   }
   if (existsSync(resolved)) {
-    let stat;
-    let parentStat;
+    let stat: Stats;
+    let parentStat: Stats;
     try {
       stat = lstatSync(resolved);
       parentStat = statSync(path.dirname(resolved));
@@ -3486,7 +3449,6 @@ function validateLaptopTarget(
     }
     if (stat.dev !== parentStat.dev) throw new Error("Target laptop adalah mount asing");
     if (stat.isDirectory() && resolved !== path.resolve(layout.laptopTls)) {
-      // Deteksi mount asing di dalam direktori target.
       const stack = [resolved];
       while (stack.length > 0) {
         const currentDir = stack.pop();
@@ -3624,10 +3586,6 @@ async function executeGithubAction(
     return { id: action.id, status: "failed", changed: false, error: errorMessage(error) };
   }
 }
-
-// ---------------------------------------------------------------------------
-// Apply
-// ---------------------------------------------------------------------------
 
 function journalMutationCount(layout: HostLayout, installationId: string): number {
   return readJournal(layout, installationId).filter(
@@ -3957,10 +3915,6 @@ async function executeApplyActions(input: {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Verify
-// ---------------------------------------------------------------------------
-
 function initialAssetPresent(
   asset: InstallationAsset,
   collection: ScopeCollection,
@@ -4142,11 +4096,9 @@ export async function verifyDecommission(options: VerifyOptions): Promise<Verify
       const locationKey = asset.scope === "laptop" ? path.resolve(asset.location) : asset.location;
       if (initialLocations.has(locationKey) || initialIds.has(asset.id)) {
         if (!residue.some((item) => item.scope === scope && item.location === asset.location)) {
-          // Aset initial yang sama sudah dihitung; jangan gandakan.
         }
         continue;
       }
-      // Resource proyek baru/muncul kembali yang tidak ada di inventaris awal.
       remainingObjects += 1;
       residue.push({
         scope,
@@ -4193,10 +4145,6 @@ export async function verifyDecommission(options: VerifyOptions): Promise<Verify
     incomplete,
   };
 }
-
-// ---------------------------------------------------------------------------
-// CLI
-// ---------------------------------------------------------------------------
 
 function defaultHostForCli(hostAlias: string, deps: RunCliDeps): DecommissionHost {
   if (deps.hostImpl) return deps.hostImpl;
@@ -4272,7 +4220,7 @@ export async function runDecommissionCli(
         archiveRoot: layout.laptopReportsRoot,
       });
       if (args.json) {
-        stdout(`${JSON.stringify(snapshotToJson(written.snapshot), null, 2)}\n`);
+        stdout(JSON.stringify(snapshotToJson(written.snapshot), null, 2) + "\n");
       } else {
         stdout(written.markdown);
         stdout(`\nLaporan: ${written.reportMarkdown}\nArsip: ${written.archiveMarkdown}\n`);
@@ -4297,7 +4245,7 @@ export async function runDecommissionCli(
           .join("; ")}\n`;
         if (args.json) {
           stdout(
-            `${JSON.stringify(
+            JSON.stringify(
               {
                 ok: false,
                 incomplete: incomplete.map((scope) => ({
@@ -4307,7 +4255,7 @@ export async function runDecommissionCli(
               },
               null,
               2,
-            )}\n`,
+            ) + "\n",
           );
         } else {
           stderr(`[decommission] ${message}`);
@@ -4323,14 +4271,14 @@ export async function runDecommissionCli(
       if (args.out) {
         const outPath = path.resolve(cwd, args.out);
         writePlanFile(outPath, plan);
-        if (args.json) stdout(`${JSON.stringify(plan, null, 2)}\n`);
+        if (args.json) stdout(JSON.stringify(plan, null, 2) + "\n");
         else {
           stdout(
             `Rencana ditulis: ${outPath}\nID instalasi: ${plan.installationId}\nAksi: ${String(plan.actions.length)}\nPengecualian: ${String(plan.exclusions.length)}\nKedaluwarsa: ${plan.expiresAt}\n`,
           );
         }
       } else {
-        stdout(`${JSON.stringify(plan, null, 2)}\n`);
+        stdout(JSON.stringify(plan, null, 2) + "\n");
       }
       return 0;
     }
@@ -4352,7 +4300,7 @@ export async function runDecommissionCli(
         now,
         repoRoot: cwd,
       });
-      if (args.json) stdout(`${JSON.stringify(result, null, 2)}\n`);
+      if (args.json) stdout(JSON.stringify(result, null, 2) + "\n");
       else {
         stdout(
           `Apply ${result.ok ? "selesai" : "gagal"}: ${String(result.executed.length)} aksi dijalankan, ${String(result.mutations)} mutasi, ${String(result.skippedNoop.length)} target sudah hilang, jurnal ${result.journalFile}\n`,
@@ -4371,7 +4319,7 @@ export async function runDecommissionCli(
       now,
       repoRoot: cwd,
     });
-    if (args.json) stdout(`${JSON.stringify(result, null, 2)}\n`);
+    if (args.json) stdout(JSON.stringify(result, null, 2) + "\n");
     else {
       stdout(
         `Verify ${result.status} (kode ${String(result.exitCode)}): ${String(result.summary.removedObjects)}/${String(result.summary.initialObjects)} objek dihapus, ${String(result.summary.remainingObjects)} tersisa, ${String(result.summary.recoveredBytes)} byte dipulihkan, ${String(result.summary.journalMutations)} mutasi jurnal\n`,

@@ -760,7 +760,6 @@ function createFixture(): Fixture {
   const host = new FakeRemoteHost();
   const gh = new FakeGh();
 
-  // File remote proyek
   host.addDir(REMOTE_LAYOUT.releases);
   host.addDir(`${REMOTE_LAYOUT.releases}/v1`);
   host.addFile(`${REMOTE_LAYOUT.releases}/v1/app.js`, 4096);
@@ -847,7 +846,6 @@ function createFixture(): Fixture {
     },
   ];
 
-  // File laptop
   const tlsFile = path.join(layout.laptopTls, "preview.crt");
   const tlsKey = path.join(layout.laptopTls, "preview.key");
   const cacheFile = path.join(home, ".gemastik-preview", "cache", "build.tmp");
@@ -1158,7 +1156,6 @@ void test("inventory default baca-saja, laporan lengkap, arsip absolut, dan scop
     assert.ok(markdown.includes("/opt/gemastik-ephemeral"));
     assert.ok(markdown.includes(snapshot.archive.json));
 
-    // Scope terpisah: hanya laptop, tidak menyentuh host.
     const laptopOnly = await runCli(fixture, [
       "inventory",
       "--scope",
@@ -1286,7 +1283,6 @@ void test("plan: simulasi murni tanpa mutasi, memuat alasan, ukuran, pemilik, de
     assert.ok(kinds.includes("github-remove-runner"));
     assert.ok(kinds.includes("github-deactivate-deployment"));
 
-    // Tidak ada target shared/out-of-scope/admin yang masuk aksi.
     const targets = plan.actions.map((action) => action.target);
     assert.ok(!targets.some((target) => target.includes("shared-model")));
     assert.ok(!targets.includes("/opt/gemastik-ephemeral"));
@@ -1297,7 +1293,6 @@ void test("plan: simulasi murni tanpa mutasi, memuat alasan, ukuran, pemilik, de
     assert.ok(!targets.some((target) => target.includes(".git")));
     assert.ok(!targets.some((target) => target.includes("src/app.ts")));
 
-    // Urutan dependensi: unit sebelum remove-path, container sebelum volume/image, inventaris terakhir.
     const unitIndices = plan.actions
       .map((action, index) => (action.kind === "stop-disable-unit" ? index : -1))
       .filter((index) => index >= 0);
@@ -1321,7 +1316,6 @@ void test("plan: simulasi murni tanpa mutasi, memuat alasan, ukuran, pemilik, de
     assert.equal(finalInventory.target, REMOTE_LAYOUT.installationFile);
     assert.ok(finalInventory.dependencies.length > 0);
 
-    // Pengecualian lengkap: shared, out-of-scope, admin.
     assert.ok(plan.exclusions.some((item) => item.ownership === "shared"));
     assert.ok(
       plan.exclusions.some((item) => item.ownership === "out-of-scope" && item.requiresAdmin),
@@ -1329,7 +1323,6 @@ void test("plan: simulasi murni tanpa mutasi, memuat alasan, ukuran, pemilik, de
     assert.ok(plan.exclusions.some((item) => item.kind === "legacy-unit" && item.requiresAdmin));
     assert.ok(plan.exclusions.some((item) => item.target.includes("vshared")));
 
-    // Plan tidak memuat perintah shell bebas.
     const rawPlan = readFileSync(planPath, "utf8");
     assert.ok(!/"command"|"shell"|"script"|"argv"/.test(rawPlan));
     assert.throws(
@@ -1382,7 +1375,6 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
     assert.ok(sawIntentBeforeMutation, "niat harus ditulis ke journal sebelum mutasi");
     assert.equal(applyResult.journalFile, journalFile);
 
-    // Eksklusif proyek terhapus.
     assert.ok(!fixture.host.files.has(`${REMOTE_LAYOUT.releases}/v1`));
     assert.ok(!fixture.host.files.has(REMOTE_LAYOUT.current));
     assert.ok(!fixture.host.files.has(`${REMOTE_LAYOUT.logs}/app.log`));
@@ -1406,12 +1398,9 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
     assert.ok(!existsSync(path.join(fixture.home, ".gemastik-preview", "tls", "preview.crt")));
     assert.ok(!existsSync(path.join(fixture.home, ".gemastik-preview", "tls", "preview.key")));
     assert.ok(!existsSync(path.join(fixture.home, ".gemastik-preview", "cache", "build.tmp")));
-    // Inventaris server dihapus paling akhir.
     assert.equal(fixture.host.deletedOrder.at(-1), REMOTE_LAYOUT.installationFile);
-    // Bukti/laporan arsip tetap ada di luar target.
     assert.ok(existsSync(journalFile));
 
-    // Shared, out-of-scope, source, CA utama, SSH/config tetap dipertahankan.
     assert.ok(fixture.host.files.has(`${REMOTE_LAYOUT.cache}/shared-model`));
     assert.equal(fixture.host.docker.volumes[0]?.id, "vshared");
     assert.equal(fixture.host.docker.containers[0]?.id, "c-other");
@@ -1434,7 +1423,6 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
     assert.ok(existsSync(path.join(fixture.repoRoot, "src", "app.ts")));
     assert.ok(existsSync(path.join(fixture.repoRoot, ".git", "HEAD")));
 
-    // Journal: intent lalu result, tanpa secret.
     const journalText = readFileSync(journalFile, "utf8");
     assert.ok(!/token|password|private key|authorization|cookie/i.test(journalText));
     const journal = readJournal(fixture.layout, "inst-1");
@@ -1446,7 +1434,6 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
       applyResult.journalMutations,
     );
 
-    // Verify dari laptop setelah instalasi server dihapus -> bersih, exit 0.
     const verified = await runCli(fixture, ["verify", "--plan", planPath, "--json"]);
     assert.equal(verified.code, 0, `${verified.stdout}\n${verified.stderr}`);
     const verifyResult = parseVerifyResultCli(verified.stdout);
@@ -1460,7 +1447,6 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
     assert.ok(verifyResult.exclusions.some((item) => item.ownership === "out-of-scope"));
     assert.equal(fixture.host.applyCalls.length > 0, true);
 
-    // Pengulangan pada instalasi bersih: nol mutasi baru.
     const callsBefore = fixture.host.applyCalls.length;
     const journalLengthBefore = readJournal(fixture.layout, "inst-1").length;
     const rerun = await runCli(fixture, [
@@ -1482,7 +1468,6 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
     const verifyRerun = await runCli(fixture, ["verify", "--plan", planPath]);
     assert.equal(verifyRerun.code, 0, verifyRerun.stderr);
 
-    // Sumber daya muncul kembali -> verify exit 1.
     writeFileSync(path.join(fixture.home, ".gemastik-preview", "tls", "preview.crt"), "kembali");
     const reappeared = await runCli(fixture, ["verify", "--plan", planPath, "--json"]);
     assert.equal(reappeared.code, 1);
@@ -1491,7 +1476,6 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
     assert.ok(reappearResult.residue.some((item) => item.location.endsWith("preview.crt")));
     rmSync(path.join(fixture.home, ".gemastik-preview", "tls", "preview.crt"), { force: true });
 
-    // Host tanpa ~/.gemastik sekalipun tetap bisa diverifikasi (tidak crash).
     fixture.host.files.clear();
     fixture.host.docker = { containers: [], images: [], volumes: [], networks: [] };
     fixture.host.aiPlane = [];
@@ -1500,7 +1484,6 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
     const emptyServer = await runCli(fixture, ["verify", "--plan", planPath, "--json"]);
     assert.equal(emptyServer.code, 0, emptyServer.stderr);
 
-    // Host tidak dapat dijangkau -> belum lengkap, exit 2.
     fixture.host.unreachable = true;
     const unreachable = await runCli(fixture, ["verify", "--plan", planPath, "--json"]);
     assert.equal(unreachable.code, 2);
@@ -1545,7 +1528,6 @@ void test("apply menolak konfirmasi salah, rencana kedaluwarsa, host salah, targ
     );
     assert.equal(fixture.host.applyCalls.length, 0);
 
-    // Target berubah: resource baru muncul setelah rencana.
     const planTwo = await createPlanForFixture(fixture);
     fixture.host.processes.push({
       pid: 4242,
@@ -1560,7 +1542,6 @@ void test("apply menolak konfirmasi salah, rencana kedaluwarsa, host salah, targ
     fixture.host.processes = [];
     assert.equal(fixture.host.applyCalls.length, 0);
 
-    // Inventaris berubah sejak rencana.
     const planThree = await createPlanForFixture(fixture);
     const currentInstallation = fixture.host.installation;
     assert.ok(currentInstallation);
@@ -1575,7 +1556,6 @@ void test("apply menolak konfirmasi salah, rencana kedaluwarsa, host salah, targ
     fixture.host.installation = fixture.inventory;
     assert.equal(fixture.host.applyCalls.length, 0);
 
-    // Slot/lease aktif ditolak.
     fixture.host.activeSlot = { locked: true, lockOwner: "nightly:run-1", activeSessions: [] };
     await assert.rejects(
       applyDecommission(baseApplyOptions(fixture, plan)),
@@ -1599,7 +1579,6 @@ void test("apply menolak konfirmasi salah, rencana kedaluwarsa, host salah, targ
 void test("apply menolak path keluar root, symlink keluar, mount asing, dan inventaris hilang", async () => {
   const fixture = createFixture();
   try {
-    // Path di luar root / tidak ada di allowlist tepercaya.
     const basePlan = await createPlanForFixture(fixture);
     const firstBaseAction = basePlan.actions[0];
     assert.ok(firstBaseAction);
@@ -1622,7 +1601,6 @@ void test("apply menolak path keluar root, symlink keluar, mount asing, dan inve
     );
     assert.equal(fixture.host.applyCalls.length, 0);
 
-    // Induk symlink keluar root.
     fixture.inventory.assets.push(
       asset({
         id: "server-escape",
@@ -1646,7 +1624,6 @@ void test("apply menolak path keluar root, symlink keluar, mount asing, dan inve
     );
     fixture.host.installation = fixture.inventory;
 
-    // Mount asing.
     fixture.inventory.assets.push(
       asset({
         id: "server-mount",
@@ -1668,7 +1645,6 @@ void test("apply menolak path keluar root, symlink keluar, mount asing, dan inve
     );
     fixture.host.installation = fixture.inventory;
 
-    // Inventaris hilang di server dan tidak ada salinan laptop -> tolak tanpa menghapus.
     const planBeforeLoss = await createPlanForFixture(fixture);
     fixture.host.installationPresent = false;
     fixture.host.installation = null;
@@ -1687,7 +1663,6 @@ void test("apply memakai salinan laptop saat inventaris server hilang, dan bisa 
   try {
     const plan = await createPlanForFixture(fixture);
     saveLaptopInventoryCopy(fixture.layout, fixture.inventory);
-    // Simulasikan server inventory hilang sebelum apply; salinan laptop tepercaya dipakai.
     fixture.host.installationPresent = false;
     fixture.host.installation = null;
     const journalFile = fixture.layout.journalFile("inst-1");
@@ -1700,7 +1675,6 @@ void test("apply memakai salinan laptop saat inventaris server hilang, dan bisa 
         sawIntent = true;
       }
     };
-    // Putuskan koneksi saat aksi docker-remove-container (setelah beberapa aksi unit/lain).
     fixture.host.failKindOnce = "docker-remove-container";
     const first = await applyDecommission(baseApplyOptions(fixture, plan));
     assert.equal(first.ok, false);
@@ -1835,7 +1809,6 @@ void test("transport remote memakai skrip Python tetap via stdin tanpa perintah 
     assert.ok(applyScript.includes("def remove_path"));
     assert.ok(applyScript.includes("shutil.rmtree"));
     assert.ok(!applyScript.includes("shell=True"));
-    // Target dari payload hanya muncul sebagai base64, bukan perintah shell yang dirangkai.
     assert.ok(!applyScript.includes("&&"));
     const payloadMatch = /b64decode\("([A-Za-z0-9+/=]+)"\)/.exec(applyScript);
     const payloadEncoded = payloadMatch?.[1];

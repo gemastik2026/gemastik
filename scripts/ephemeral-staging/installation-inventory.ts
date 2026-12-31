@@ -10,7 +10,7 @@ import {
 import path from "node:path";
 import type { HostLayout } from "./host-layout.ts";
 import { validateInstallationId } from "./host-layout.ts";
-import { atomicWriteJson, isRecord, readJsonFile } from "./util.ts";
+import { atomicWriteJson, isRecord, isUnknownArray, readJsonFile } from "./util.ts";
 
 export const REPOSITORY = "gemastik2026/gemastik";
 export const REPOSITORY_ID = 1279226035;
@@ -92,7 +92,7 @@ function checkSecrets(value: unknown, location: string, depth: number): void {
     }
     return;
   }
-  if (Array.isArray(value)) {
+  if (isUnknownArray(value)) {
     value.forEach((item, index) => {
       checkSecrets(item, `${location}[${String(index)}]`, depth + 1);
     });
@@ -237,7 +237,7 @@ export function validateInstallationInventory(value: unknown): InstallationInven
   ) {
     throw new Error("Metadata waktu atau SHA rilis tidak valid");
   }
-  if (!Array.isArray(value["assets"])) throw new Error("Daftar aset inventaris tidak valid");
+  if (!isUnknownArray(value["assets"])) throw new Error("Daftar aset inventaris tidak valid");
   for (const asset of value["assets"]) {
     if (!isRecord(asset)) throw new Error("Aset inventaris tidak valid");
     for (const key of ["id", "kind", "scope", "name", "location", "owner", "function"]) {
@@ -332,11 +332,12 @@ export function appendJournalEntry(
   assertNoSecrets(entry, "jurnal");
   const file = layout.journalFile(installationId);
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const line = `${JSON.stringify({
-    ...entry,
-    schemaVersion: 1,
-    installationId: validatedId,
-  })}\n`;
+  const line =
+    JSON.stringify({
+      ...entry,
+      schemaVersion: 1,
+      installationId: validatedId,
+    }) + "\n";
   const fd = openSync(file, "a", 0o600);
   try {
     appendFileSync(fd, line, "utf8");

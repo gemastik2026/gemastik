@@ -2,7 +2,7 @@ import { request as httpRequest } from "node:http";
 import type { ClientRequest } from "node:http";
 import { connect } from "node:net";
 import type { Socket } from "node:net";
-import { isRecord } from "./util.ts";
+import { isRecord, isUnknownArray } from "./util.ts";
 
 export const AI_FRAME_OPEN = 1;
 export const AI_FRAME_DATA = 2;
@@ -183,7 +183,7 @@ function rewriteResponse(
   if (meta.service === "ollama" && meta.path === "/api/tags") {
     try {
       const parsed: unknown = JSON.parse(body.toString("utf8")) as unknown;
-      if (isRecord(parsed) && Array.isArray(parsed["models"])) {
+      if (isRecord(parsed) && isUnknownArray(parsed["models"])) {
         const models = parsed["models"].filter(
           (entry) =>
             isRecord(entry) &&
@@ -244,7 +244,7 @@ export async function startPreviewAiGateway(
       if (id) ownedTaskIds.add(id);
       if (typeof parsed["file_id"] === "string") ownedFileIds.add(parsed["file_id"]);
       const files = parsed["files"];
-      if (Array.isArray(files)) {
+      if (isUnknownArray(files)) {
         for (const item of files) {
           if (isRecord(item) && typeof item["file_id"] === "string") {
             ownedFileIds.add(item["file_id"]);
@@ -283,7 +283,12 @@ export async function startPreviewAiGateway(
         : meta.service === "rerank"
           ? config.rerankBaseUrl
           : config.mineruBaseUrl;
-    const target = new URL(meta.path, base);
+    const baseUrl = new URL(base);
+    const target = new URL(meta.path, baseUrl);
+    if (target.origin !== baseUrl.origin) {
+      closeConnection(state, "path_invalid");
+      return;
+    }
     const headers: Record<string, string> = { ...meta.headers, host: target.host };
     if (body.length > 0 || meta.method === "POST" || meta.method === "PUT") {
       headers["content-length"] = String(body.length);
@@ -291,9 +296,9 @@ export async function startPreviewAiGateway(
     headers["connection"] = "close";
     const upstream = httpRequest(
       {
-        hostname: target.hostname,
-        port: target.port,
-        path: target.pathname,
+        hostname: baseUrl.hostname,
+        port: baseUrl.port === "" ? "80" : baseUrl.port,
+        path: target.pathname + target.search,
         method: meta.method,
         headers,
         timeout: config.requestTimeoutMs,

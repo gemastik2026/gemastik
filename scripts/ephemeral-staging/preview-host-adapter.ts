@@ -38,7 +38,7 @@ export function createPreviewRuntimeAdapter(input: {
       `Konfigurasi launcher preview tidak ditemukan: ${candidates.join(", ")}`,
     );
   }
-  let launcherConfig;
+  let launcherConfig: ReturnType<typeof loadPreviewHostLauncherConfig>;
   try {
     launcherConfig = loadPreviewHostLauncherConfig(file);
   } catch (error) {

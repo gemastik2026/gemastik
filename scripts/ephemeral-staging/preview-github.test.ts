@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,7 +36,7 @@ const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
 const SHA_C = "c".repeat(40);
 const BASE = "d".repeat(40);
-const SECRET = "rahasia-webhook-uji";
+const SECRET = randomBytes(32).toString("hex");
 
 class FakeGitHubApi implements PreviewGitHubApi {
   permissions = new Map<string, RepositoryPermission>();

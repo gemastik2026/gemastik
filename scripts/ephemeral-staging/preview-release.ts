@@ -673,17 +673,17 @@ async function main(): Promise<void> {
     config: loadPreviewReleaseConfig(args.configFile),
   });
   if (args.command === "status") {
-    process.stdout.write(`${JSON.stringify({ ok: true, state: coordinator.status() }, null, 2)}\n`);
+    process.stdout.write(JSON.stringify({ ok: true, state: coordinator.status() }, null, 2) + "\n");
     return;
   }
   if (args.command === "rollback") {
     const state = await coordinator.rollback();
-    process.stdout.write(`${JSON.stringify({ ok: true, state }, null, 2)}\n`);
+    process.stdout.write(JSON.stringify({ ok: true, state }, null, 2) + "\n");
     return;
   }
   if (args.bundleDir === null) fail("Bundle rilis wajib diisi");
   const state = await coordinator.release(args.bundleDir);
-  process.stdout.write(`${JSON.stringify({ ok: true, state }, null, 2)}\n`);
+  process.stdout.write(JSON.stringify({ ok: true, state }, null, 2) + "\n");
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

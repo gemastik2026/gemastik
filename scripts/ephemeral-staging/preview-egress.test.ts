@@ -215,7 +215,8 @@ void test("proxy egress terdaftar, menolak IP literal, dan patuh pada seal", asy
   mkdirSync(pidDir, { recursive: true });
   writeFileSync(
     allowlistFile,
-    `\uFEFF${JSON.stringify({ schemaVersion: 1, allow: [{ host: "registry.npmjs.org", port: 443 }] })}`,
+    "\uFEFF" +
+      JSON.stringify({ schemaVersion: 1, allow: [{ host: "registry.npmjs.org", port: 443 }] }),
     "utf8",
   );
   const env = {

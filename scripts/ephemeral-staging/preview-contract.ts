@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { BrokerError } from "./broker-request.ts";
-import { isRecord, isUnknownArray } from "./util.ts";
+import { isRecord, isUnknownArray, isValidHostname } from "./util.ts";
 
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const WORKFLOW_PATH_PATTERN = /^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/;
-const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 export type RepositoryPermission = "none" | "read" | "triage" | "write" | "maintain" | "admin";
 
 const PERMISSION_LEVELS: readonly RepositoryPermission[] = [
@@ -479,7 +478,10 @@ export function validatePreviewContract(input: unknown): PreviewContract {
     fail("Batas TTL preview tidak konsisten");
   }
   const previewDomain = requireString(record["previewDomain"], "previewDomain").toLowerCase();
-  if (previewDomain !== "preview.localhost" || !HOSTNAME_PATTERN.test(previewDomain)) {
+  if (
+    previewDomain !== "preview.localhost" ||
+    !isValidHostname(previewDomain, { requireAlphaTld: true })
+  ) {
     fail("previewDomain wajib preview.localhost");
   }
   const previewPort = requirePositiveInteger(record["previewPort"], "previewPort");

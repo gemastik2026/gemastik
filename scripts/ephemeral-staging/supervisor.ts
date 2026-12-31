@@ -1464,7 +1464,7 @@ function supervisorCliMain(): void {
       stateRoot: optionalOption(options, "state-root"),
       mode: options["cold"] === true ? "cold" : "warm",
     });
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     if (!result.ok) process.exitCode = 1;
     return;
   }
@@ -1509,7 +1509,7 @@ function supervisorCliMain(): void {
       signingKey,
       docker: options["docker"] === true,
     });
-    process.stdout.write(`${JSON.stringify(result.evidence, null, 2)}\n`);
+    process.stdout.write(JSON.stringify(result.evidence, null, 2) + "\n");
     if (!result.cleanup.ok) process.exitCode = 1;
     return;
   }
@@ -1521,7 +1521,7 @@ function supervisorCliMain(): void {
       signingKey,
       docker: options["docker"] === true,
     });
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     if (report.failed.length > 0 || report.errors.length > 0) process.exitCode = 1;
     return;
   }
@@ -1537,7 +1537,7 @@ function supervisorCliMain(): void {
         sha: requiredOption(options, "sha"),
       },
     });
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     if (!result.ok) process.exitCode = 1;
     return;
   }
@@ -1553,7 +1553,7 @@ function supervisorCliMain(): void {
       ...(mainSha ? { mainSha } : {}),
       ...(options["require-assignment"] === true ? { requireAssignment: true } : {}),
     });
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     if (!result.ok) process.exitCode = 1;
     return;
   }

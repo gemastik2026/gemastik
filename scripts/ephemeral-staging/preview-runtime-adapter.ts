@@ -41,6 +41,8 @@ import type { PreviewEgressControl } from "./preview-egress.ts";
 import {
   atomicWriteJson,
   isRecord,
+  isUnknownArray,
+  isValidHostname,
   pathInside,
   readJsonFile,
   safeJoin,
@@ -50,7 +52,6 @@ import {
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const CHANNEL_NAME_PATTERN = /^[a-z][a-z0-9-]{1,39}$/;
 const VM_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
-const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const MARKER_FILE = ".preview-run.json";
 
 export interface PreviewHostLauncherConfig {
@@ -304,7 +305,7 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     fail("Nama kanal HTTP preview tidak valid");
   }
   const rawModels = input["aiAllowedModels"];
-  if (!Array.isArray(rawModels) || rawModels.length === 0) {
+  if (!isUnknownArray(rawModels) || rawModels.length === 0) {
     fail("aiAllowedModels wajib berupa larik");
   }
   const aiAllowedModels: string[] = [];
@@ -389,7 +390,10 @@ export function buildPreviewVmSpec(input: {
   if (config.qemuBinary === config.guestImage) fail("Konfigurasi image preview tidak valid");
   const platformHostname = previewPlatformHostname(contract, session.prNumber);
   const ppidHostname = previewPpidHostname(contract, session.prNumber);
-  if (!HOSTNAME_PATTERN.test(platformHostname) || !HOSTNAME_PATTERN.test(ppidHostname)) {
+  if (
+    !isValidHostname(platformHostname, { requireAlphaTld: true }) ||
+    !isValidHostname(ppidHostname, { requireAlphaTld: true })
+  ) {
     fail("Hostname preview tidak valid");
   }
   const environment = previewEnvironmentName(contract, session.prNumber);
@@ -747,10 +751,23 @@ function probeProxyIdentity(input: {
       resolve(value);
     };
     const target = new URL(input.target);
+    const port = Number.parseInt(target.port, 10);
+    if (
+      target.protocol !== "http:" ||
+      target.hostname !== "127.0.0.1" ||
+      target.username !== "" ||
+      target.password !== "" ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535
+    ) {
+      finish(null);
+      return;
+    }
     const request = httpRequest(
       {
-        hostname: target.hostname,
-        port: target.port,
+        hostname: "127.0.0.1",
+        port,
         path: "/api/preview/identity",
         method: "GET",
         headers: {
@@ -1010,8 +1027,8 @@ export function createIsolatedPreviewRuntimeAdapter(
         };
       }
       let spawnPid: number | null = null;
-      let platformTarget = config.platformTarget;
-      let ppidTarget = config.ppidTarget;
+      let platformTarget: string;
+      let ppidTarget: string;
       try {
         if (existsSync(spec.runtimeDir)) {
           throw new Error("Direktori runtime preview sudah ada");
@@ -1128,64 +1145,52 @@ export function createIsolatedPreviewRuntimeAdapter(
         });
         aiGateways.set(bridgeKey, aiGateway);
         const deadline = now().getTime() + config.readinessTimeoutMs;
-        let lastProbe: PreviewReadinessProbeResult = {
-          platformHealthy: false,
-          ppidHealthy: false,
-          ingressIdentityVerified: false,
-        };
-        let ready = false;
         for (;;) {
           if (!processController.isAlive(spawned.pid)) {
             throw new Error("QEMU preview berhenti sebelum siap");
           }
+          let probe: PreviewReadinessProbeResult;
           try {
-            lastProbe = await probes.check({
+            probe = await probes.check({
               session: input.session,
               spec,
               config,
               contract: input.contract,
             });
           } catch {
-            lastProbe = {
+            probe = {
               platformHealthy: false,
               ppidHealthy: false,
               ingressIdentityVerified: false,
             };
           }
-          if (
-            lastProbe.platformHealthy &&
-            lastProbe.ppidHealthy &&
-            lastProbe.ingressIdentityVerified
-          ) {
-            ready = true;
-            break;
+          if (probe.platformHealthy && probe.ppidHealthy && probe.ingressIdentityVerified) {
+            if (!existsSync(egressSealFile(spec))) {
+              throw new Error("Egress build preview belum dicabut sebelum runtime dimulai");
+            }
+            return {
+              ok: true,
+              platformHealthy: true,
+              ppidHealthy: true,
+              ingressIdentityVerified: true,
+              platformTarget,
+              ppidTarget,
+            };
           }
-          if (now().getTime() >= deadline) break;
+          if (now().getTime() >= deadline) {
+            const reason = `Readiness preview gagal: platform=${String(probe.platformHealthy)} ppid=${String(probe.ppidHealthy)} ingress=${String(probe.ingressIdentityVerified)}`;
+            const residue = await cleanupFailedStart(spec, spawned.pid, bridgeKey);
+            return {
+              ok: false,
+              platformHealthy: probe.platformHealthy,
+              ppidHealthy: probe.ppidHealthy,
+              ingressIdentityVerified: probe.ingressIdentityVerified,
+              failureReason: reason,
+              residue,
+            };
+          }
           await sleep(config.probeIntervalMs);
         }
-        if (!ready) {
-          const reason = `Readiness preview gagal: platform=${String(lastProbe.platformHealthy)} ppid=${String(lastProbe.ppidHealthy)} ingress=${String(lastProbe.ingressIdentityVerified)}`;
-          const residue = await cleanupFailedStart(spec, spawned.pid, bridgeKey);
-          return {
-            ok: false,
-            platformHealthy: lastProbe.platformHealthy,
-            ppidHealthy: lastProbe.ppidHealthy,
-            ingressIdentityVerified: lastProbe.ingressIdentityVerified,
-            failureReason: reason,
-            residue,
-          };
-        }
-        if (!existsSync(egressSealFile(spec))) {
-          throw new Error("Egress build preview belum dicabut sebelum runtime dimulai");
-        }
-        return {
-          ok: true,
-          platformHealthy: true,
-          ppidHealthy: true,
-          ingressIdentityVerified: true,
-          platformTarget,
-          ppidTarget,
-        };
       } catch (error) {
         const residue = await cleanupFailedStart(
           spec,

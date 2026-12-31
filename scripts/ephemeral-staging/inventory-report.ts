@@ -164,7 +164,7 @@ export function snapshotToJson(snapshot: InventorySnapshot): InventorySnapshot {
 }
 
 export function snapshotToJsonText(snapshot: InventorySnapshot): string {
-  return `${JSON.stringify(normalizeSnapshot(snapshot), null, 2)}\n`;
+  return JSON.stringify(normalizeSnapshot(snapshot), null, 2) + "\n";
 }
 
 function isInventorySnapshot(value: unknown): value is InventorySnapshot {
@@ -221,7 +221,17 @@ export function validateSnapshot(value: unknown): InventorySnapshot {
 }
 
 function sanitizeCell(value: string): string {
-  return value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim() || "-";
+  let output = "";
+  for (const character of value) {
+    if (character === "\r" || character === "\n") {
+      output += " ";
+    } else if (character === "\\" || character === "|") {
+      output += `\\${character}`;
+    } else {
+      output += character;
+    }
+  }
+  return output.trim() || "-";
 }
 
 function formatBytes(bytes: number | null): string {

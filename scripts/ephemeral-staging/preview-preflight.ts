@@ -248,7 +248,7 @@ function main(): void {
     throw new Error("Path preflight wajib absolut");
   }
   const result = runPreviewPreflight({ contractFile, launcherFile });
-  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
   if (!result.ok) process.exitCode = 1;
 }
 
