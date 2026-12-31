@@ -637,8 +637,7 @@ void test("nightly yang dibatalkan sebelum mengambil slot tidak mengganggu previ
 void test("fork perlu persetujuan per SHA dan otorisasi aktor diperiksa ulang sebelum mengambil slot", async () => {
   let allowManage = true;
   const ctx = setup({
-    authorize: (request) =>
-      Promise.resolve(request.requirement === "maintain" ? true : allowManage),
+    authorize: (request) => Promise.resolve(request.requirement === "maintain" || allowManage),
   });
   try {
     subscribePr(ctx.queue, 300, SHA_A, ctx.clock, { isFork: true });

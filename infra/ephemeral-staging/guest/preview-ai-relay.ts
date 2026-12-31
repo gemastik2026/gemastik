@@ -159,9 +159,15 @@ function main(): void {
           "utf8",
         ),
       );
-      request.on("data", (chunk: Buffer) => { sendData(id, chunk); });
-      request.on("end", () => { send(FRAME_END, id, Buffer.alloc(0)); });
-      request.on("aborted", () => { send(FRAME_CLOSE, id, Buffer.alloc(0)); });
+      request.on("data", (chunk: Buffer) => {
+        sendData(id, chunk);
+      });
+      request.on("end", () => {
+        send(FRAME_END, id, Buffer.alloc(0));
+      });
+      request.on("aborted", () => {
+        send(FRAME_CLOSE, id, Buffer.alloc(0));
+      });
       response.on("close", () => {
         if (!response.writableEnded) send(FRAME_CLOSE, id, Buffer.alloc(0));
         pending.delete(id);
@@ -175,7 +181,8 @@ function main(): void {
   listen(8001, "rerank");
   listen(8000, "mineru");
   process.stdout.write(
-    `${JSON.stringify({ event: "ai_relay_start", channel: channelPath, ports: [11434, 8001, 8000] })}\n`,
+    JSON.stringify({ event: "ai_relay_start", channel: channelPath, ports: [11434, 8001, 8000] }) +
+      "\n",
   );
   process.on("exit", () => {
     for (const state of pending.values()) state.response.destroy();

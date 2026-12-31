@@ -30,6 +30,7 @@ const REPO = "gemastik2026/gemastik";
 const REPO_ID = 1279226035;
 const SHA = "a".repeat(40);
 const BASE = "d".repeat(40);
+const TEST_CA = testTlsPem("CERTIFICATE", TEST_TLS_CERT_BODY);
 
 function readBody(response: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -59,7 +60,7 @@ function requestThrough(input: {
       {
         socketPath: input.socketPath,
         servername: input.host,
-        rejectUnauthorized: false,
+        ca: TEST_CA,
         path: input.path ?? "/",
         method: "GET",
         headers: { host: `${input.host}:13443`, ...(input.headers ?? {}) },
@@ -89,15 +90,14 @@ void test("proxy TLS Unix socket meneruskan host aktif, membuang header terlaran
       "content-type": "application/json",
       "set-cookie": "preview_session=abc; Domain=.preview.localhost; Path=/; HttpOnly; Secure",
     });
-    response.end(
-      JSON.stringify({
-        host: request.headers.host,
-        path: request.url,
-        leakedToken: request.headers["cf-access-jwt-assertion"] ?? null,
-        leakedIdentity: request.headers["x-preview-authenticated-email"] ?? null,
-        forwardedHost: request.headers["x-forwarded-host"] ?? null,
-      }),
-    );
+    const payload = {
+      host: request.headers.host,
+      path: request.url,
+      leakedToken: request.headers["cf-access-jwt-assertion"] ?? null,
+      leakedIdentity: request.headers["x-preview-authenticated-email"] ?? null,
+      forwardedHost: request.headers["x-forwarded-host"] ?? null,
+    };
+    response.end(JSON.stringify(payload));
   });
   await new Promise<void>((resolve, reject) => {
     upstreamServer.once("error", reject);
@@ -208,7 +208,7 @@ void test("proxy TLS Unix socket meneruskan host aktif, membuang header terlaran
         {
           socketPath,
           servername: "pr-143.preview.localhost",
-          rejectUnauthorized: false,
+          ca: TEST_CA,
           path: "/",
           headers: { host: "pr-142.preview.localhost:13443" },
         },
@@ -348,7 +348,7 @@ void test("proxy memutus koneksi streaming saat route dicabut", async () => {
         {
           socketPath,
           servername: "pr-142.preview.localhost",
-          rejectUnauthorized: false,
+          ca: TEST_CA,
           path: "/stream",
           headers: { host: "pr-142.preview.localhost:13443" },
         },

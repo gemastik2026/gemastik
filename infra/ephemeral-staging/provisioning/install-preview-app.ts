@@ -120,7 +120,7 @@ async function main(): Promise<void> {
     privateKeyPath: KEY_PATH,
   };
   atomicWrite(KEY_PATH, keyContent);
-  atomicWrite(METADATA_PATH, `${JSON.stringify(metadata, null, 2)}\n`);
+  atomicWrite(METADATA_PATH, JSON.stringify(metadata, null, 2) + "\n");
   process.stdout.write(
     JSON.stringify({ ok: true, keyPath: KEY_PATH, metadataPath: METADATA_PATH }) + "\n",
   );

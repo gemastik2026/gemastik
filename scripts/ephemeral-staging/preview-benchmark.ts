@@ -158,7 +158,7 @@ async function main(): Promise<void> {
       : await import("node:fs").then((fs) => fs.readFileSync(inputPath, "utf8"));
   const parsed: unknown = JSON.parse(text.replace(/^\uFEFF/, ""));
   const budgets = computePreviewBenchmarkBudgets(parsePreviewBenchmarkSamples(parsed));
-  process.stdout.write(`${JSON.stringify(renderPreviewBenchmarkReport(budgets), null, 2)}\n`);
+  process.stdout.write(JSON.stringify(renderPreviewBenchmarkReport(budgets), null, 2) + "\n");
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

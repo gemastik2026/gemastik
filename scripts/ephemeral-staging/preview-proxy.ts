@@ -109,132 +109,127 @@ export function createPreviewProxyServer(options: PreviewProxyServerOptions): Se
   const queue = new PreviewQueueStore({ stateRoot: options.stateRoot, now: options.now });
   const connections = new Map<Socket, ConnectionTrack>();
   const upstreamAll = new Set<ClientRequest>();
-  const server = createHttpsServer(
-    { cert, key, requestCert: false, rejectUnauthorized: false },
-    (request, response) => {
-      const socket = request.socket;
-      const hostname = parseHostHeader(request.headers.host, contract.previewPort);
-      if (hostname === null) {
-        writeText(response, contract.proxy.inactiveStatus, "Hostname tidak valid");
-        return;
-      }
-      const servername = socket instanceof TLSSocket ? socket.servername : undefined;
-      if (servername !== hostname) {
-        writeText(response, contract.proxy.revokedStatus, "sni_host_mismatch");
-        return;
-      }
-      const requestPath = safeRequestPath(request.url);
-      if (requestPath === null) {
-        writeText(response, contract.proxy.inactiveStatus, "request_path_invalid");
-        return;
-      }
-      const decision = authorizePreviewProxyRequest({
-        queue,
-        contract,
-        hostname,
-        headers: normalizeHeaders(request.headers),
-        now: options.now?.(),
-      });
-      if (decision.action === "respond") {
-        writeText(response, decision.status, decision.reason);
-        return;
-      }
-      const track: ConnectionTrack = {
-        hostname: decision.hostname,
-        sessionId: decision.sessionId,
-        generation: decision.generation,
-        upstreams: new Set(),
-      };
-      connections.set(socket, track);
-      socket.once("close", () => {
-        connections.delete(socket);
-        for (const upstream of track.upstreams) upstream.destroy();
-        track.upstreams.clear();
-      });
-      let target: URL;
-      try {
-        target = new URL(targetForPath(decision.target, requestPath));
-      } catch {
-        writeText(response, contract.proxy.inactiveStatus, "route_target_invalid");
-        return;
-      }
-      if (target.protocol !== "http:") {
-        writeText(response, contract.proxy.revokedStatus, "route_target_invalid");
-        return;
-      }
-      if (isActivityPath(requestPath)) {
-        const session = queue.getSession(decision.sessionId);
-        if (
-          session &&
-          session.generation === decision.generation &&
-          session.subscriptionKey !== null &&
-          session.prNumber !== null
-        ) {
-          queue.recordUserActivity({
-            repositoryId: session.repositoryId,
-            prNumber: session.prNumber,
-            actorId: session.actorId ?? contract.ownerActorIds[0] ?? 0,
+  const server = createHttpsServer({ cert, key }, (request, response) => {
+    const socket = request.socket;
+    const hostname = parseHostHeader(request.headers.host, contract.previewPort);
+    if (hostname === null) {
+      writeText(response, contract.proxy.inactiveStatus, "Hostname tidak valid");
+      return;
+    }
+    const servername = socket instanceof TLSSocket ? socket.servername : undefined;
+    if (servername !== hostname) {
+      writeText(response, contract.proxy.revokedStatus, "sni_host_mismatch");
+      return;
+    }
+    const requestPath = safeRequestPath(request.url);
+    if (requestPath === null) {
+      writeText(response, contract.proxy.inactiveStatus, "request_path_invalid");
+      return;
+    }
+    const decision = authorizePreviewProxyRequest({
+      queue,
+      contract,
+      hostname,
+      headers: normalizeHeaders(request.headers),
+      now: options.now?.(),
+    });
+    if (decision.action === "respond") {
+      writeText(response, decision.status, decision.reason);
+      return;
+    }
+    const track: ConnectionTrack = {
+      hostname: decision.hostname,
+      sessionId: decision.sessionId,
+      generation: decision.generation,
+      upstreams: new Set(),
+    };
+    connections.set(socket, track);
+    socket.once("close", () => {
+      connections.delete(socket);
+      for (const upstream of track.upstreams) upstream.destroy();
+      track.upstreams.clear();
+    });
+    let target: URL;
+    try {
+      target = new URL(targetForPath(decision.target, requestPath));
+    } catch {
+      writeText(response, contract.proxy.inactiveStatus, "route_target_invalid");
+      return;
+    }
+    if (target.protocol !== "http:") {
+      writeText(response, contract.proxy.revokedStatus, "route_target_invalid");
+      return;
+    }
+    if (isActivityPath(requestPath)) {
+      const session = queue.getSession(decision.sessionId);
+      if (
+        session &&
+        session.generation === decision.generation &&
+        session.subscriptionKey !== null &&
+        session.prNumber !== null
+      ) {
+        queue.recordUserActivity({
+          repositoryId: session.repositoryId,
+          prNumber: session.prNumber,
+          actorId: session.actorId ?? contract.ownerActorIds[0] ?? 0,
+          now: options.now?.() ?? new Date(),
+        });
+        if (requestPath.includes("/turns") || requestPath.includes("/stream")) {
+          queue.recordStreamActivity({
+            sessionId: session.id,
+            generation: session.generation,
+            streamId: `proxy:${requestPath.slice(0, 120)}`,
             now: options.now?.() ?? new Date(),
           });
-          if (requestPath.includes("/turns") || requestPath.includes("/stream")) {
-            queue.recordStreamActivity({
-              sessionId: session.id,
-              generation: session.generation,
-              streamId: `proxy:${requestPath.slice(0, 120)}`,
-              now: options.now?.() ?? new Date(),
-            });
-          }
         }
       }
-      const headers: Record<string, string | undefined> = {
-        ...decision.headers,
-        host: target.host,
-      };
-      const upstream = httpRequest(
-        {
-          hostname: target.hostname,
-          port: target.port,
-          path: `${target.pathname}${target.search}`,
-          method: request.method,
-          headers,
-          timeout: contract.proxy.upstreamTimeoutMs,
-        },
-        (upstreamResponse) => {
-          if (socket.destroyed || response.destroyed) {
-            upstreamResponse.destroy();
-            return;
-          }
-          const responseHeaders: Record<string, string | string[] | undefined> = {
-            ...upstreamResponse.headers,
-            "cache-control": "private, no-store",
-          };
-          if (upstreamResponse.headers["set-cookie"] !== undefined) {
-            responseHeaders["set-cookie"] = stripCookieDomain(
-              upstreamResponse.headers["set-cookie"],
-            );
-          }
-          response.writeHead(upstreamResponse.statusCode ?? 502, responseHeaders);
-          upstreamResponse.pipe(response);
-          upstreamResponse.on("error", () => response.destroy());
-        },
-      );
-      track.upstreams.add(upstream);
-      upstreamAll.add(upstream);
-      upstream.on("close", () => {
-        track.upstreams.delete(upstream);
-        upstreamAll.delete(upstream);
-      });
-      upstream.on("timeout", () => {
-        upstream.destroy(new Error("upstream-timeout"));
-      });
-      upstream.on("error", () => {
-        if (!response.headersSent) writeText(response, 502, "upstream_error");
-        else response.destroy();
-      });
-      request.on("aborted", () => upstream.destroy());
-      request.pipe(upstream);
-    },
-  );
+    }
+    const headers: Record<string, string | undefined> = {
+      ...decision.headers,
+      host: target.host,
+    };
+    const upstream = httpRequest(
+      {
+        hostname: target.hostname,
+        port: target.port,
+        path: `${target.pathname}${target.search}`,
+        method: request.method,
+        headers,
+        timeout: contract.proxy.upstreamTimeoutMs,
+      },
+      (upstreamResponse) => {
+        if (socket.destroyed || response.destroyed) {
+          upstreamResponse.destroy();
+          return;
+        }
+        const responseHeaders: Record<string, string | string[] | undefined> = {
+          ...upstreamResponse.headers,
+          "cache-control": "private, no-store",
+        };
+        if (upstreamResponse.headers["set-cookie"] !== undefined) {
+          responseHeaders["set-cookie"] = stripCookieDomain(upstreamResponse.headers["set-cookie"]);
+        }
+        response.writeHead(upstreamResponse.statusCode ?? 502, responseHeaders);
+        upstreamResponse.pipe(response);
+        upstreamResponse.on("error", () => response.destroy());
+      },
+    );
+    track.upstreams.add(upstream);
+    upstreamAll.add(upstream);
+    upstream.on("close", () => {
+      track.upstreams.delete(upstream);
+      upstreamAll.delete(upstream);
+    });
+    upstream.on("timeout", () => {
+      upstream.destroy(new Error("upstream-timeout"));
+    });
+    upstream.on("error", () => {
+      if (!response.headersSent) writeText(response, 502, "upstream_error");
+      else response.destroy();
+    });
+    request.on("aborted", () => upstream.destroy());
+    request.pipe(upstream);
+  });
   const sweep = setInterval(() => {
     const now = options.now?.() ?? new Date();
     for (const [socket, track] of connections) {
@@ -313,7 +308,11 @@ async function main(): Promise<void> {
     });
   });
   process.stdout.write(
-    `${JSON.stringify({ timestamp: new Date().toISOString(), event: "preview_proxy_listen", socket: contract.proxy.socketPath })}\n`,
+    JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "preview_proxy_listen",
+      socket: contract.proxy.socketPath,
+    }) + "\n",
   );
 }
 

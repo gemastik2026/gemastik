@@ -2,11 +2,10 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { SQLOutputValue } from "node:sqlite";
-import { sha256Text, stableDigest } from "./util.ts";
+import { isValidHostname, sha256Text, stableDigest } from "./util.ts";
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/;
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const ACTIVE_SESSION_STATUSES: readonly PreviewSessionStatus[] = [
   "reserved",
   "provisioning",
@@ -2484,7 +2483,8 @@ export class PreviewQueueStore {
       const timestamp = iso(now);
       const result: PreviewRoute[] = [];
       for (const route of routes) {
-        if (!HOSTNAME_PATTERN.test(route.hostname)) fail("invalid", "Hostname rute tidak valid");
+        if (!isValidHostname(route.hostname, { requireAlphaTld: true }))
+          fail("invalid", "Hostname rute tidak valid");
         if (!route.target || /[\s\r\n]/.test(route.target))
           fail("invalid", "Target rute tidak valid");
         this.db
@@ -2535,7 +2535,7 @@ export class PreviewQueueStore {
 
   lookupRoute(hostname: string): PreviewRoute | null {
     const normalized = hostname.trim().toLowerCase();
-    if (!HOSTNAME_PATTERN.test(normalized)) return null;
+    if (!isValidHostname(normalized, { requireAlphaTld: true })) return null;
     const row = this.db.prepare("SELECT * FROM preview_routes WHERE hostname = ?").get(normalized);
     return row === undefined ? null : mapRoute(row);
   }

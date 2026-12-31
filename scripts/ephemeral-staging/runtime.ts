@@ -293,7 +293,7 @@ export function acquireHostLock(options: AcquireHostLockOptions): HostLockHandle
         acquiredAt: now().toISOString(),
         expiresAt: new Date(now().getTime() + ttlMs).toISOString(),
       };
-      writeFileSync(fd, `${JSON.stringify(record, null, 2)}\n`);
+      writeFileSync(fd, JSON.stringify(record, null, 2) + "\n");
       closeSync(fd);
       return {
         lockFile,
@@ -1118,7 +1118,7 @@ export function generateStagingOverrides(options: {
   const rootLines = [
     `name: ${yamlKey(projectName)}`,
     "include:",
-    ...includedFiles.map((file) => `  - path: ${JSON.stringify(file)}`),
+    ...includedFiles.map((file) => "  - path: " + JSON.stringify(file)),
     "networks:",
     "  default:",
     `    name: ${yamlKey(`${projectName}-default`)}`,
@@ -1161,7 +1161,7 @@ export function generateStagingOverrides(options: {
     const image = serviceImages[serviceName];
     if (image) {
       overrideLines.push(
-        `    image: ${JSON.stringify(image)}`,
+        "    image: " + JSON.stringify(image),
         `    pull_policy: never`,
         `    build: !reset null`,
       );
@@ -1215,7 +1215,10 @@ export function generateStagingOverrides(options: {
         `    healthcheck:`,
         `      test: !override`,
         `        - "CMD-SHELL"`,
-        `        - ${JSON.stringify('PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -v ON_ERROR_STOP=1 -tAc "SELECT 1" | grep -qx 1')}`,
+        "        - " +
+          JSON.stringify(
+            'PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -v ON_ERROR_STOP=1 -tAc "SELECT 1" | grep -qx 1',
+          ),
         `      interval: 5s`,
         `      timeout: 5s`,
         `      retries: 20`,

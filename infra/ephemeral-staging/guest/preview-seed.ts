@@ -41,6 +41,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 function sha256File(file: string): string {
   const hash = createHash("sha256");
   const fd = openSync(file, "r");
@@ -90,7 +94,7 @@ function parseManifest(seedDir: string, expectedManifestSha256: string): Manifes
     numbers[key] = value;
   }
   const rawFiles = parsed["files"];
-  if (!Array.isArray(rawFiles) || rawFiles.length !== EXPECTED_FILES.length) {
+  if (!isUnknownArray(rawFiles) || rawFiles.length !== EXPECTED_FILES.length) {
     fail("Daftar berkas manifest seed tidak valid");
   }
   const files: Manifest["files"] = [];
@@ -259,22 +263,22 @@ function main(): void {
   mkdirSync("/opt/gemastik-preview/ai-plane", { recursive: true, mode: 0o755 });
   writeFileSync(
     path.join(runtimeRoot, "seed-applied.json"),
-    `${JSON.stringify({
+    JSON.stringify({
       schemaVersion: 1,
       sessionId: manifest.sessionId,
       generation: manifest.generation,
       candidateSha: manifest.candidateSha,
       manifestSha256: expectedManifestSha256,
-    })}\n`,
+    }) + "\n",
     { encoding: "utf8", mode: 0o600 },
   );
   process.stdout.write(
-    `${JSON.stringify({
+    JSON.stringify({
       ok: true,
       sessionId: manifest.sessionId,
       generation: manifest.generation,
       candidateSha: manifest.candidateSha,
-    })}\n`,
+    }) + "\n",
   );
 }
 

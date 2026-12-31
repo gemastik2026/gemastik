@@ -198,7 +198,7 @@ describe("attachment upload lifecycle", () => {
 
     const first = await service.createUploadIntent(input);
     expect(first.uploadUrl).toBe(
-      `https://storage.test/${stagingBucket}/staging/${conversationId}/${first.attachmentId}`,
+      `/api/gov-agent/conversations/${conversationId}/attachments/${first.attachmentId}/content`,
     );
     expect(Number.isNaN(Date.parse(first.expiresAt))).toBe(false);
     expect(presignCalls).toHaveLength(0);

@@ -200,7 +200,7 @@ export function createGitHubTokenProvider(
       issues: "write",
       deployments: "write",
     } as const;
-    let minted;
+    let minted: Awaited<ReturnType<typeof mintInstallationToken>>;
     try {
       minted = await mintInstallationToken({
         fetchImpl: (url, init) => fetch(url, init),

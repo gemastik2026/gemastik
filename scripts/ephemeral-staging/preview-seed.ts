@@ -241,7 +241,7 @@ export function writePreviewSeedContent(input: PreviewSeedInput): PreviewSeedCon
   const bootstrapPath = path.join(contentDir, "bootstrap.json");
   writeFileSync(
     bootstrapPath,
-    `${JSON.stringify(
+    JSON.stringify(
       buildPreviewSeedBootstrap({
         contract: input.contract,
         prNumber: input.prNumber,
@@ -251,7 +251,7 @@ export function writePreviewSeedContent(input: PreviewSeedInput): PreviewSeedCon
       }),
       null,
       2,
-    )}\n`,
+    ) + "\n",
     { encoding: "utf8", mode: 0o600 },
   );
   const files: PreviewSeedManifestFile[] = ["source.tar", "bootstrap.json", "preview.env"].map(
@@ -272,7 +272,7 @@ export function writePreviewSeedContent(input: PreviewSeedInput): PreviewSeedCon
     files,
   };
   const manifestPath = path.join(contentDir, "manifest.json");
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, {
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", {
     encoding: "utf8",
     mode: 0o600,
   });

@@ -95,7 +95,6 @@ else
   fi
 fi
 
-# Builder base image diverifikasi terhadap SHA256SUMS resmi sebelum boot.
 BASE_SUMS="$ROOT/SHA256SUMS"
 BASE_IMG="$ROOT/noble-server-cloudimg-amd64.img"
 curl -fsSL "https://cloud-images.ubuntu.com/noble/current/SHA256SUMS" -o "$BASE_SUMS"

@@ -29,6 +29,38 @@ export function isUnknownArray(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
+function isAsciiAlnum(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 97 && code <= 122);
+}
+
+export function isValidHostname(
+  value: string,
+  options: { minLabels?: number; requireAlphaTld?: boolean } = {},
+): boolean {
+  if (value.length === 0 || value.length > 253) return false;
+  const labels = value.split(".");
+  if (labels.length < (options.minLabels ?? 2)) return false;
+  for (let index = 0; index < labels.length; index += 1) {
+    const label = labels[index];
+    if (label === undefined || label.length === 0 || label.length > 63) return false;
+    const first = label.charCodeAt(0);
+    const last = label.charCodeAt(label.length - 1);
+    if (!isAsciiAlnum(first) || !isAsciiAlnum(last)) return false;
+    for (let offset = 0; offset < label.length; offset += 1) {
+      const code = label.charCodeAt(offset);
+      if (!isAsciiAlnum(code) && code !== 45) return false;
+    }
+    if (options.requireAlphaTld === true && index === labels.length - 1) {
+      if (label.length < 2) return false;
+      for (let offset = 0; offset < label.length; offset += 1) {
+        const code = label.charCodeAt(offset);
+        if (code < 97 || code > 122) return false;
+      }
+    }
+  }
+  return true;
+}
+
 export function sha256Text(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
@@ -59,7 +91,7 @@ export function canonicalJson(value: unknown): string {
   const keys = Object.keys(value).sort();
   return `{${keys
     .filter((key) => value[key] !== undefined)
-    .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+    .map((key) => JSON.stringify(key) + ":" + canonicalJson(value[key]))
     .join(",")}}`;
 }
 
@@ -94,7 +126,7 @@ export function atomicWriteFile(
 }
 
 export function atomicWriteJson(file: string, value: unknown, mode = 0o600): void {
-  atomicWriteFile(file, `${JSON.stringify(value, null, 2)}\n`, { mode });
+  atomicWriteFile(file, JSON.stringify(value, null, 2) + "\n", { mode });
 }
 
 export function readJsonFile(file: string): unknown {

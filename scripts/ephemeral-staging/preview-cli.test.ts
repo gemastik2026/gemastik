@@ -20,10 +20,10 @@ const SHA_B = "b".repeat(40);
 
 function stdinOf(text: string): AsyncIterable<Buffer> {
   return {
-    [Symbol.asyncIterator](): AsyncIterator<Buffer> {
+    [Symbol.asyncIterator](): AsyncIterator<Buffer, undefined> {
       let done = false;
       return {
-        next(): Promise<IteratorResult<Buffer>> {
+        next(): Promise<IteratorResult<Buffer, undefined>> {
           if (done) return Promise.resolve({ done: true, value: undefined });
           done = true;
           return Promise.resolve({ done: false, value: Buffer.from(text, "utf8") });
