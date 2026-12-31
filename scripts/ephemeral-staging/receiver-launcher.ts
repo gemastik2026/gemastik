@@ -3,6 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
   accessSync,
+  appendFileSync,
   chmodSync,
   closeSync,
   constants,
@@ -1512,6 +1513,7 @@ export function createReceiverLauncherAdapter(
           GEMASTIK_EGRESS_ALLOWLIST: config.egressAllowlistPath,
           GEMASTIK_EGRESS_SEAL: path.join(runDir, "egress.sealed"),
           GEMASTIK_EGRESS_PIDS: egressPidDir,
+          GEMASTIK_EGRESS_DEBUG: "1",
         };
         const args = buildReceiverQemuArgs({
           config,
@@ -1519,14 +1521,24 @@ export function createReceiverLauncherAdapter(
           overlayPath,
           jitSocketPath,
         });
+        const qemuLogPath = path.join(runDir, "qemu.log");
+        writeFileSync(qemuLogPath, "", { mode: 0o600 });
+        let qemuLogBytes = 0;
         let child: ReceiverLauncherProcess;
         try {
           child = spawnImpl(config.qemuSystemPath, args, {
             shell: false,
             detached: true,
             windowsHide: true,
-            stdio: ["ignore", "ignore", "ignore"],
+            stdio: ["ignore", "ignore", "pipe"],
             env: qemuEnv,
+          });
+          child.onStderr((text) => {
+            if (qemuLogBytes >= 65_536) return;
+            const remaining = 65_536 - qemuLogBytes;
+            const chunk = Buffer.from(text, "utf8").subarray(0, remaining);
+            appendFileSync(qemuLogPath, chunk);
+            qemuLogBytes += chunk.length;
           });
         } catch (error) {
           fail(`QEMU gagal dijalankan: ${errorMessage(error)}`);

@@ -609,12 +609,14 @@ async function main(): Promise<void> {
   const allowlistFile = process.env["GEMASTIK_EGRESS_ALLOWLIST"];
   const sealFile = process.env["GEMASTIK_EGRESS_SEAL"];
   const pidDir = process.env["GEMASTIK_EGRESS_PIDS"];
+  const debug = process.env["GEMASTIK_EGRESS_DEBUG"] === "1";
   if (!allowlistFile || !sealFile || !pidDir) {
     denyResponse("proxy_misconfigured");
     process.exitCode = 1;
     return;
   }
   let unregister: (() => void) | null = null;
+  let target = "";
   try {
     if (isEgressBlocked(sealFile)) throw new Error("Egress build sudah dicabut");
     const allowlist = loadPreviewEgressAllowlist(allowlistFile);
@@ -624,6 +626,7 @@ async function main(): Promise<void> {
     });
     const { header, rest } = await readProxyHeader(process.stdin);
     const parsed = parseProxyTarget(header);
+    target = `${parsed.host}:${String(parsed.port)}`;
     if (isEgressBlocked(sealFile)) throw new Error("Egress build sudah dicabut");
     const resolved = await resolveAllowedEgressTarget({
       host: parsed.host,
@@ -650,8 +653,11 @@ async function main(): Promise<void> {
     };
     process.stdout.on("error", finish);
     process.stdin.on("error", finish);
-    upstream.on("error", () => {
+    upstream.on("error", (upstreamError) => {
       clearInterval(monitor);
+      if (debug) {
+        process.stderr.write(`[preview-egress] upstream ${target}: ${upstreamError.message}\n`);
+      }
       if (!process.stdout.destroyed) {
         try {
           denyResponse("upstream_error");
@@ -680,7 +686,11 @@ async function main(): Promise<void> {
     });
   } catch (error) {
     unregister?.();
-    denyResponse(error instanceof Error ? error.message : "egress_denied");
+    const reason = error instanceof Error ? error.message : "egress_denied";
+    if (debug) {
+      process.stderr.write(`[preview-egress] deny ${target === "" ? "?" : target}: ${reason}\n`);
+    }
+    denyResponse(reason);
     process.exitCode = 0;
   }
 }
