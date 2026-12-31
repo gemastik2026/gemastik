@@ -20,6 +20,7 @@ import type {
   PreviewStopResult,
 } from "./preview-runtime.ts";
 import { startPreviewChannelBridge } from "./preview-channel-bridge.ts";
+import { loadPreviewDependencyManifest } from "./preview-dependencies.ts";
 import { createPreviewSeedDisk } from "./preview-seed.ts";
 import type { PreviewSeedDiskResult } from "./preview-seed.ts";
 import { defaultPreviewSourceProvider } from "./preview-source.ts";
@@ -50,6 +51,10 @@ export interface PreviewHostLauncherConfig {
   guestImage: string;
   guestImageSha256: string;
   qemuImgBinary: string;
+  dependencyDisk: string;
+  dependencyDiskSha256: string;
+  dependencyManifestFile: string;
+  dependencyManifestSha256: string;
   privateChannelSocketDir: string;
   platformChannelName: string;
   ppidChannelName: string;
@@ -245,6 +250,10 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     "guestImage",
     "guestImageSha256",
     "qemuImgBinary",
+    "dependencyDisk",
+    "dependencyDiskSha256",
+    "dependencyManifestFile",
+    "dependencyManifestSha256",
     "privateChannelSocketDir",
     "platformChannelName",
     "ppidChannelName",
@@ -290,6 +299,16 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     guestImage: requireAbsolute(input["guestImage"], "guestImage"),
     guestImageSha256: requireSha256(input["guestImageSha256"], "guestImageSha256"),
     qemuImgBinary: requireAbsolute(input["qemuImgBinary"], "qemuImgBinary"),
+    dependencyDisk: requireAbsolute(input["dependencyDisk"], "dependencyDisk"),
+    dependencyDiskSha256: requireSha256(input["dependencyDiskSha256"], "dependencyDiskSha256"),
+    dependencyManifestFile: requireAbsolute(
+      input["dependencyManifestFile"],
+      "dependencyManifestFile",
+    ),
+    dependencyManifestSha256: requireSha256(
+      input["dependencyManifestSha256"],
+      "dependencyManifestSha256",
+    ),
     privateChannelSocketDir: requireAbsolute(
       input["privateChannelSocketDir"],
       "privateChannelSocketDir",
@@ -454,6 +473,7 @@ export function buildPreviewQemuArgs(input: {
   config: PreviewHostLauncherConfig;
   spec: PreviewVmSpec;
   seedManifestSha256?: string | undefined;
+  dependencyManifestSha256?: string | undefined;
 }): string[] {
   const { config, spec } = input;
   const validation = validatePreviewVmSpec(spec);
@@ -495,6 +515,19 @@ export function buildPreviewQemuArgs(input: {
     "-device",
     `virtserialport,chardev=preview-ppid,name=${config.ppidChannelName}`,
   ];
+  if (input.dependencyManifestSha256 !== undefined) {
+    if (!/^[0-9a-f]{64}$/.test(input.dependencyManifestSha256)) {
+      fail("Digest manifest dependensi preview tidak valid");
+    }
+    args.push(
+      "-drive",
+      `file=${config.dependencyDisk},format=raw,if=none,id=gemastik-deps,readonly=on`,
+      "-device",
+      "virtio-blk-pci,drive=gemastik-deps,serial=gemastik-deps",
+      "-fw_cfg",
+      `name=opt/gemastik/preview-deps-manifest-sha256,string=${input.dependencyManifestSha256}`,
+    );
+  }
   if (input.seedManifestSha256 !== undefined) {
     if (!/^[0-9a-f]{64}$/.test(input.seedManifestSha256)) {
       fail("Digest manifest seed preview tidak valid");
@@ -860,6 +893,15 @@ export function createIsolatedPreviewRuntimeAdapter(
         });
         verifyFileDigest(config.qemuBinary, config.qemuBinarySha256, "binary QEMU");
         verifyFileDigest(config.guestImage, config.guestImageSha256, "image guest preview");
+        verifyFileDigest(
+          config.dependencyDisk,
+          config.dependencyDiskSha256,
+          "disk dependensi preview",
+        );
+        loadPreviewDependencyManifest({
+          manifestFile: config.dependencyManifestFile,
+          expectedSha256: config.dependencyManifestSha256,
+        });
       } catch (error) {
         return {
           ok: false,
@@ -925,6 +967,7 @@ export function createIsolatedPreviewRuntimeAdapter(
           config,
           spec,
           seedManifestSha256: seed.manifestSha256,
+          dependencyManifestSha256: config.dependencyManifestSha256,
         });
         const spawned = await processController.spawn({
           command: config.qemuBinary,

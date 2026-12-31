@@ -126,10 +126,9 @@ export function buildPreviewSeedBootstrap(input: {
       "firecrawl-postgres",
     ],
     readinessChecks: [
-      { url: "http://platform-api:4000/api/health", timeoutMs: 1_800_000 },
-      { url: "http://platform-web:3000/api/health", timeoutMs: 1_800_000 },
-      { url: "http://ppid-web:8080/api/health", timeoutMs: 1_800_000 },
-      { url: "http://lightrag-adapter:9621/health", timeoutMs: 1_800_000 },
+      { url: "http://127.0.0.1:3000/api/health", timeoutMs: 1_800_000 },
+      { url: "http://127.0.0.1:8080/api/health", timeoutMs: 1_800_000 },
+      { url: "http://127.0.0.1:9621/health", timeoutMs: 1_800_000 },
     ],
     readyMarker: "/run/gemastik-preview/ready.json",
   };
