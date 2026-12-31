@@ -21,7 +21,6 @@ export interface PreviewDependencyManifest {
   kind: "pr-preview-dependencies";
   ociImages: readonly PreviewDependencyOciImage[];
   files: readonly PreviewDependencyArtifact[];
-  ollamaModels: readonly { name: string; digest: string; size: number }[];
 }
 
 function fail(message: string): never {
@@ -62,7 +61,7 @@ function parseArtifact(value: unknown, label: string): PreviewDependencyArtifact
 
 export function validatePreviewDependencyManifest(input: unknown): PreviewDependencyManifest {
   if (!isRecord(input)) fail("Manifest dependensi preview wajib objek");
-  const allowed = new Set(["schemaVersion", "kind", "ociImages", "files", "ollamaModels"]);
+  const allowed = new Set(["schemaVersion", "kind", "ociImages", "files"]);
   for (const key of Object.keys(input)) {
     if (!allowed.has(key)) fail(`Manifest dependensi memuat field tidak dikenal: ${key}`);
   }
@@ -83,41 +82,15 @@ export function validatePreviewDependencyManifest(input: unknown): PreviewDepend
     ociImages.push({ ...artifact, image });
   }
   const rawFiles = input["files"];
-  if (!isUnknownArray(rawFiles) || rawFiles.length === 0) {
-    fail("files manifest dependensi wajib terisi");
-  }
+  if (!isUnknownArray(rawFiles)) fail("files manifest dependensi wajib berupa larik");
   const files = rawFiles.map((entry) => parseArtifact(entry, "files"));
   const allPaths = [...ociImages.map((entry) => entry.path), ...files.map((entry) => entry.path)];
   if (new Set(allPaths).size !== allPaths.length) fail("Path manifest dependensi duplikat");
-  const rawOllama = input["ollamaModels"];
-  if (!isUnknownArray(rawOllama) || rawOllama.length === 0) {
-    fail("ollamaModels manifest dependensi wajib terisi");
-  }
-  const ollamaModels: Array<{ name: string; digest: string; size: number }> = [];
-  for (const entry of rawOllama) {
-    if (!isRecord(entry)) fail("ollamaModels tidak valid");
-    const name = entry["name"];
-    const digest = entry["digest"];
-    const size = entry["size"];
-    if (
-      typeof name !== "string" ||
-      !/^[a-z0-9._-]+:[a-z0-9._-]+$/.test(name) ||
-      typeof digest !== "string" ||
-      !SHA256_PATTERN.test(digest) ||
-      typeof size !== "number" ||
-      !Number.isSafeInteger(size) ||
-      size <= 0
-    ) {
-      fail("ollamaModels tidak valid");
-    }
-    ollamaModels.push({ name, digest, size });
-  }
   return {
     schemaVersion: 1,
     kind: "pr-preview-dependencies",
     ociImages,
     files,
-    ollamaModels,
   };
 }
 

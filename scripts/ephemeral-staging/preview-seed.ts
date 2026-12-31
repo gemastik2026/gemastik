@@ -116,8 +116,6 @@ export function buildPreviewSeedBootstrap(input: {
       "dpmptsp-api",
       "dpmptsp-mcp-server",
       "lightrag-postgres",
-      "ai-inference",
-      "mineru-api",
       "lightrag-adapter",
       "firecrawl-api",
       "firecrawl-playwright",

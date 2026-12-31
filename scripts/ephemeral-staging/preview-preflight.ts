@@ -1,17 +1,19 @@
-import { accessSync, constants, existsSync, readlinkSync, statfsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { accessSync, constants, existsSync, statfsSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { loadPreviewContract } from "./preview-contract.ts";
 import { loadPreviewDependencyManifest } from "./preview-dependencies.ts";
 import { loadPreviewHostLauncherConfig } from "./preview-runtime-adapter.ts";
-import { sha256File } from "./util.ts";
+import { isRecord, sha256File } from "./util.ts";
 
 export interface PreviewPreflightFacts {
   commands: Record<string, boolean>;
   kvmReadable: boolean;
-  vfioReadable: boolean;
-  gpuDrivers: Record<string, string | null>;
+  ollamaHealthy: boolean;
+  rerankHealthy: boolean;
+  mineruHealthy: boolean;
   socketParentWritable: boolean;
   tlsCertReadable: boolean;
   tlsKeyReadable: boolean;
@@ -30,7 +32,6 @@ export interface PreviewPreflightResult {
 export function evaluatePreviewPreflight(input: {
   requiredCommands: readonly string[];
   facts: PreviewPreflightFacts;
-  gpuDevices: readonly string[];
   minimumFreeBytes: number;
 }): PreviewPreflightResult {
   const checks: Array<{ name: string; ok: boolean; detail: string }> = [];
@@ -47,18 +48,20 @@ export function evaluatePreviewPreflight(input: {
     detail: input.facts.kvmReadable ? "dapat diakses" : "/dev/kvm tidak dapat diakses user",
   });
   checks.push({
-    name: "device:vfio",
-    ok: input.facts.vfioReadable,
-    detail: input.facts.vfioReadable ? "dapat diakses" : "/dev/vfio/vfio tidak dapat diakses user",
+    name: "ai:ollama",
+    ok: input.facts.ollamaHealthy,
+    detail: input.facts.ollamaHealthy ? "Ollama host dan model tersedia" : "Ollama host tidak siap",
   });
-  for (const device of input.gpuDevices) {
-    const driver = input.facts.gpuDrivers[device] ?? null;
-    checks.push({
-      name: `gpu:${device}`,
-      ok: driver === "vfio-pci",
-      detail: `driver=${driver ?? "tidak ditemukan"}`,
-    });
-  }
+  checks.push({
+    name: "ai:reranker",
+    ok: input.facts.rerankHealthy,
+    detail: input.facts.rerankHealthy ? "reranker host sehat" : "reranker host tidak sehat",
+  });
+  checks.push({
+    name: "ai:mineru",
+    ok: input.facts.mineruHealthy,
+    detail: input.facts.mineruHealthy ? "MinerU host sehat" : "MinerU host tidak sehat",
+  });
   checks.push({
     name: "path:socket",
     ok: input.facts.socketParentWritable,
@@ -141,12 +144,39 @@ function writableParent(target: string): boolean {
   }
 }
 
-function driverForDevice(device: string): string | null {
+function httpHealthy(url: string): boolean {
   try {
-    const target = readlinkSync(`/sys/bus/pci/devices/${device}/driver`);
-    return path.basename(target);
+    execFileSync("curl", ["-fsS", "--max-time", "5", url], {
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 7000,
+    });
+    return true;
   } catch {
-    return null;
+    return false;
+  }
+}
+
+function ollamaHealthy(baseUrl: string, allowedModels: readonly string[]): boolean {
+  try {
+    const output = execFileSync("curl", ["-fsS", "--max-time", "5", `${baseUrl}/api/tags`], {
+      encoding: "utf8",
+      timeout: 7000,
+    });
+    const parsed: unknown = JSON.parse(output);
+    if (!isRecord(parsed) || !Array.isArray(parsed["models"])) return false;
+    const names = new Set(
+      parsed["models"]
+        .filter(isRecord)
+        .map((entry) => entry["name"])
+        .filter((name): name is string => typeof name === "string"),
+    );
+    const normalized = new Set([...names].map((name) => name.replace(/:latest$/, "")));
+    const required = allowedModels
+      .filter((name) => !name.startsWith("BAAI/"))
+      .map((name) => name.replace(/:latest$/, ""));
+    return required.length > 0 && required.every((name) => normalized.has(name));
+  } catch {
+    return false;
   }
 }
 
@@ -155,10 +185,6 @@ function gatherFacts(input: {
   launcher: ReturnType<typeof loadPreviewHostLauncherConfig>;
   requiredCommands: readonly string[];
 }): PreviewPreflightFacts {
-  const drivers: Record<string, string | null> = {};
-  for (const device of input.launcher.gpuPassthroughDevices) {
-    drivers[device] = driverForDevice(device);
-  }
   let guestImageDigestBacked = false;
   if (existsSync(input.launcher.guestImage)) {
     try {
@@ -194,8 +220,9 @@ function gatherFacts(input: {
       input.requiredCommands.map((command) => [command, commandExists(command)]),
     ),
     kvmReadable: readableWritable("/dev/kvm"),
-    vfioReadable: readableWritable("/dev/vfio/vfio"),
-    gpuDrivers: drivers,
+    ollamaHealthy: ollamaHealthy(input.launcher.aiOllamaBaseUrl, input.launcher.aiAllowedModels),
+    rerankHealthy: httpHealthy(`${input.launcher.aiRerankBaseUrl}/health`),
+    mineruHealthy: httpHealthy(`${input.launcher.aiMineruBaseUrl}/v1/health`),
     socketParentWritable: writableParent(input.contract.proxy.socketPath),
     tlsCertReadable: readable(input.contract.proxy.tlsCertFile),
     tlsKeyReadable: readable(input.contract.proxy.tlsKeyFile),
@@ -217,7 +244,6 @@ export function runPreviewPreflight(input: {
   return evaluatePreviewPreflight({
     requiredCommands,
     facts,
-    gpuDevices: launcher.gpuPassthroughDevices,
     minimumFreeBytes: 20 * 1024 * 1024 * 1024,
   });
 }
