@@ -18,7 +18,6 @@ function manifest(): Record<string, unknown> {
     kind: "pr-preview-dependencies",
     ociImages: [{ image: "postgres:17-alpine", path: "oci/postgres.tar", size: 3, sha256: SHA }],
     files: [{ path: "ai-plane/data/models/model.bin", size: 3, sha256: SHA }],
-    ollamaModels: [{ name: "gemma4:26b", digest: "b".repeat(64), size: 10 }],
   };
 }
 
@@ -36,7 +35,6 @@ void test("manifest dependensi memvalidasi path, duplikat, OCI, dan model", () =
     [/tidak aman/, { ...base, ociImages: [{ ...baseOci, path: "../x" }] }],
     [/duplikat/, { ...base, files: [{ ...baseOci, path: "oci/postgres.tar" }] }],
     [/Referensi image OCI/, { ...base, ociImages: [{ ...baseOci, image: "bad ref" }] }],
-    [/ollamaModels/, { ...base, ollamaModels: [] }],
   ];
   for (const [pattern, input] of cases) {
     assert.throws(() => validatePreviewDependencyManifest(input), pattern);
@@ -59,7 +57,6 @@ void test("verifikasi file dependensi menolak file hilang, symlink, ukuran, dan 
         { image: "postgres:17-alpine", path: "oci/postgres.tar", size: 3, sha256: digest },
       ],
       files: [{ path: "ai-plane/data/models/model.bin", size: 3, sha256: digest }],
-      ollamaModels: [{ name: "gemma4:26b", digest: "b".repeat(64), size: 10 }],
     };
     const validOci = manifestValid.ociImages[0];
     assert.ok(validOci);

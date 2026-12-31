@@ -109,17 +109,9 @@ function main(): void {
   }
   const ociRaw = parsed["ociImages"];
   const filesRaw = parsed["files"];
-  const ollamaRaw = parsed["ollamaModels"];
-  if (
-    !Array.isArray(ociRaw) ||
-    ociRaw.length === 0 ||
-    !Array.isArray(filesRaw) ||
-    filesRaw.length === 0
-  ) {
+  if (!Array.isArray(ociRaw) || ociRaw.length === 0 || !Array.isArray(filesRaw)) {
     fail("Daftar artefak dependensi guest tidak lengkap");
   }
-  if (!Array.isArray(ollamaRaw) || ollamaRaw.length === 0)
-    fail("Daftar model Ollama tidak lengkap");
   const ociArchives: Array<{ image: string; archive: string }> = [];
   for (const entry of ociRaw) {
     if (!isRecord(entry)) fail("Entri OCI dependensi tidak valid");
@@ -129,34 +121,11 @@ function main(): void {
     const verified = verifyArtifact(root, entry);
     ociArchives.push({ image, archive: verified.path });
   }
-  const modelsRoot = path.join("ai-plane", "data", "models");
-  let modelFiles = 0;
+  let extraFiles = 0;
   for (const entry of filesRaw) {
     if (!isRecord(entry)) fail("Entri file dependensi tidak valid");
-    const relative = safeRelative(entry["path"]);
-    if (!relative.startsWith(`${modelsRoot}/`)) fail("File model di luar direktori model");
     verifyArtifact(root, entry);
-    modelFiles += 1;
-  }
-  for (const entry of ollamaRaw) {
-    if (!isRecord(entry)) fail("Entri Ollama tidak valid");
-    const name = entry["name"];
-    const digest = entry["digest"];
-    const size = entry["size"];
-    if (
-      typeof name !== "string" ||
-      typeof digest !== "string" ||
-      !SHA256_PATTERN.test(digest) ||
-      typeof size !== "number" ||
-      !Number.isSafeInteger(size) ||
-      size <= 0
-    ) {
-      fail("Model Ollama tidak valid");
-    }
-  }
-  const modelsDir = path.join(root, modelsRoot);
-  if (!existsSync(modelsDir) || !lstatSync(modelsDir).isDirectory()) {
-    fail("Direktori model dependensi tidak ditemukan");
+    extraFiles += 1;
   }
   mkdirSync(path.dirname(stateFile), { recursive: true, mode: 0o700 });
   writeFileSync(
@@ -165,14 +134,12 @@ function main(): void {
       schemaVersion: 1,
       manifestSha256: expectedSha,
       ociArchives,
-      modelsDir,
-      verifiedModelFiles: modelFiles,
-      ollamaModels: ollamaRaw.length,
+      verifiedFiles: extraFiles,
     })}\n`,
     { encoding: "utf8", mode: 0o600 },
   );
   process.stdout.write(
-    `${JSON.stringify({ ok: true, oci: ociArchives.length, models: modelFiles })}\n`,
+    `${JSON.stringify({ ok: true, oci: ociArchives.length, files: extraFiles })}\n`,
   );
 }
 

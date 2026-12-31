@@ -67,18 +67,17 @@
   "vmProfile": {
     "cpus": 4,
     "memoryMiB": 8192,
-    "gpuDeviceIds": [
-      0
-    ],
     "diskGiB": 60,
     "egress": "restricted",
     "isolatedModules": [
       "qemu",
-      "preview-http-channel"
+      "preview-http-channel",
+      "preview-ai-channel"
     ],
     "allowHostDockerSocket": false,
     "allowWritableSharedCache": false,
-    "allowProductionCredentials": false
+    "allowProductionCredentials": false,
+    "aiGateway": "host-ai-gateway"
   },
   "isolatedRequirements": {
     "realAiPlane": true,

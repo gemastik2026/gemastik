@@ -3,38 +3,39 @@ include:
   - path: systems/ai-plane/compose.yml
   - path: systems/ai-plane/compose.firecrawl.yml
 services:
-  ollama:
-    image: "ollama/ollama:0.11.4"
-    restart: unless-stopped
-    volumes:
-      - "${AI_PLANE_HOME}/data/ollama:/root/.ollama"
-      - "${AI_PLANE_HOME}/data/models/ollama:/root/.ollama/models:ro"
-    networks: [ollama-egress]
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-    mem_limit: 4g
-    healthcheck:
-      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 5s
-      retries: 30
-  ai-inference:
-    gpus: !override
-      - driver: nvidia
-        device_ids: ["0"]
-        capabilities: ["gpu"]
-  mineru-api:
-    gpus: !override
-      - driver: nvidia
-        device_ids: ["0"]
-        capabilities: ["gpu"]
+  lightrag-adapter:
+    depends_on: !override
+      lightrag-postgres:
+        condition: service_healthy
+    volumes: !override
+      - "${AI_PLANE_HOME}/data/index-slots/${AI_PLANE_INDEX_SLOT}/lightrag:/var/lib/lightrag"
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
+      - "ai-inference:host-gateway"
+      - "mineru-api:host-gateway"
   platform-api:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
     networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
   platform-knowledge-worker:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
     networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
   platform-attachment-worker:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
     networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
   platform-scraping-worker:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
     networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]
   platform-web:
+    extra_hosts: !override
+      - "host.docker.internal:host-gateway"
+      - "ollama:host-gateway"
     networks: [default, storage, documents, inference, ollama-egress, firecrawl-backend]

@@ -46,7 +46,7 @@ configure_isolated_network() {
 }
 
 prepare_channels() {
-  for port in preview-platform-http preview-ppid-http; do
+  for port in preview-platform-http preview-ppid-http preview-ai-http; do
     local target="/dev/virtio-ports/$port"
     local attempt
     for attempt in $(seq 1 100); do
@@ -114,6 +114,17 @@ apply_seed_disk() {
   fi
   umount "$SEED_DIR" || true
   rmdir "$SEED_DIR" 2>/dev/null || true
+  local slot
+  slot="$(grep '^AI_PLANE_INDEX_SLOT=' "$PREVIEW_ROOT/source/preview.env" | head -n 1 | cut -d= -f2- | tr -d '"')"
+  if [ -z "$slot" ]; then
+    log "AI_PLANE_INDEX_SLOT missing"
+    return 1
+  fi
+  mkdir -p "$PREVIEW_ROOT/ai-plane/data/index-slots/$slot/postgres" \
+    "$PREVIEW_ROOT/ai-plane/data/index-slots/$slot/lightrag" \
+    "$PREVIEW_ROOT/ai-plane/data/firecrawl-postgres" \
+    "$PREVIEW_ROOT/ai-plane/data/mineru-api"
+  chown -R 1000:1000 "$PREVIEW_ROOT/ai-plane" 2>/dev/null || true
   return 0
 }
 
@@ -146,17 +157,8 @@ apply_dependency_disk() {
     log "dependency preview verify failed"
     return 1
   fi
-  mkdir -p "$PREVIEW_ROOT/ai-plane/data"
+  mkdir -p "$PREVIEW_ROOT/ai-plane"
   chown -R 1000:1000 "$PREVIEW_ROOT/ai-plane" 2>/dev/null || true
-  mkdir -p "$PREVIEW_ROOT/ai-plane/data/models"
-  if ! mount --bind "$DEPS_DIR/ai-plane/data/models" "$PREVIEW_ROOT/ai-plane/data/models"; then
-    log "model bind mount failed"
-    return 1
-  fi
-  if ! mount -o remount,bind,ro "$PREVIEW_ROOT/ai-plane/data/models"; then
-    log "model remount read-only failed"
-    return 1
-  fi
   return 0
 }
 
@@ -181,7 +183,7 @@ if ! apply_dependency_disk; then
 fi
 
 prepare_channels || true
-if [ ! -e /dev/virtio-ports/preview-platform-http ] || [ ! -e /dev/virtio-ports/preview-ppid-http ]; then
+if [ ! -e /dev/virtio-ports/preview-platform-http ] || [ ! -e /dev/virtio-ports/preview-ppid-http ] || [ ! -e /dev/virtio-ports/preview-ai-http ]; then
   log "private HTTP channels unavailable"
   poweroff_clean
   exit 0
@@ -191,6 +193,9 @@ fi
   --platform /dev/virtio-ports/preview-platform-http \
   --ppid /dev/virtio-ports/preview-ppid-http &
 RELAY_PID=$!
+/opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-ai-relay.ts" \
+  --channel /dev/virtio-ports/preview-ai-http &
+AI_RELAY_PID=$!
 
 if [ ! -s "$BOOTSTRAP_FILE" ]; then
   log "bootstrap preview tidak tersedia setelah seed"
@@ -202,13 +207,13 @@ fi
 if /opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-controller.ts" --bootstrap "$BOOTSTRAP_FILE"; then
   date -u +%Y-%m-%dT%H:%M:%SZ > "$READY_MARKER"
   log "preview siap"
-  while kill -0 "$RELAY_PID" 2>/dev/null; do
+  while kill -0 "$RELAY_PID" 2>/dev/null && kill -0 "$AI_RELAY_PID" 2>/dev/null; do
     sleep 30
   done
   log "HTTP relay berhenti"
   poweroff_clean
 else
   log "bootstrap preview gagal"
-  kill "$RELAY_PID" 2>/dev/null || true
+  kill "$RELAY_PID" "$AI_RELAY_PID" 2>/dev/null || true
   poweroff_clean
 fi
