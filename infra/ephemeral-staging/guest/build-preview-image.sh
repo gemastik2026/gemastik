@@ -144,8 +144,14 @@ printf '%s\n' \
 echo "== install docker engine in guest =="
 rm -f "$MNT/etc/resolv.conf"
 printf 'nameserver 10.0.2.3\noptions timeout:2 attempts:2\n' > "$MNT/etc/resolv.conf"
-install -d -o root -g root -m 0755 "$MNT/etc/docker" "$MNT/etc/systemd/system/docker.service.d" "$MNT/etc/apt/apt.conf.d"
+install -d -o root -g root -m 0755 "$MNT/etc/docker"
 printf '{}\n' > "$MNT/etc/docker/daemon.json"
+KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head -n1)")"
+test -n "$KERNEL_VERSION"
+chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get update
+chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 jq "linux-modules-extra-${KERNEL_VERSION}"
+test -n "$(find "$MNT/usr/lib/modules/$KERNEL_VERSION" -name 'qemu_fw_cfg.ko*' -print -quit)"
+install -d -o root -g root -m 0755 "$MNT/etc/systemd/system/docker.service.d" "$MNT/etc/apt/apt.conf.d"
 cat > "$MNT/etc/systemd/system/docker.service.d/http-proxy.conf" <<'EOF'
 [Service]
 Environment="HTTP_PROXY=http://10.0.2.100:3128" "HTTPS_PROXY=http://10.0.2.100:3128" "http_proxy=http://10.0.2.100:3128" "https_proxy=http://10.0.2.100:3128" "NO_PROXY=localhost,127.0.0.1,::1,10.0.2.100,172.17.0.1,host.docker.internal" "no_proxy=localhost,127.0.0.1,::1,10.0.2.100,172.17.0.1,host.docker.internal"
@@ -154,11 +160,6 @@ cat > "$MNT/etc/apt/apt.conf.d/99gemastik-preview-proxy" <<'EOF'
 Acquire::http::Proxy "http://10.0.2.100:3128";
 Acquire::https::Proxy "http://10.0.2.100:3128";
 EOF
-KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head -n1)")"
-test -n "$KERNEL_VERSION"
-chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get update
-chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 jq "linux-modules-extra-${KERNEL_VERSION}"
-test -n "$(find "$MNT/usr/lib/modules/$KERNEL_VERSION" -name 'qemu_fw_cfg.ko*' -print -quit)"
 chroot "$MNT" systemctl enable docker.service
 chroot "$MNT" systemctl disable systemd-networkd.service systemd-resolved.service ssh.service ssh.socket || true
 
