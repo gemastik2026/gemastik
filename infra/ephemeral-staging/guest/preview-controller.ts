@@ -115,14 +115,22 @@ async function bootstrapPreviewGuest(input: unknown): Promise<PreviewBootstrapCo
       throw new Error(`Service preview tidak ditemukan: ${service}`);
     }
   }
+  if (!existsSync(BUILD_COMPOSE_FILE)) {
+    throw new Error("Konfigurasi build offline preview tidak ditemukan");
+  }
   try {
+    await execFileAsync(
+      "docker",
+      ["compose", "-p", config.composeProject, "-f", BUILD_COMPOSE_FILE, "build"],
+      { timeout: 60 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 },
+    );
     await execFileAsync(
       "docker",
       [
         ...baseArgs,
         "up",
         "-d",
-        "--build",
+        "--no-build",
         "--pull",
         "never",
         "--remove-orphans",
