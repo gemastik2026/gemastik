@@ -26,7 +26,7 @@ function jakartaParts(value: Date): { year: number; month: number } {
 
 function numberedTicket(id: number, createdAt: Date, code: string): string {
   const { year, month } = jakartaParts(createdAt);
-  const roman = ROMAN_MONTHS[month - 1] ?? "";
+  const roman = ROMAN_MONTHS[month] ?? "";
   return `${String(id).padStart(3, "0")}/${code}/${roman}/${String(year)}`;
 }
 
