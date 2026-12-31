@@ -90,10 +90,11 @@ export function parseDependencyState(file: string): {
 
 async function loadOfflineDependencies(stateFile: string): Promise<void> {
   const state = parseDependencyState(stateFile);
-  for (const entry of state.ociArchives) {
+  for (const [index, entry] of state.ociArchives.entries()) {
     if (!existsSync(entry.archive)) {
       throw new Error(`Arsip OCI dependensi tidak ditemukan: ${entry.image}`);
     }
+    logProgress(`memuat arsip OCI ${String(index + 1)}/${String(state.ociArchives.length)}`);
     await execFileAsync("docker", ["load", "--input", entry.archive], {
       timeout: 10 * 60 * 1000,
       maxBuffer: 16 * 1024 * 1024,

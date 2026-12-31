@@ -125,12 +125,19 @@ void test("skrip guest preview menyediakan image builder, init, controller, dan 
     fileURLToPath(new URL("../guest/compose.preview.yml", import.meta.url)),
     "utf8",
   );
+  const composeOverride = readFileSync(
+    fileURLToPath(new URL("../guest/compose.preview.override.yml", import.meta.url)),
+    "utf8",
+  );
   assert.match(compose, /systems\/ai-plane\/compose\.yml/);
-  assert.match(compose, /compose\.firecrawl\.yml/);
+  assert.match(compose, /systems\/ai-plane\/compose\.yml/);
   assert.doesNotMatch(compose, /ollama\/ollama|gpus:|device_ids/);
-  assert.match(compose, /ollama:host-gateway/);
-  assert.match(compose, /!override/);
+  assert.doesNotMatch(compose, /^services:/m);
+  assert.match(composeOverride, /ollama:host-gateway/);
+  assert.match(composeOverride, /!override/);
+  assert.doesNotMatch(composeOverride, /ollama\/ollama|gpus:|device_ids/);
   assert.doesNotMatch(compose, /compose\.test\.yml|test-probe|mock|fixture/i);
+  assert.doesNotMatch(composeOverride, /compose\.test\.yml|test-probe|mock|fixture/i);
   assert.match(service, /preview-init\.sh/);
   assert.doesNotMatch(service, /gemastik-jit/);
 });

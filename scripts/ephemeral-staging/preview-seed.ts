@@ -100,7 +100,7 @@ export function buildPreviewSeedBootstrap(input: {
     candidateSha: input.candidateSha,
     sourceRoot: "/opt/gemastik-preview/source",
     composeProject: `gemastik-preview-${String(input.prNumber)}-${String(input.sessionId)}-${String(input.generation)}`,
-    composeFiles: ["compose.preview.yml"],
+    composeFiles: ["compose.preview.yml", "compose.preview.override.yml"],
     envFile: "preview.env",
     services: [
       "platform-web",

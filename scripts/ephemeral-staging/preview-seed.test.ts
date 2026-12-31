@@ -83,7 +83,10 @@ void test("seed preview membangun manifest, bootstrap, dan env produksi unik tan
       candidateSha: SHA,
     });
     assert.equal(bootstrap["sessionId"], 7);
-    assert.deepEqual(bootstrap["composeFiles"], ["compose.preview.yml"]);
+    assert.deepEqual(bootstrap["composeFiles"], [
+      "compose.preview.yml",
+      "compose.preview.override.yml",
+    ]);
     assert.equal(bootstrap["envFile"], "preview.env");
     const services = bootstrap["services"];
     assert.ok(Array.isArray(services));
