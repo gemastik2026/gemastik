@@ -37,6 +37,7 @@
         "provisioning/install-preview-app.ts",
         "guest/preview-controller.ts",
         "guest/preview-http-relay.ts",
+        "guest/preview-seed.ts",
         "tests/*.test.ts"
       ],
       "project": ["**/*.ts"]

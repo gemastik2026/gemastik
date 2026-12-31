@@ -101,6 +101,9 @@ void test("skrip guest preview menyediakan image builder, init, controller, dan 
   assert.match(build, /preview-guest\.qcow2/);
   assert.match(build, /preview-controller\.ts/);
   assert.match(build, /preview-http-relay\.ts/);
+  assert.match(build, /preview-seed\.ts/);
+  assert.match(build, /compose\.preview\.yml/);
+  assert.match(build, /preview-init\.sh/);
   assert.match(build, /71-gemastik-preview-ports\.rules/);
   assert.match(build, /node-v\$\{NODE_VERSION\}-linux-x64\.tar\.xz/);
   assert.match(build, /isolation/);
@@ -108,6 +111,17 @@ void test("skrip guest preview menyediakan image builder, init, controller, dan 
   assert.match(init, /preview-ppid-http/);
   assert.match(init, /BOOTSTRAP_FILE/);
   assert.match(init, /preview-http-relay\.ts/);
+  assert.match(init, /virtio-gemastik-seed/);
+  assert.match(init, /preview-manifest-sha256/);
+  assert.match(init, /preview-seed\.ts/);
+  const compose = readFileSync(
+    fileURLToPath(new URL("../guest/compose.preview.yml", import.meta.url)),
+    "utf8",
+  );
+  assert.match(compose, /systems\/ai-plane\/compose\.yml/);
+  assert.match(compose, /compose\.firecrawl\.yml/);
+  assert.match(compose, /device_ids: \["0"\]/);
+  assert.doesNotMatch(compose, /compose\.test\.yml|test-probe|mock|fixture/i);
   assert.match(service, /preview-init\.sh/);
   assert.doesNotMatch(service, /gemastik-jit/);
 });
