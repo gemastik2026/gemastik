@@ -1,5 +1,4 @@
 import { spawn as spawnProcess, execFile } from "node:child_process";
-import { request as httpRequest } from "node:http";
 import { promisify } from "node:util";
 import {
   existsSync,
@@ -738,75 +737,32 @@ async function createOverlayWithQemuImg(input: {
   );
 }
 
-function probeProxyIdentity(input: {
+async function probeProxyIdentity(input: {
   contract: PreviewContract;
   hostname: string;
   target: string;
 }): Promise<unknown> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (value: unknown): void => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
+  try {
     const target = new URL(input.target);
-    const port = Number.parseInt(target.port, 10);
     if (
       target.protocol !== "http:" ||
       target.hostname !== "127.0.0.1" ||
       target.username !== "" ||
-      target.password !== "" ||
-      !Number.isInteger(port) ||
-      port < 1 ||
-      port > 65535
+      target.password !== ""
     ) {
-      finish(null);
-      return;
+      return null;
     }
-    const request = httpRequest(
-      {
-        hostname: "127.0.0.1",
-        port,
-        path: "/api/preview/identity",
-        method: "GET",
-        headers: {
-          host: `${input.hostname}:${String(input.contract.previewPort)}`,
-          "x-forwarded-host": input.hostname,
-        },
-        timeout: 5000,
-      },
-      (response) => {
-        const chunks: Buffer[] = [];
-        response.on("data", (chunk: Buffer | string) => {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8"));
-        });
-        response.on("end", () => {
-          if (response.statusCode !== 200) {
-            finish(null);
-            return;
-          }
-          try {
-            const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
-            finish(parsed);
-          } catch {
-            finish(null);
-          }
-        });
-        response.on("error", () => {
-          finish(null);
-        });
-      },
-    );
-    request.on("timeout", () => {
-      request.destroy();
-      finish(null);
+    const response = await fetch(new URL("/api/preview/identity", target), {
+      headers: { "x-forwarded-host": input.hostname },
+      signal: AbortSignal.timeout(5_000),
+      redirect: "manual",
     });
-    request.on("error", () => {
-      finish(null);
-    });
-    request.end();
-  });
+    if (!response.ok) return null;
+    const parsed: unknown = (await response.json()) as unknown;
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 function createDefaultProbes(): PreviewRuntimeProbes {

@@ -1,5 +1,3 @@
-import { request as httpRequest } from "node:http";
-import type { ClientRequest } from "node:http";
 import { connect } from "node:net";
 import type { Socket } from "node:net";
 import { isRecord, isUnknownArray } from "./util.ts";
@@ -42,7 +40,7 @@ interface ConnectionState {
   bodyBytes: number;
   rejected: string | null;
   closed: boolean;
-  upstream: ClientRequest | null;
+  upstream: AbortController | null;
 }
 
 const ALLOWED_REQUEST_HEADERS = new Set(["accept", "content-type", "authorization", "x-api-key"]);
@@ -226,7 +224,7 @@ export async function startPreviewAiGateway(
   const closeConnection = (state: ConnectionState, error?: string): void => {
     if (state.closed) return;
     state.closed = true;
-    state.upstream?.destroy();
+    state.upstream?.abort();
     connections.delete(state.id);
     if (error !== undefined) {
       send(AI_FRAME_ERROR, state.id, Buffer.from(JSON.stringify({ error }), "utf8"));
@@ -256,7 +254,7 @@ export async function startPreviewAiGateway(
     }
   };
 
-  const forward = (state: ConnectionState): void => {
+  const forward = async (state: ConnectionState): Promise<void> => {
     const meta = state.meta;
     if (!meta) return;
     const body = Buffer.concat(state.body);
@@ -289,100 +287,93 @@ export async function startPreviewAiGateway(
       closeConnection(state, "path_invalid");
       return;
     }
-    const headers: Record<string, string> = { ...meta.headers, host: target.host };
-    if (body.length > 0 || meta.method === "POST" || meta.method === "PUT") {
-      headers["content-length"] = String(body.length);
-    }
-    headers["connection"] = "close";
-    const upstream = httpRequest(
-      {
-        hostname: baseUrl.hostname,
-        port: baseUrl.port === "" ? "80" : baseUrl.port,
-        path: target.pathname + target.search,
+    const controller = new AbortController();
+    state.upstream = controller;
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, config.requestTimeoutMs);
+    timer.unref();
+    try {
+      const init: RequestInit = {
         method: meta.method,
-        headers,
-        timeout: config.requestTimeoutMs,
-      },
-      (response) => {
-        if (state.closed) {
-          response.destroy();
-          return;
-        }
-        const responseHeaders: Record<string, string> = {};
-        for (const [key, value] of Object.entries(response.headers)) {
-          if (value === undefined) continue;
-          const lower = key.toLowerCase();
-          if (["connection", "transfer-encoding", "content-length"].includes(lower)) continue;
-          responseHeaders[lower] = Array.isArray(value) ? value.join(", ") : value;
-        }
-        const contentType = responseHeaders["content-type"] ?? "";
-        const needsBuffer =
-          (meta.service === "ollama" && meta.path === "/api/tags") ||
-          meta.service === "mineru" ||
-          contentType.includes("application/json");
-        const status = response.statusCode ?? 502;
-        if (!needsBuffer) {
-          send(
-            AI_FRAME_HEADERS,
-            state.id,
-            Buffer.from(JSON.stringify({ status, headers: responseHeaders }), "utf8"),
-          );
-          response.on("data", (chunk: Buffer) => {
-            send(AI_FRAME_DATA, state.id, chunk);
-          });
-          response.on("end", () => {
-            send(AI_FRAME_END, state.id, Buffer.alloc(0));
-            state.closed = true;
-            connections.delete(state.id);
-          });
-          response.on("error", () => {
-            closeConnection(state, "upstream_stream_error");
-          });
-          return;
-        }
-        const chunks: Buffer[] = [];
-        let total = 0;
-        response.on("data", (chunk: Buffer) => {
-          total += chunk.length;
-          if (total > 2 * 1024 * 1024) {
-            closeConnection(state, "upstream_response_too_large");
-            response.destroy();
-            return;
+        headers: meta.headers,
+        signal: controller.signal,
+        redirect: "manual",
+      };
+      if (body.length > 0) init.body = body;
+      const response = await fetch(target, init);
+      if (state.closed) {
+        await response.body?.cancel().catch(() => undefined);
+        return;
+      }
+      const responseHeaders: Record<string, string> = {};
+      response.headers.forEach((value, key) => {
+        const lower = key.toLowerCase();
+        if (["connection", "transfer-encoding", "content-length"].includes(lower)) return;
+        responseHeaders[lower] = value;
+      });
+      const contentType = responseHeaders["content-type"] ?? "";
+      const needsBuffer =
+        (meta.service === "ollama" && meta.path === "/api/tags") ||
+        meta.service === "mineru" ||
+        contentType.includes("application/json");
+      if (!needsBuffer) {
+        send(
+          AI_FRAME_HEADERS,
+          state.id,
+          Buffer.from(
+            JSON.stringify({ status: response.status, headers: responseHeaders }),
+            "utf8",
+          ),
+        );
+        if (response.body !== null) {
+          const reader = response.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!connections.has(state.id)) {
+              await reader.cancel().catch(() => undefined);
+              return;
+            }
+            if (value.byteLength > 0) {
+              send(AI_FRAME_DATA, state.id, Buffer.from(value));
+            }
           }
-          chunks.push(chunk);
-        });
-        response.on("end", () => {
-          if (state.closed) return;
-          const original = Buffer.concat(chunks);
-          registerOwnedIds(state, original);
-          const rewritten = rewriteResponse(meta, original, config.allowedModels);
-          const finalHeaders = {
-            ...responseHeaders,
-            "content-length": String(rewritten.length),
-          };
-          send(
-            AI_FRAME_HEADERS,
-            state.id,
-            Buffer.from(JSON.stringify({ status, headers: finalHeaders }), "utf8"),
-          );
-          if (rewritten.length > 0) send(AI_FRAME_DATA, state.id, rewritten);
+        }
+        if (connections.has(state.id)) {
           send(AI_FRAME_END, state.id, Buffer.alloc(0));
           state.closed = true;
           connections.delete(state.id);
-        });
-        response.on("error", () => {
-          closeConnection(state, "upstream_stream_error");
-        });
-      },
-    );
-    state.upstream = upstream;
-    upstream.on("timeout", () => {
-      upstream.destroy(new Error("timeout"));
-    });
-    upstream.on("error", () => {
-      closeConnection(state, "upstream_error");
-    });
-    upstream.end(body);
+        }
+        return;
+      }
+      const payload = Buffer.from(await response.arrayBuffer());
+      if (payload.byteLength > 2 * 1024 * 1024) {
+        closeConnection(state, "upstream_response_too_large");
+        return;
+      }
+      if (!connections.has(state.id)) return;
+      registerOwnedIds(state, payload);
+      const rewritten = rewriteResponse(meta, payload, config.allowedModels);
+      const finalHeaders = {
+        ...responseHeaders,
+        "content-length": String(rewritten.length),
+      };
+      send(
+        AI_FRAME_HEADERS,
+        state.id,
+        Buffer.from(JSON.stringify({ status: response.status, headers: finalHeaders }), "utf8"),
+      );
+      if (rewritten.length > 0) send(AI_FRAME_DATA, state.id, rewritten);
+      send(AI_FRAME_END, state.id, Buffer.alloc(0));
+      state.closed = true;
+      connections.delete(state.id);
+    } catch {
+      if (!state.closed) closeConnection(state, "upstream_error");
+    } finally {
+      clearTimeout(timer);
+      if (state.upstream === controller) state.upstream = null;
+    }
   };
 
   const handleFrame = (type: number, id: number, payload: Buffer): void => {
@@ -429,10 +420,10 @@ export async function startPreviewAiGateway(
       }
       state.body.push(payload);
     } else if (type === AI_FRAME_END) {
-      forward(state);
+      void forward(state);
     } else if (type === AI_FRAME_CLOSE) {
       state.closed = true;
-      state.upstream?.destroy();
+      state.upstream?.abort();
       connections.delete(id);
     }
   };
@@ -455,18 +446,18 @@ export async function startPreviewAiGateway(
   });
   channel.on("error", () => {
     closed = true;
-    for (const state of connections.values()) state.upstream?.destroy();
+    for (const state of connections.values()) state.upstream?.abort();
     connections.clear();
   });
   channel.on("close", () => {
     closed = true;
-    for (const state of connections.values()) state.upstream?.destroy();
+    for (const state of connections.values()) state.upstream?.abort();
     connections.clear();
   });
   return {
     async close() {
       closed = true;
-      for (const state of connections.values()) state.upstream?.destroy();
+      for (const state of connections.values()) state.upstream?.abort();
       connections.clear();
       channel.destroy();
       await Promise.resolve();
