@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmdirSync,
   rmSync,
   statSync,
@@ -458,8 +459,10 @@ interface VerifierTokenMintResult {
   expiresAt: string | null;
 }
 
-const APP_TOKEN_SCRIPT = fileURLToPath(
-  new URL("../../infra/ephemeral-staging/scripts/github-app-token.ts", import.meta.url),
+const APP_TOKEN_SCRIPT = realpathSync(
+  fileURLToPath(
+    new URL("../../infra/ephemeral-staging/scripts/github-app-token.ts", import.meta.url),
+  ),
 );
 
 function spawnGithubAppTokenMint(input: VerifierTokenMintInput): VerifierTokenMintResult {
