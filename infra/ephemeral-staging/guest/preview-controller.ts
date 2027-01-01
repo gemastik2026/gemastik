@@ -114,10 +114,10 @@ function loadPreviewCacheManifest(): PreviewCacheManifest | null {
         ? raw["platform"]
         : "";
     if (!platform) throw new Error("Platform target cache build preview tidak valid");
-    const matrixArgs =
-      typeof matrix["args"] === "string"
-        ? matrix["args"]
-        : JSON.stringify(isRecord(matrix["args"]) ? matrix["args"] : {});
+    const matrixArgs = matrix["args"];
+    if (typeof matrixArgs !== "string") {
+      throw new Error("Argumen matriks build preview tidak berupa JSON");
+    }
     targets.push({
       slug,
       dockerfile,

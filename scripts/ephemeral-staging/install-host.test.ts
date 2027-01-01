@@ -435,7 +435,7 @@ void test("installer memakai satu cacheRoot tepercaya dan menolak perubahan root
     mkdirSync(oldCache, { recursive: true });
     writeFileSync(
       path.join(result.layout.config, "preview-launcher.json"),
-      `${JSON.stringify({ ...launcher, cacheRoot: oldCache }, null, 2)}\n`,
+      JSON.stringify({ ...launcher, cacheRoot: oldCache }, null, 2) + "\n",
       "utf8",
     );
     assert.throws(

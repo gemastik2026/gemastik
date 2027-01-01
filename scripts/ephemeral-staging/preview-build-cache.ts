@@ -38,6 +38,7 @@ import {
 import type { OciCacheScope, OciCacheStage } from "./oci-build-cache.ts";
 import {
   importGuestPreviewCacheExport,
+  openPreviewCacheFile,
   verifyImportedTargetRegular,
 } from "../../infra/ephemeral-staging/guest/preview-cache-format.ts";
 import type { ImportedPreviewCacheTarget } from "../../infra/ephemeral-staging/guest/preview-cache-format.ts";
@@ -232,12 +233,16 @@ function parsePaxPath(payload: Buffer): string | null {
 }
 
 function extractSourceArchive(archivePath: string, destinationDir: string): void {
-  const stat = lstatSync(archivePath);
-  if (stat.isSymbolicLink() || !stat.isFile()) fail("Arsip source preview harus berkas reguler");
-  if (stat.size <= 0 || stat.size > SOURCE_ARCHIVE_MAX_BYTES) {
-    fail("Ukuran arsip source preview di luar batas");
+  const source = openPreviewCacheFile(archivePath);
+  let archive: Buffer;
+  try {
+    if (source.size <= 0 || source.size > SOURCE_ARCHIVE_MAX_BYTES) {
+      fail("Ukuran arsip source preview di luar batas");
+    }
+    archive = readFileSync(source.fd);
+  } finally {
+    closeSync(source.fd);
   }
-  const archive = readFileSync(archivePath);
   rmSync(destinationDir, { recursive: true, force: true });
   mkdirSync(destinationDir, { recursive: true, mode: 0o700 });
   let offset = 0;

@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import {
   closeSync,
+  constants,
   existsSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
@@ -67,6 +69,18 @@ export interface PreviewCacheExportLimits {
 
 function fail(message: string): never {
   throw new PreviewCacheFormatError(message);
+}
+
+export function openPreviewCacheFile(file: string): { fd: number; size: number } {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) fail("Berkas cache harus merupakan berkas reguler");
+    return { fd, size: stat.size };
+  } catch (error) {
+    closeSync(fd);
+    throw error;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -179,31 +193,28 @@ export function writeGuestPreviewCacheExport(
         if (pathBuffer.length === 0 || pathBuffer.length > MAX_PATH_BYTES) {
           fail(`Path ekspor cache terlalu panjang: ${file.path.slice(0, 120)}`);
         }
-        const stat = lstatSync(file.absolute);
-        if (stat.isSymbolicLink() || !stat.isFile()) {
-          fail(`Berkas ekspor cache tidak valid: ${file.path}`);
-        }
-        position = writeBufferAt(fd, Buffer.from([TYPE_FILE]), position);
-        position = writeBufferAt(fd, u16(pathBuffer.length), position);
-        position = writeBufferAt(fd, pathBuffer, position);
-        position = writeBufferAt(fd, u64(stat.size), position);
-        const input = openSync(file.absolute, "r");
+        const input = openPreviewCacheFile(file.absolute);
         try {
-          let remaining = stat.size;
+          if (input.size !== file.size) fail(`Berkas ekspor cache berubah: ${file.path}`);
+          position = writeBufferAt(fd, Buffer.from([TYPE_FILE]), position);
+          position = writeBufferAt(fd, u16(pathBuffer.length), position);
+          position = writeBufferAt(fd, pathBuffer, position);
+          position = writeBufferAt(fd, u64(input.size), position);
+          let remaining = input.size;
           while (remaining > 0) {
             const wanted = Math.min(remaining, chunk.length);
-            const bytes = readSync(input, chunk, 0, wanted, null);
+            const bytes = readSync(input.fd, chunk, 0, wanted, null);
             if (bytes <= 0) fail(`Berkas ekspor cache berubah saat dibaca: ${file.path}`);
             position = writeBufferAt(fd, chunk.subarray(0, bytes), position);
             remaining -= bytes;
           }
         } finally {
-          closeSync(input);
+          closeSync(input.fd);
         }
       }
       position = writeBufferAt(fd, Buffer.from([TYPE_TARGET_END]), position);
     }
-    position = writeBufferAt(fd, Buffer.from([TYPE_END]), position);
+    writeBufferAt(fd, Buffer.from([TYPE_END]), position);
     fsyncSync(fd);
   } finally {
     if (fd !== undefined) closeSync(fd);
@@ -305,11 +316,6 @@ export function importGuestPreviewCacheExport(
   if (!path.isAbsolute(rawFile) || !path.isAbsolute(destinationRoot)) {
     fail("Path ekspor dan tujuan cache wajib absolut");
   }
-  if (!existsSync(rawFile)) fail("Berkas ekspor cache tidak ditemukan");
-  const rawStat = lstatSync(rawFile);
-  if (rawStat.isSymbolicLink() || !rawStat.isFile()) {
-    fail("Ekspor cache harus berkas reguler");
-  }
   const maxTotalBytes = limits.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
   const maxFiles = limits.maxFiles ?? DEFAULT_MAX_FILES;
   const maxTargets = limits.maxTargets ?? DEFAULT_MAX_TARGETS;
@@ -318,11 +324,7 @@ export function importGuestPreviewCacheExport(
   const imported: ImportedPreviewCacheTarget[] = [];
   let totalBytes = 0;
   let totalFiles = 0;
-  const reader: SequentialReader = {
-    fd: openSync(rawFile, "r"),
-    position: 0,
-    size: rawStat.size,
-  };
+  const reader: SequentialReader = { ...openPreviewCacheFile(rawFile), position: 0 };
   try {
     const magic = readExact(reader, PREVIEW_CACHE_EXPORT_MAGIC.length);
     if (!magic.equals(PREVIEW_CACHE_EXPORT_MAGIC)) fail("Magic ekspor cache tidak dikenal");

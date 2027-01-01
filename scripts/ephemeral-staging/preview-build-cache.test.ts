@@ -7,7 +7,6 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -125,21 +124,24 @@ function tarHeader(name: string, size: number): Buffer {
 
 function buildTar(root: string, archivePath: string): void {
   const chunks: Buffer[] = [];
-  const walk = (relative: string): void => {
-    const absolute = relative ? path.join(root, ...relative.split("/")) : root;
-    const stat = statSync(absolute);
-    if (stat.isFile()) {
-      const content = readFileSync(absolute);
-      chunks.push(tarHeader(relative, content.length), content);
-      const padding = (512 - (content.length % 512)) % 512;
-      if (padding > 0) chunks.push(Buffer.alloc(padding, 0));
-    } else if (stat.isDirectory()) {
-      for (const name of [...readdirSync(absolute)].sort()) {
-        walk(relative ? `${relative}/${name}` : name);
+  const walk = (directory: string, prefix: string): void => {
+    const entries = readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const entry of entries) {
+      const absolute = path.join(directory, entry.name);
+      const relative = prefix + entry.name;
+      if (entry.isDirectory()) {
+        walk(absolute, `${relative}/`);
+      } else if (entry.isFile()) {
+        const content = readFileSync(absolute);
+        chunks.push(tarHeader(relative, content.length), content);
+        const padding = (512 - (content.length % 512)) % 512;
+        if (padding > 0) chunks.push(Buffer.alloc(padding, 0));
       }
     }
   };
-  walk("");
+  walk(root, "");
   chunks.push(Buffer.alloc(1024, 0));
   writeFileSync(archivePath, Buffer.concat(chunks));
 }

@@ -154,9 +154,8 @@ function main(): void {
   const cacheRoot = process.env["GEMASTIK_PREVIEW_CACHE_ROOT"];
   if (!cacheRoot) throw new Error("GEMASTIK_PREVIEW_CACHE_ROOT wajib diisi");
   const scopes = listPreviewPrivateScopes(cacheRoot);
-  process.stdout.write(
-    `${JSON.stringify({ cacheRoot: requireAbsolute(cacheRoot, "cacheRoot"), scopes }, null, 2)}\n`,
-  );
+  const report = { cacheRoot: requireAbsolute(cacheRoot, "cacheRoot"), scopes };
+  process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
