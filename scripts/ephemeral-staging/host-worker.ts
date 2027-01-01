@@ -81,7 +81,15 @@ import {
   readJsonFile,
   safeJoin,
   stableDigest,
+  withFileLock,
 } from "./util.ts";
+import {
+  classifyWorkerProcessRecord,
+  currentProcessIdentity,
+  processCommandMatchesWorker,
+  readWorkerProcessRecordFile,
+} from "./worker-process.ts";
+import type { WorkerProcessRecord } from "./worker-process.ts";
 
 export const HOST_WORKER_RESULT_SCHEMA_VERSION = 1;
 export const HOST_WORKER_SUITE_TIMEOUT_MS = 160 * 60 * 1000;
@@ -328,24 +336,65 @@ function defaultIsProcessAlive(pid: number): boolean {
   }
 }
 
-function readPidRecord(file: string): number | null {
-  try {
-    const raw = readJsonFile(file);
-    if (isRecord(raw)) {
-      const pid = raw["pid"];
-      if (typeof pid === "number" && Number.isInteger(pid) && pid > 0) return pid;
-      if (typeof pid === "string" && /^[1-9][0-9]*$/.test(pid)) return Number(pid);
-    }
-  } catch {
-    void 0;
+function workerRecordIsAlive(
+  record: WorkerProcessRecord,
+  dependencies: HostWorkerDependencies,
+  context: { runKey: string; stateRoot: string },
+): boolean {
+  if (record.schemaVersion === 2 && (record.bootId !== null || record.startTimeTicks !== null)) {
+    const status = classifyWorkerProcessRecord(record);
+    if (status === "alive") return true;
+    if (status === "dead" || status === "reused") return false;
+    if (dependencies.isProcessAlive) return dependencies.isProcessAlive(record.pid);
+    return true;
   }
-  try {
-    const text = readFileSync(file, "utf8").trim();
-    if (/^[1-9][0-9]*$/.test(text)) return Number(text);
-  } catch {
-    void 0;
+  if (dependencies.isProcessAlive) return dependencies.isProcessAlive(record.pid);
+  const cmdStatus = processCommandMatchesWorker(record.pid, context);
+  if (cmdStatus === "alive") return true;
+  if (cmdStatus === "dead" || cmdStatus === "reused") return false;
+  return defaultIsProcessAlive(record.pid);
+}
+
+function writeWorkerLockRecord(
+  file: string,
+  runKey: string,
+  stateRoot: string,
+  startedAt: string,
+  exclusive: boolean,
+): void {
+  const identity = currentProcessIdentity();
+  const content =
+    JSON.stringify({
+      schemaVersion: 2,
+      pid: process.pid,
+      runKey,
+      stateRoot,
+      startedAt,
+      bootId: identity?.bootId ?? null,
+      startTimeTicks: identity?.startTimeTicks ?? null,
+    }) + "\n";
+  if (!exclusive) {
+    atomicWriteJson(
+      file,
+      {
+        schemaVersion: 2,
+        pid: process.pid,
+        runKey,
+        stateRoot,
+        startedAt,
+        bootId: identity?.bootId ?? null,
+        startTimeTicks: identity?.startTimeTicks ?? null,
+      },
+      0o600,
+    );
+    return;
   }
-  return null;
+  const fd = openSync(file, "wx", 0o600);
+  try {
+    writeFileSync(fd, content, "utf8");
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function acquireWorkerLock(
@@ -356,58 +405,61 @@ function acquireWorkerLock(
   startedAt: string,
 ): boolean {
   ensureDir(paths.runDir, 0o700);
-  const isAlive = dependencies.isProcessAlive ?? defaultIsProcessAlive;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    let fd: number | undefined;
-    try {
-      fd = openSync(paths.workerLockFile, "wx", 0o600);
-      writeFileSync(
-        fd,
-        JSON.stringify({
-          schemaVersion: 1,
-          pid: process.pid,
-          runKey,
-          stateRoot,
-          startedAt,
-        }) + "\n",
-        "utf8",
-      );
-      return true;
-    } catch (error) {
-      if (errorCode(error) !== "EEXIST") {
-        throw new BrokerError(`Kunci worker host gagal dibuat: ${errorMessage(error)}`);
-      }
-      const existingPid = readPidRecord(paths.workerLockFile);
-      if (existingPid !== null && isAlive(existingPid)) return false;
-      try {
-        rmSync(paths.workerLockFile, { force: true });
-      } catch {
-        void 0;
-      }
-    } finally {
-      if (fd !== undefined) {
-        try {
-          closeSync(fd);
-        } catch {
-          void 0;
+  return withFileLock(
+    `${paths.workerLockFile}.guard`,
+    () => {
+      if (existsSync(paths.workerLockFile)) {
+        const record = readWorkerProcessRecordFile(paths.workerLockFile);
+        if (record === null) {
+          throw new BrokerError("Kunci worker host rusak");
         }
+        if (record.schemaVersion === 2 && record.runKey !== undefined && record.runKey !== runKey) {
+          return false;
+        }
+        if (
+          record.schemaVersion === 2 &&
+          record.stateRoot !== undefined &&
+          path.resolve(record.stateRoot) !== path.resolve(stateRoot)
+        ) {
+          return false;
+        }
+        if (workerRecordIsAlive(record, dependencies, { runKey, stateRoot })) return false;
+        rmSync(paths.workerLockFile, { force: true });
       }
-    }
-  }
-  return false;
+      writeWorkerLockRecord(paths.workerLockFile, runKey, stateRoot, startedAt, true);
+      return true;
+    },
+    { timeoutMs: 5_000, staleMs: 30_000 },
+  );
 }
 
 function releaseWorkerFiles(paths: HostWorkerPaths): void {
-  for (const file of [paths.workerLockFile, paths.workerPidFile]) {
-    const pid = readPidRecord(file);
-    if (pid === process.pid || pid === null) {
-      try {
-        rmSync(file, { force: true });
-      } catch {
-        void 0;
+  const identity = currentProcessIdentity();
+  withFileLock(
+    `${paths.workerLockFile}.guard`,
+    () => {
+      for (const file of [paths.workerLockFile, paths.workerPidFile]) {
+        if (!existsSync(file)) continue;
+        const record = readWorkerProcessRecordFile(file);
+        const owned =
+          record !== null &&
+          record.pid === process.pid &&
+          (record.bootId === undefined ||
+            record.bootId === null ||
+            identity === null ||
+            (record.bootId === identity.bootId &&
+              record.startTimeTicks === identity.startTimeTicks));
+        if (owned) {
+          try {
+            rmSync(file, { force: true });
+          } catch {
+            void 0;
+          }
+        }
       }
-    }
-  }
+    },
+    { timeoutMs: 5_000, staleMs: 30_000 },
+  );
 }
 
 export function readRootOnlyCredentialFile(file: string, label: string): string {
@@ -1240,9 +1292,18 @@ export async function runHostWorker(options: HostWorkerOptions): Promise<HostWor
     releaseWorkerFiles(paths);
     return existing;
   }
+  const processIdentity = currentProcessIdentity();
   atomicWriteJson(
     paths.workerPidFile,
-    { schemaVersion: 1, pid: process.pid, runKey, stateRoot: config.stateRoot, startedAt },
+    {
+      schemaVersion: 2,
+      pid: process.pid,
+      runKey,
+      stateRoot: config.stateRoot,
+      startedAt,
+      bootId: processIdentity?.bootId ?? null,
+      startTimeTicks: processIdentity?.startTimeTicks ?? null,
+    },
     0o600,
   );
   const logLines: string[] = [];
@@ -1473,6 +1534,13 @@ export async function runHostWorker(options: HostWorkerOptions): Promise<HostWor
       candidateDir: paths.candidateStageDir,
       runRoot: provisioned.paths.runRoot,
       outputFile: paths.stagingSuiteResultFile,
+      inspectionContext: {
+        stateRoot: config.stateRoot,
+        inventoryFile: provisioned.inventoryFile,
+        runKey,
+        candidateSha: state.candidateSha,
+        runRoot: provisioned.paths.runRoot,
+      },
       identity: {
         runId: state.runId,
         runAttempt: state.runAttempt,

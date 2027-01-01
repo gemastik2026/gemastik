@@ -1185,6 +1185,13 @@ export interface TrustedStagingSuiteOptions {
   dockerHost?: string | undefined;
   timeoutMs?: number | undefined;
   extraEnv?: Record<string, string> | undefined;
+  inspectionContext?: {
+    stateRoot: string;
+    inventoryFile: string;
+    runKey: string;
+    candidateSha: string;
+    runRoot: string;
+  };
 }
 
 export function runTrustedStagingSuite(options: TrustedStagingSuiteOptions): SupervisedJobOutcome {
@@ -1237,7 +1244,32 @@ export function runTrustedStagingSuite(options: TrustedStagingSuiteOptions): Sup
   const extraEnv: Record<string, string> = {};
   for (const [key, value] of Object.entries(options.extraEnv ?? {})) {
     if (!/^[A-Z][A-Z0-9_]*$/.test(key) || FORBIDDEN_SUITE_EXTRA_ENV_KEY.test(key)) continue;
+    if (key.startsWith("STAGING_INSPECTION_")) continue;
     if (typeof value === "string") extraEnv[key] = value;
+  }
+  const inspectionEnv: Record<string, string> = {};
+  if (options.inspectionContext) {
+    const ctx = options.inspectionContext;
+    if (
+      !path.isAbsolute(ctx.stateRoot) ||
+      !path.isAbsolute(ctx.inventoryFile) ||
+      !path.isAbsolute(ctx.runRoot) ||
+      /[\0\r\n]/.test(ctx.stateRoot + ctx.inventoryFile + ctx.runRoot) ||
+      !/^[1-9][0-9]*-[1-9][0-9]*$/.test(ctx.runKey) ||
+      !/^[0-9a-f]{40}$/.test(ctx.candidateSha) ||
+      ctx.runKey !== `${options.identity.runId}-${options.identity.runAttempt}` ||
+      ctx.candidateSha !== options.identity.candidateSha
+    ) {
+      return {
+        checks: [{ name: "staging-suite", result: "failure" }],
+        error: "Konteks inventaris inspeksi image tidak valid",
+      };
+    }
+    inspectionEnv["STAGING_INSPECTION_STATE_ROOT"] = ctx.stateRoot;
+    inspectionEnv["STAGING_INSPECTION_INVENTORY_FILE"] = ctx.inventoryFile;
+    inspectionEnv["STAGING_INSPECTION_RUN_KEY"] = ctx.runKey;
+    inspectionEnv["STAGING_INSPECTION_CANDIDATE_SHA"] = ctx.candidateSha;
+    inspectionEnv["STAGING_INSPECTION_RUN_ROOT"] = ctx.runRoot;
   }
   const homeDir = path.join(runRoot, "home");
   const tmpDir = path.join(runRoot, "tmp");
@@ -1259,6 +1291,7 @@ export function runTrustedStagingSuite(options: TrustedStagingSuiteOptions): Sup
   const suitePath = resolvedPath.path;
   const env: Record<string, string> = {
     ...extraEnv,
+    ...inspectionEnv,
     PATH: suitePath,
     HOME: homeDir,
     TMPDIR: tmpDir,

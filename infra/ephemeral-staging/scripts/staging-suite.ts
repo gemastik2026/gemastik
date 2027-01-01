@@ -13,6 +13,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -254,6 +255,73 @@ function requireExecutionEnv(env: Record<string, unknown>, key: string): string 
     fail(`Lingkungan eksekusi suite wajib memuat ${key}`);
   }
   return value;
+}
+
+export function buildInspectionEnvironment(options: {
+  env: NodeJS.ProcessEnv;
+  runKey: string;
+  candidateSha: string;
+  runRoot: string;
+}): Record<string, string> {
+  const keys = [
+    "STAGING_INSPECTION_STATE_ROOT",
+    "STAGING_INSPECTION_INVENTORY_FILE",
+    "STAGING_INSPECTION_RUN_KEY",
+    "STAGING_INSPECTION_CANDIDATE_SHA",
+    "STAGING_INSPECTION_RUN_ROOT",
+  ] as const;
+  const values: Record<string, string> = {};
+  for (const key of keys) {
+    const value = options.env[key];
+    if (typeof value !== "string" || value.length === 0 || /[\0\r\n]/.test(value)) {
+      fail(`Konteks inventaris inspeksi image wajib memuat ${key}`);
+    }
+    values[key] = value;
+  }
+  if (values["STAGING_INSPECTION_RUN_KEY"] !== options.runKey) {
+    fail("STAGING_INSPECTION_RUN_KEY tidak cocok dengan identitas run");
+  }
+  if (values["STAGING_INSPECTION_CANDIDATE_SHA"] !== options.candidateSha) {
+    fail("STAGING_INSPECTION_CANDIDATE_SHA tidak cocok dengan kandidat");
+  }
+  const stateRoot = resolve(values["STAGING_INSPECTION_STATE_ROOT"] ?? "");
+  const inventoryFile = resolve(values["STAGING_INSPECTION_INVENTORY_FILE"] ?? "");
+  const inspectionRunRoot = resolve(values["STAGING_INSPECTION_RUN_ROOT"] ?? "");
+  if (!isAbsolute(values["STAGING_INSPECTION_STATE_ROOT"] ?? "")) {
+    fail("STAGING_INSPECTION_STATE_ROOT wajib path absolut");
+  }
+  if (!isAbsolute(values["STAGING_INSPECTION_INVENTORY_FILE"] ?? "")) {
+    fail("STAGING_INSPECTION_INVENTORY_FILE wajib path absolut");
+  }
+  if (!isAbsolute(values["STAGING_INSPECTION_RUN_ROOT"] ?? "")) {
+    fail("STAGING_INSPECTION_RUN_ROOT wajib path absolut");
+  }
+  if (inventoryFile !== join(stateRoot, "runs", options.runKey, "inventory.json")) {
+    fail("Path inventaris inspeksi image tidak sesuai run");
+  }
+  if (inspectionRunRoot !== options.runRoot) {
+    fail("STAGING_INSPECTION_RUN_ROOT tidak cocok dengan run root suite");
+  }
+  const stat = lstatSync(inventoryFile);
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    fail("Inventaris inspeksi image harus berkas reguler tanpa symlink");
+  }
+  if (realpathSync(inventoryFile) !== inventoryFile) {
+    fail("Inventaris inspeksi image tidak boleh melewati symlink");
+  }
+  const inventory = parseJson(readFileSync(inventoryFile, "utf8"));
+  if (
+    !isRecord(inventory) ||
+    inventory["runKey"] !== options.runKey ||
+    inventory["sha"] !== options.candidateSha ||
+    !isRecord(inventory["paths"]) ||
+    resolve(String(inventory["paths"]["inventoryFile"])) !== inventoryFile ||
+    resolve(String(inventory["paths"]["runRoot"])) !== options.runRoot ||
+    (inventory["status"] !== "ready" && inventory["status"] !== "active")
+  ) {
+    fail("Isi inventaris inspeksi image tidak cocok dengan identitas run");
+  }
+  return values;
 }
 
 export function validateSuiteExecutionContext({
@@ -1922,6 +1990,12 @@ async function main(): Promise<void> {
     candidateDir,
     runRoot,
   });
+  const inspectionEnv = buildInspectionEnvironment({
+    env: { ...process.env, ...baseEnv },
+    runKey: context.runKey,
+    candidateSha,
+    runRoot: context.runRoot,
+  });
   const layout = validateTrustedControllerLayout(controllerRoot);
   assertSuiteScriptInsideController(controllerRoot, fileURLToPath(import.meta.url));
   const controllerFile = (relativePath: string): string => {
@@ -2030,7 +2104,11 @@ async function main(): Promise<void> {
       `${dockerfile}#${targetName}`,
       "--require-nonroot",
     ];
-    run(node, inspectArgs, { cwd: candidateDir, env: baseEnv, label: `inspeksi ${targetId}` });
+    run(node, inspectArgs, {
+      cwd: candidateDir,
+      env: { ...baseEnv, ...inspectionEnv },
+      label: `inspeksi ${targetId}`,
+    });
     if (heavy) {
       trivyExclusions.push({
         target: targetId,
