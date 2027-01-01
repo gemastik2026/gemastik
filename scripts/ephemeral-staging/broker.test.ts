@@ -48,6 +48,7 @@ import type {
 } from "./broker-request.ts";
 import { BrokerStateStore, leaseIsActive } from "./broker-state.ts";
 import type { BrokerRunState } from "./broker-state.ts";
+import { PreviewQueueStore } from "./preview-queue.ts";
 import type { RunnerVmController } from "./isolation.ts";
 import { acquireHostLock, runLockFile } from "./runtime.ts";
 
@@ -1273,6 +1274,115 @@ void test("Finalisasi idempoten, HMAC kompatibel finalizer-evidence, dan gagal m
       () => finalizeBroker(parseFinalize({ candidateSha: SHA_MAIN }), failContext),
       BrokerError,
     );
+  });
+});
+
+void test("Replay finalisasi memakai bukti sukses dan menyinkronkan antrean produksi", async () => {
+  await withTempAsync("broker-finalize-replay-", async (root) => {
+    const current = { value: new Date("2026-01-01T00:00:00Z") };
+    const queueRoot = path.join(root, "queue");
+    const queue = new PreviewQueueStore({ stateRoot: queueRoot, now: () => current.value });
+    try {
+      const reservation = queue.registerNightlyReservation({
+        repositoryId: REPOSITORY_ID,
+        repository: REPOSITORY,
+        runId: RUN_ID,
+        runAttempt: RUN_ATTEMPT,
+        candidateSha: SHA_CANDIDATE,
+        expectedMainSha: SHA_MAIN,
+        now: current.value,
+      });
+      assert.equal(reservation.created, true);
+      const candidate = queue.dequeueReservationCandidate();
+      assert.ok(candidate);
+      assert.equal(candidate.session.kind, "nightly");
+      queue.activateNightlyProvision({
+        repositoryId: REPOSITORY_ID,
+        runId: RUN_ID,
+        runAttempt: RUN_ATTEMPT,
+        candidateSha: SHA_CANDIDATE,
+        expectedMainSha: SHA_MAIN,
+        now: current.value,
+      });
+      const supervisor = makeFakeSupervisor({});
+      const setup = await setupLaunchedRun(root, {
+        current,
+        supervisor,
+        configOverrides: { previewQueueRoot: queueRoot },
+      });
+      supervisor.setCleanup({
+        ok: true,
+        removed: [
+          { kind: "vm", id: setup.state.receiverVm?.vmName ?? "" },
+          { kind: "gpuRuntime", id: setup.state.gpuRuntime?.runtimeName ?? "" },
+        ],
+        discovered: [],
+        residue: [],
+        protectedIntact: true,
+      });
+      const context = {
+        config: setup.config,
+        signingKey: SIGNING_KEY,
+        launcher: setup.launcher,
+        supervisor: supervisor.adapter,
+        store: setup.store,
+        now: setup.now,
+      };
+      const originalUpdate = setup.store.update.bind(setup.store);
+      setup.store.update = () => {
+        throw new Error("simulasi crash sebelum state ditulis");
+      };
+      await assert.rejects(() => finalizeBroker(parseFinalize(), context), /simulasi crash/);
+      assert.equal(supervisor.cleanupCalls, 1);
+      assert.equal(setup.store.read(RUN_KEY)?.status, "launched");
+      assert.equal(
+        queue.getNightlyReservation(REPOSITORY_ID, RUN_ID, RUN_ATTEMPT)?.status,
+        "active",
+      );
+      assert.equal(queue.getSession(candidate.session.id)?.status, "provisioning");
+      setup.store.update = originalUpdate;
+
+      const replayed = await finalizeBroker(parseFinalize(), context);
+      assert.equal(replayed.exitCode, 0);
+      assert.equal(supervisor.cleanupCalls, 1);
+      assert.equal(setup.store.read(RUN_KEY)?.status, "cleaned");
+      let storedReservation = queue.getNightlyReservation(REPOSITORY_ID, RUN_ID, RUN_ATTEMPT);
+      assert.ok(storedReservation);
+      assert.equal(storedReservation.status, "active");
+      assert.equal(queue.getSession(candidate.session.id)?.status, "cleaning");
+
+      queue.recordNightlyCleanupResult({
+        repositoryId: REPOSITORY_ID,
+        runId: RUN_ID,
+        runAttempt: RUN_ATTEMPT,
+        ok: false,
+        residue: ["simulasi antrean belum sinkron"],
+        now: current.value,
+      });
+      assert.equal(queue.isSlotBlocked(), true);
+      const resynced = await finalizeBroker(parseFinalize(), context);
+      assert.equal(resynced.evidence.hmac, replayed.evidence.hmac);
+      assert.equal(supervisor.cleanupCalls, 1);
+      assert.equal(queue.isSlotBlocked(), false);
+      assert.equal(queue.getSession(candidate.session.id)?.status, "cleaning");
+      const released = queue.releaseNightlyReservation({
+        repositoryId: REPOSITORY_ID,
+        runId: RUN_ID,
+        runAttempt: RUN_ATTEMPT,
+        runnerRemoved: true,
+        now: current.value,
+      });
+      assert.equal(released.reservation.status, "released");
+      const releasedReplay = await finalizeBroker(parseFinalize(), context);
+      assert.equal(releasedReplay.exitCode, 0);
+      assert.equal(supervisor.cleanupCalls, 1);
+      assert.equal(queue.getSession(candidate.session.id)?.status, "cleaned");
+      storedReservation = queue.getNightlyReservation(REPOSITORY_ID, RUN_ID, RUN_ATTEMPT);
+      assert.ok(storedReservation);
+      assert.equal(storedReservation.status, "released");
+    } finally {
+      queue.close();
+    }
   });
 });
 

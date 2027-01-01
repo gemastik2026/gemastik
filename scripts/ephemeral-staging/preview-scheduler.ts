@@ -170,6 +170,11 @@ export class PreviewScheduler {
       result.blockedReason = this.queue.slotBlockReason();
       return result;
     }
+    const nightlyOwner = this.queue.getActiveNightlyOwner();
+    if (nightlyOwner) {
+      result.active = nightlyOwner.session;
+      return result;
+    }
     const active = this.queue.getActiveSession();
     if (active) {
       result.active = active;
@@ -397,6 +402,13 @@ export class PreviewScheduler {
     session: PreviewSession,
     now: Date,
   ): Promise<{ ok: boolean; session: PreviewSession; error: string | null }> {
+    if (session.kind === "nightly") {
+      return {
+        ok: false,
+        session,
+        error: "Sesi nightly hanya dibersihkan melalui finalizer broker",
+      };
+    }
     const lock = readPreviewHostLock(this.stateRoot);
     if (!previewLockMatchesSession(lock, session)) {
       const reason = "Kunci host hilang sebelum cleanup";
@@ -700,6 +712,16 @@ export class PreviewScheduler {
         errors: ["Slot tidak diblokir"],
       };
     }
+    const nightlyOwner = this.queue.getActiveNightlyOwner();
+    if (nightlyOwner) {
+      return {
+        ok: false,
+        blocked: true,
+        blockedReason: this.queue.slotBlockReason(),
+        session: nightlyOwner.session,
+        errors: ["Cleanup nightly dilakukan melalui finalizer broker"],
+      };
+    }
     const failed = [...this.queue.listSessions()]
       .reverse()
       .find((session) => session.status === "failed");
@@ -710,6 +732,15 @@ export class PreviewScheduler {
         blockedReason: this.queue.slotBlockReason(),
         session: null,
         errors: ["Sesi gagal untuk cleanup ulang tidak ditemukan"],
+      };
+    }
+    if (failed.kind === "nightly") {
+      return {
+        ok: false,
+        blocked: true,
+        blockedReason: this.queue.slotBlockReason(),
+        session: failed,
+        errors: ["Cleanup nightly dilakukan melalui finalizer broker"],
       };
     }
     const retrying = this.queue.markSessionCleanupFailedRetry(failed.id, now);
@@ -751,6 +782,18 @@ export class PreviewScheduler {
     const sessionIds = new Set(routes.map((route) => route.sessionId));
     for (const sessionId of sessionIds) {
       this.queue.revokeSessionRoutes(sessionId, now, 410);
+    }
+    const nightlyOwner = this.queue.getActiveNightlyOwner();
+    if (nightlyOwner) {
+      const blocked = this.queue.isSlotBlocked();
+      const blockedReason = this.queue.slotBlockReason();
+      return {
+        ok: !blocked,
+        blocked,
+        blockedReason,
+        session: nightlyOwner.session,
+        errors: blocked ? [blockedReason ?? "Slot diblokir"] : [],
+      };
     }
     const active = this.queue.getActiveSession();
     let inspection: PreviewHostInspection;
