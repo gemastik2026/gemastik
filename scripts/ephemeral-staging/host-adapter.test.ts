@@ -130,6 +130,7 @@ function launcherConfigRecord(root: string): Record<string, unknown> {
     qemuImgSha256: "3".repeat(64),
     kvmDevicePath: path.join(root, "kvm"),
     egressAllowlistPath: path.join(root, "egress-allowlist.json"),
+    egressMetaCachePath: path.join(root, "github-meta-cache.json"),
     resultRelaySocket: path.join(root, "result.sock"),
     jitSocketRoot: path.join(root, "jit-sockets"),
     cgroupRoot: path.join(root, "cgroup"),

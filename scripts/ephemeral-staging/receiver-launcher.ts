@@ -18,17 +18,27 @@ import {
   writeFileSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, isIP } from "node:net";
 import type { Socket } from "node:net";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import type { BrokerLauncherAdapter, BrokerLauncherLaunchInput } from "./broker-adapters.ts";
 import { BrokerError } from "./broker-request.ts";
-import { loadPreviewEgressAllowlist } from "./preview-egress.ts";
+import { buildEgressGuestfwdCommand, loadPreviewEgressAllowlist } from "./preview-egress.ts";
+import type { PreviewEgressAllowlist, PreviewEgressRule } from "./preview-egress.ts";
 import { validateJitReceiverVmSpec } from "./isolation.ts";
 import type { JitReceiverVmSpec, ReceiverVmHandle, ValidationResult } from "./isolation.ts";
-import { atomicWriteJson, isRecord, pathInside, safeJoin, sleepSync } from "./util.ts";
+import {
+  atomicWriteJson,
+  isRecord,
+  isUnknownArray,
+  isValidHostname,
+  pathInside,
+  readJsonFile,
+  safeJoin,
+  sleepSync,
+} from "./util.ts";
 
 const RUN_KEY_PATTERN = /^[1-9][0-9]*-[1-9][0-9]*$/;
 const RUNNER_LABEL_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -50,6 +60,23 @@ export const RECEIVER_RESULT_PORT_NAME = "gemastik-result";
 export const RECEIVER_JIT_LINE_SUFFIX = "\n";
 export const RECEIVER_JIT_ACK_LINE = "ACK";
 const MAX_JIT_ACK_BYTES = 64;
+const GITHUB_META_URL = "https://api.github.com/meta";
+const GITHUB_META_TIMEOUT_MS = 10_000;
+const GITHUB_META_MAX_BYTES = 512 * 1024;
+const GITHUB_META_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const BLOB_HOST_SUFFIX = ".blob.core.windows.net";
+
+export interface ReceiverMetaFetchResult {
+  ok: boolean;
+  status: number;
+  text: string;
+}
+
+export type ReceiverMetaFetcher = (input: {
+  url: string;
+  signal: AbortSignal;
+  maxBytes: number;
+}) => Promise<ReceiverMetaFetchResult>;
 
 export interface ReceiverLauncherConfig {
   schemaVersion: 1;
@@ -62,6 +89,7 @@ export interface ReceiverLauncherConfig {
   qemuImgSha256: string;
   kvmDevicePath: string;
   egressAllowlistPath: string;
+  egressMetaCachePath: string;
   resultRelaySocket: string;
   jitSocketRoot: string;
   cgroupRoot: string;
@@ -132,6 +160,7 @@ export interface ReceiverLauncherDependencies {
   createJitChannel?: ReceiverJitChannelFactory | undefined;
   env?: NodeJS.ProcessEnv | undefined;
   now?: (() => Date) | undefined;
+  fetchGithubMeta?: ReceiverMetaFetcher | undefined;
 }
 
 interface ReceiverVmMetadata {
@@ -239,6 +268,7 @@ const CONFIG_KEYS = [
   "qemuImgSha256",
   "kvmDevicePath",
   "egressAllowlistPath",
+  "egressMetaCachePath",
   "resultRelaySocket",
   "jitSocketRoot",
   "cgroupRoot",
@@ -266,6 +296,10 @@ export function validateReceiverLauncherConfig(input: unknown): ReceiverLauncher
   const egressAllowlistPath = requireAbsolutePath(
     record["egressAllowlistPath"],
     "egressAllowlistPath",
+  );
+  const egressMetaCachePath = requireAbsolutePath(
+    record["egressMetaCachePath"],
+    "egressMetaCachePath",
   );
   const resultRelaySocket = requireAbsolutePath(record["resultRelaySocket"], "resultRelaySocket");
   const jitSocketRoot = requireAbsolutePath(record["jitSocketRoot"], "jitSocketRoot");
@@ -304,6 +338,7 @@ export function validateReceiverLauncherConfig(input: unknown): ReceiverLauncher
     qemuImgSha256: requireDigest(record["qemuImgSha256"], "qemuImgSha256"),
     kvmDevicePath,
     egressAllowlistPath,
+    egressMetaCachePath,
     resultRelaySocket,
     jitSocketRoot,
     cgroupRoot,
@@ -458,11 +493,180 @@ function defaultProbeRelays(config: ReceiverLauncherConfig): void {
     fail("Relay egress allowlist tidak boleh dapat ditulis grup atau pengguna lain");
   }
   try {
-    loadPreviewEgressAllowlist(allowlistPath);
+    loadPreviewEgressAllowlist(allowlistPath, { allowActionsWildcard: true });
   } catch (error) {
     fail(`Relay egress allowlist tidak valid: ${errorMessage(error)}`);
   }
   verifyRelaySocket(config.resultRelaySocket, "Relay hasil");
+}
+
+function defaultFetchGithubMeta(input: {
+  url: string;
+  signal: AbortSignal;
+  maxBytes: number;
+}): Promise<ReceiverMetaFetchResult> {
+  return globalThis
+    .fetch(input.url, {
+      method: "GET",
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "gemastik-receiver-egress-meta",
+      },
+      signal: input.signal,
+    })
+    .then(async (response) => {
+      const text = await response.text();
+      if (Buffer.byteLength(text, "utf8") > input.maxBytes) {
+        throw new Error("Respons Meta GitHub melebihi batas ukuran");
+      }
+      return { ok: response.ok, status: response.status, text };
+    });
+}
+
+export function extractGithubActionsBlobHosts(metaText: string): string[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(metaText);
+  } catch {
+    fail("Respons Meta GitHub bukan JSON valid");
+  }
+  if (!isRecord(parsed) || !isRecord(parsed["domains"])) {
+    fail("Respons Meta GitHub tidak memuat domains");
+  }
+  const actions = parsed["domains"]["actions"];
+  if (!isUnknownArray(actions)) fail("Respons Meta GitHub tidak memuat domains.actions");
+  const hosts = new Set<string>();
+  for (const raw of actions) {
+    if (typeof raw !== "string") continue;
+    const host = raw.toLowerCase();
+    if (
+      isIP(host) !== 0 ||
+      !isValidHostname(host) ||
+      host.includes("*") ||
+      !host.endsWith(BLOB_HOST_SUFFIX) ||
+      host.length <= BLOB_HOST_SUFFIX.length
+    ) {
+      continue;
+    }
+    hosts.add(host);
+  }
+  if (hosts.size === 0) fail("Daftar host Blob Actions GitHub kosong");
+  if (hosts.size > 1024) fail("Daftar host Blob Actions GitHub terlalu banyak");
+  return [...hosts].sort();
+}
+
+interface GithubMetaCache {
+  schemaVersion: 1;
+  fetchedAt: string;
+  expiresAt: string;
+  blobHosts: string[];
+}
+
+function readGithubMetaCache(file: string, now: Date): string[] | null {
+  let raw: unknown;
+  try {
+    const stat = lstatSync(file);
+    if (stat.isSymbolicLink() || !stat.isFile()) return null;
+    if (stat.size <= 0 || stat.size > GITHUB_META_MAX_BYTES) return null;
+    raw = readJsonFile(file);
+  } catch {
+    return null;
+  }
+  if (
+    !isRecord(raw) ||
+    raw["schemaVersion"] !== 1 ||
+    typeof raw["fetchedAt"] !== "string" ||
+    typeof raw["expiresAt"] !== "string" ||
+    !isUnknownArray(raw["blobHosts"])
+  ) {
+    return null;
+  }
+  const fetchedMs = Date.parse(raw["fetchedAt"]);
+  const expiresMs = Date.parse(raw["expiresAt"]);
+  if (!Number.isFinite(fetchedMs) || !Number.isFinite(expiresMs)) return null;
+  if (expiresMs <= now.getTime() || fetchedMs > now.getTime() + 5 * 60 * 1000) return null;
+  const hosts: string[] = [];
+  for (const entry of raw["blobHosts"]) {
+    if (typeof entry !== "string") return null;
+    const host = entry.toLowerCase();
+    if (
+      entry !== host ||
+      isIP(host) !== 0 ||
+      !isValidHostname(host) ||
+      !host.endsWith(BLOB_HOST_SUFFIX) ||
+      host.length <= BLOB_HOST_SUFFIX.length
+    ) {
+      return null;
+    }
+    hosts.push(host);
+  }
+  if (hosts.length === 0 || new Set(hosts).size !== hosts.length) return null;
+  return hosts;
+}
+
+async function loadReceiverBlobHosts(options: {
+  cachePath: string;
+  now: Date;
+  fetchGithubMeta: ReceiverMetaFetcher;
+}): Promise<string[]> {
+  const cached = readGithubMetaCache(options.cachePath, options.now);
+  if (cached !== null) return cached;
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, GITHUB_META_TIMEOUT_MS);
+  let fetched: ReceiverMetaFetchResult;
+  try {
+    fetched = await options.fetchGithubMeta({
+      url: GITHUB_META_URL,
+      signal: controller.signal,
+      maxBytes: GITHUB_META_MAX_BYTES,
+    });
+  } catch (error) {
+    fail(`Pengambilan Meta GitHub gagal: ${errorMessage(error)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!fetched.ok) fail(`Pengambilan Meta GitHub gagal: HTTP ${String(fetched.status)}`);
+  if (Buffer.byteLength(fetched.text, "utf8") > GITHUB_META_MAX_BYTES) {
+    fail("Respons Meta GitHub melebihi batas ukuran");
+  }
+  const blobHosts = extractGithubActionsBlobHosts(fetched.text);
+  const cachePath = requireAbsolutePath(options.cachePath, "egressMetaCachePath");
+  try {
+    mkdirSync(path.dirname(cachePath), { recursive: true, mode: 0o700 });
+    const cache: GithubMetaCache = {
+      schemaVersion: 1,
+      fetchedAt: options.now.toISOString(),
+      expiresAt: new Date(options.now.getTime() + GITHUB_META_CACHE_TTL_MS).toISOString(),
+      blobHosts,
+    };
+    atomicWriteJson(cachePath, cache, 0o600);
+  } catch (error) {
+    fail(`Cache Meta GitHub gagal ditulis: ${errorMessage(error)}`);
+  }
+  return blobHosts;
+}
+
+function receiverEgressAllowlistSnapshot(options: {
+  base: PreviewEgressAllowlist;
+  blobHosts: string[];
+}): PreviewEgressAllowlist {
+  const seen = new Set<string>();
+  const allow: PreviewEgressRule[] = [];
+  for (const rule of options.base.allow) {
+    const key = `${rule.host}:${String(rule.port)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    allow.push({ host: rule.host, port: rule.port });
+  }
+  for (const host of options.blobHosts) {
+    const key = `${host}:443`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    allow.push({ host, port: 443 });
+  }
+  return { schemaVersion: 1, allow };
 }
 
 function createCgroupV2ResourceControl(): ReceiverResourceControl {
@@ -823,9 +1027,13 @@ function buildPinnedEnvironment(sourceEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   return env;
 }
 
-function receiverEgressProxyCommand(): string {
+function receiverEgressProxyCommand(logPath: string): string {
   const script = fileURLToPath(new URL("./preview-egress.ts", import.meta.url));
-  return `${process.execPath} ${script}`;
+  return buildEgressGuestfwdCommand({
+    nodePath: process.execPath,
+    scriptPath: script,
+    logPath,
+  });
 }
 
 function redactSecret(text: string, secret: string): string {
@@ -884,6 +1092,10 @@ export function buildReceiverQemuArgs(options: {
     path.join(path.dirname(overlayPath), "console.log"),
     "consoleLogPath",
   );
+  const egressLogPath = requireAbsolutePath(
+    path.join(path.dirname(overlayPath), "egress-proxy.log"),
+    "egressLogPath",
+  );
   if (!VM_NAME_PATTERN.test(options.spec.vmName)) fail("vmName VM penerima tidak valid");
   return [
     "-machine",
@@ -909,7 +1121,7 @@ export function buildReceiverQemuArgs(options: {
     "-drive",
     `file=${overlayPath},format=qcow2,if=virtio,media=disk,readonly=off`,
     "-netdev",
-    `user,id=egress,net=10.77.0.0/24,host=10.77.0.1,restrict=on,ipv4=on,ipv6=off,guestfwd=tcp:10.77.0.100:3128-cmd:${receiverEgressProxyCommand()}`,
+    `user,id=egress,net=10.77.0.0/24,host=10.77.0.1,restrict=on,ipv4=on,ipv6=off,guestfwd=tcp:10.77.0.100:3128-cmd:${receiverEgressProxyCommand(egressLogPath)}`,
     "-device",
     `virtio-net-pci,netdev=egress,mac=${deterministicMac(options.spec.runKey, options.spec.nonce)}`,
     "-device",
@@ -1435,6 +1647,7 @@ export function createReceiverLauncherAdapter(
   const probeRelays = dependencies.probeRelays ?? defaultProbeRelays;
   const resourceControl = dependencies.resourceControl ?? createCgroupV2ResourceControl();
   const createJitChannel = dependencies.createJitChannel ?? createUnixJitChannel;
+  const fetchGithubMeta = dependencies.fetchGithubMeta ?? defaultFetchGithubMeta;
   const env = buildPinnedEnvironment(dependencies.env ?? process.env);
   const now = dependencies.now ?? (() => new Date());
   const running = new Map<string, RunningReceiver>();
@@ -1469,6 +1682,23 @@ export function createReceiverLauncherAdapter(
         probeKvm(config.kvmDevicePath);
         probeRelays(config);
         resourceControl.probe(config);
+        let baseAllowlist: PreviewEgressAllowlist;
+        try {
+          baseAllowlist = loadPreviewEgressAllowlist(config.egressAllowlistPath, {
+            allowActionsWildcard: true,
+          });
+        } catch (error) {
+          fail(`Allowlist egress penerima tidak valid: ${errorMessage(error)}`);
+        }
+        const blobHosts = await loadReceiverBlobHosts({
+          cachePath: config.egressMetaCachePath,
+          now: now(),
+          fetchGithubMeta,
+        });
+        const egressAllowlist = receiverEgressAllowlistSnapshot({
+          base: baseAllowlist,
+          blobHosts,
+        });
 
         ensureWorkRoot(config.workRoot);
         const runKeyDir = path.join(config.workRoot, input.runKey);
@@ -1507,12 +1737,18 @@ export function createReceiverLauncherAdapter(
         const egressPidDir = path.join(runDir, "egress-pids");
         mkdirSync(egressPidDir, { mode: 0o700 });
         writeFileSync(path.join(runDir, "console.log"), "", { mode: 0o600 });
+        const egressLogPath = path.join(runDir, "egress-proxy.log");
+        writeFileSync(egressLogPath, "", { mode: 0o600 });
+        const egressAllowlistSnapshotPath = path.join(runDir, "egress-allowlist.json");
+        atomicWriteJson(egressAllowlistSnapshotPath, egressAllowlist, 0o600);
         const qemuEnv: NodeJS.ProcessEnv = {
           ...env,
-          GEMASTIK_EGRESS_ALLOWLIST: config.egressAllowlistPath,
+          GEMASTIK_EGRESS_ALLOWLIST: egressAllowlistSnapshotPath,
           GEMASTIK_EGRESS_SEAL: path.join(runDir, "egress.sealed"),
           GEMASTIK_EGRESS_PIDS: egressPidDir,
           GEMASTIK_EGRESS_DEBUG: "1",
+          GEMASTIK_EGRESS_PROFILE: "receiver",
+          GEMASTIK_EGRESS_LOG: egressLogPath,
         };
         const args = buildReceiverQemuArgs({
           config,

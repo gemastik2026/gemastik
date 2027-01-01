@@ -16,6 +16,7 @@
     { "host": "vstoken.actions.githubusercontent.com", "port": 443 },
     { "host": "broker.actions.githubusercontent.com", "port": 443 },
     { "host": "artifactcache.actions.githubusercontent.com", "port": 443 },
-    { "host": "functions.actions.githubusercontent.com", "port": 443 }
+    { "host": "functions.actions.githubusercontent.com", "port": 443 },
+    { "host": "*.actions.githubusercontent.com", "port": 443 }
   ]
 }
