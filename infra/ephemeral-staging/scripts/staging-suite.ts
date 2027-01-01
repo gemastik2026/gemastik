@@ -43,7 +43,7 @@ const TRUSTED_CONTROLLER_FILES = [
   "scripts/ci/run-ai-plane.ts",
   "e2e/synthetic/run.ts",
   "systems/ai-plane/release/verify-runtime-models.py",
-  "config/required-staging-checks.json",
+  "infra/ephemeral-staging/config/required-staging-checks.json",
 ];
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
@@ -319,6 +319,32 @@ export function validateSuiteExecutionContext({
   };
 }
 
+function checkNoSymlinkParentDirectories(controllerRoot: string, filePath: string): void {
+  const relativePath = relative(controllerRoot, dirname(filePath));
+  if (relativePath === "") return;
+  if (relativePath.startsWith("..") || isAbsolute(relativePath)) {
+    fail("Path pengendali keluar dari controller root");
+  }
+  let current = controllerRoot;
+  for (const segment of relativePath.split(/[\\/]+/)) {
+    if (!segment) continue;
+    current = join(current, segment);
+    let stat;
+    try {
+      stat = lstatSync(current);
+    } catch (error) {
+      if (isErrorCode(error, "ENOENT")) return;
+      throw error;
+    }
+    if (stat.isSymbolicLink()) {
+      fail(`Direktori pengendali tepercaya tidak boleh symlink: ${relativePath}`);
+    }
+    if (!stat.isDirectory()) {
+      fail(`Direktori pengendali tepercaya tidak valid: ${relativePath}`);
+    }
+  }
+}
+
 export function validateTrustedControllerLayout(controllerRootInput: unknown): {
   controllerRoot: string;
   files: Record<string, string>;
@@ -333,6 +359,7 @@ export function validateTrustedControllerLayout(controllerRootInput: unknown): {
     if (!isWithin(controllerRoot, absolute)) {
       fail(`Path pengendali keluar dari controller root: ${relativePath}`);
     }
+    checkNoSymlinkParentDirectories(controllerRoot, absolute);
     checkRegularFile(
       absolute,
       `Berkas pengendali tepercaya hilang: ${relativePath}`,
@@ -354,6 +381,7 @@ export function assertSuiteScriptInsideController(
   if (!isWithin(controllerRoot, scriptPath)) {
     fail("Skrip suite harus berada di dalam direktori pengendali tepercaya");
   }
+  checkNoSymlinkParentDirectories(controllerRoot, scriptPath);
   checkRegularFile(
     scriptPath,
     "Skrip suite pengendali harus berkas reguler",
@@ -1247,12 +1275,13 @@ function symlinkStagingPath(target: string, linkPath: string): void {
   );
 }
 
-export function prepareTrustedMirrorDependencies(options: {
+function loadTrustedDependencyLayout(controllerRootInput: unknown): {
   controllerRoot: string;
-  mirrorRoot: string;
-}): void {
-  const controllerRoot = resolve(options.controllerRoot);
-  const mirrorRoot = resolve(options.mirrorRoot);
+  controllerModules: string;
+  packages: Record<string, unknown>;
+  workspaceLinks: Map<string, string>;
+} {
+  const controllerRoot = resolve(requireString(controllerRootInput, "controller_root"));
   const controllerModules = join(controllerRoot, "node_modules");
   const lockFile = join(controllerRoot, "package-lock.json");
   if (!existsSync(controllerModules)) {
@@ -1303,6 +1332,20 @@ export function prepareTrustedMirrorDependencies(options: {
       `Dependency pengendali tepercaya tidak cocok dengan package-lock: ${dependencyErrors.slice(0, 5).join("; ")}`,
     );
   }
+  return { controllerRoot, controllerModules, packages, workspaceLinks };
+}
+
+export function validateTrustedMirrorDependencies(controllerRootInput: unknown): void {
+  loadTrustedDependencyLayout(controllerRootInput);
+}
+
+export function prepareTrustedMirrorDependencies(options: {
+  controllerRoot: string;
+  mirrorRoot: string;
+}): void {
+  const { controllerRoot, controllerModules, packages, workspaceLinks } =
+    loadTrustedDependencyLayout(options.controllerRoot);
+  const mirrorRoot = resolve(options.mirrorRoot);
   const mirrorModules = join(mirrorRoot, "node_modules");
   if (existsSync(mirrorModules)) rmSync(mirrorModules, { recursive: true, force: true });
   mkdirSync(mirrorModules, { recursive: true, mode: 0o755 });
@@ -2169,7 +2212,10 @@ async function main(): Promise<void> {
   verifyCandidateHead(candidateDir, "HEAD checkout kandidat setelah E2E");
   verifyRunningImages();
   const checkConfig = parseJson(
-    readFileSync(controllerFile("config/required-staging-checks.json"), "utf8"),
+    readFileSync(
+      controllerFile("infra/ephemeral-staging/config/required-staging-checks.json"),
+      "utf8",
+    ),
     "konfigurasi pemeriksaan staging",
   );
   if (!isRecord(checkConfig) || !isUnknownArray(checkConfig["requiredChecks"])) {

@@ -7,6 +7,7 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2262,11 +2263,17 @@ void test("Isolasi VM tidak terbukti gagal sebelum GPU dan isolasi tidak valid t
 
 void test("Supervisor menjalankan suite tetap dari pengendali tanpa mewarisi environment runner", () => {
   withTemp("ephemeral-trusted-suite-", (root) => {
-    const controllerRoot = path.join(root, "controller");
+    const realControllerRoot = path.join(root, "controller");
     const candidateDir = path.join(root, "candidate");
     const runRoot = path.join(root, "run");
     const output = path.join(root, "staging-evidence.json");
-    writeFile(path.join(controllerRoot, "scripts", "staging-suite.ts"), "// suite tepercaya\n");
+    const suiteRelative = path.join("infra", "ephemeral-staging", "scripts", "staging-suite.ts");
+    writeFile(path.join(realControllerRoot, suiteRelative), "// suite tepercaya\n");
+    const controllerRoot =
+      process.platform === "win32" ? realControllerRoot : path.join(root, "controller-current");
+    if (process.platform !== "win32") {
+      symlinkSync(realControllerRoot, controllerRoot, "dir");
+    }
     mkdirSync(candidateDir, { recursive: true });
     mkdirSync(runRoot, { recursive: true });
     const identity = {
@@ -2319,10 +2326,7 @@ void test("Supervisor menjalankan suite tetap dari pengendali tanpa mewarisi env
     assert.deepEqual(success.checks, [{ name: "build", result: "success" }]);
     const firstRun = seen[0];
     assert.ok(firstRun);
-    assert.equal(
-      firstRun.args.includes(path.join(controllerRoot, "scripts", "staging-suite.ts")),
-      true,
-    );
+    assert.equal(firstRun.args.includes(path.join(realControllerRoot, suiteRelative)), true);
     assert.equal(firstRun.env["STAGING_EXECUTION_RUNTIME"], "supervisor-gpu-runtime");
     const mismatch = runTrustedStagingSuite({
       runner: {
@@ -2376,7 +2380,10 @@ void test("Suite tepercaya meneruskan env aman, DOCKER_HOST rootless, dan timeou
     const candidateDir = path.join(root, "candidate");
     const runRoot = path.join(root, "run");
     const output = path.join(root, "staging-evidence.json");
-    writeFile(path.join(controllerRoot, "scripts", "staging-suite.ts"), "// suite tepercaya\n");
+    writeFile(
+      path.join(controllerRoot, "infra", "ephemeral-staging", "scripts", "staging-suite.ts"),
+      "// suite tepercaya\n",
+    );
     mkdirSync(candidateDir, { recursive: true });
     mkdirSync(runRoot, { recursive: true });
     const identity = {

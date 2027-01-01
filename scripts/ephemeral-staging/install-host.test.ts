@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -12,7 +14,25 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { installHostRelease } from "./install-host.ts";
+import type { InstallHostOptions } from "./install-host.ts";
 import { isRecord } from "./util.ts";
+
+function installTestRelease(options: InstallHostOptions) {
+  return installHostRelease({
+    ...options,
+    npmRunner:
+      options.npmRunner ??
+      (({ libDir }) => {
+        const sourceModules = path.join(options.sourceRoot, "node_modules");
+        if (existsSync(sourceModules)) {
+          cpSync(sourceModules, path.join(libDir, "node_modules"), {
+            recursive: true,
+            dereference: false,
+          });
+        }
+      }),
+  });
+}
 
 function createSource(root: string): string {
   const source = path.join(root, "source");
@@ -57,9 +77,40 @@ function createSource(root: string): string {
     JSON.stringify({ schemaVersion: 1, allow: [{ host: "api.github.com", port: 443 }] }),
   );
   writeFileSync(path.join(source, ".env"), "SECRET=jangan-disalin\n");
+  for (const relative of [
+    "infra/ephemeral-staging/scripts/staging-suite.ts",
+    "scripts/ci/build-plan.ts",
+    "scripts/ci/build-image.ts",
+    "scripts/ci/inspect-image.ts",
+    "scripts/ci/trivy-policy.ts",
+    "scripts/ci/strict.ts",
+    "scripts/ci/run-ai-plane.ts",
+    "e2e/synthetic/run.ts",
+    "systems/ai-plane/release/verify-runtime-models.py",
+  ]) {
+    const file = path.join(source, relative);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "// isi\n");
+  }
+  writeFileSync(
+    path.join(source, "infra", "ephemeral-staging", "config", "required-staging-checks.json"),
+    JSON.stringify({ requiredChecks: [] }),
+  );
   writeFileSync(
     path.join(source, "package.json"),
     JSON.stringify({ name: "source", devDependencies: { yaml: "2.9.1" } }),
+  );
+  writeFileSync(
+    path.join(source, "package-lock.json"),
+    JSON.stringify({
+      name: "source",
+      lockfileVersion: 3,
+      requires: true,
+      packages: {
+        "": { name: "source", devDependencies: { yaml: "2.9.1" } },
+        "node_modules/yaml": { version: "2.9.1" },
+      },
+    }),
   );
   mkdirSync(path.join(source, "node_modules", "yaml", "dist"), { recursive: true });
   writeFileSync(
@@ -81,7 +132,7 @@ void test("installer menyiapkan rilis nonaktif, direktori privat, konfigurasi us
     const xdgRuntimeDir = path.join(root, "run");
     const xdgConfigHome = path.join(home, ".config");
     mkdirSync(home, { recursive: true });
-    const result = installHostRelease({
+    const result = installTestRelease({
       sourceRoot: source,
       version: "v1",
       home,
@@ -151,7 +202,7 @@ void test("installer menyiapkan rilis nonaktif, direktori privat, konfigurasi us
     );
     assert.throws(
       () =>
-        installHostRelease({
+        installTestRelease({
           sourceRoot: source,
           version: "v1",
           home,
@@ -172,7 +223,7 @@ void test("installer dapat mengganti current dan aktivasi hanya memanggil system
     const home = path.join(root, "home");
     const xdgRuntimeDir = path.join(root, "run");
     mkdirSync(home, { recursive: true });
-    installHostRelease({
+    installTestRelease({
       sourceRoot: source,
       version: "v1",
       home,
@@ -180,7 +231,7 @@ void test("installer dapat mengganti current dan aktivasi hanya memanggil system
       nodeBinary: "/opt/node22.24.0/bin/node",
     });
     const calls: string[] = [];
-    const result = installHostRelease({
+    const result = installTestRelease({
       sourceRoot: source,
       version: "v2",
       home,
@@ -223,7 +274,7 @@ void test("installer memasang kunci workflow terbatas tanpa menghapus kunci peng
     );
     const key =
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl workflow@github";
-    installHostRelease({
+    installTestRelease({
       sourceRoot: source,
       version: "v1",
       home,
@@ -235,7 +286,7 @@ void test("installer memasang kunci workflow terbatas tanpa menghapus kunci peng
     assert.match(first, /loki@laptop/);
     assert.match(first, /restrict ssh-ed25519/);
     assert.match(first, /command=".*ssh-dispatcher"/);
-    installHostRelease({
+    installTestRelease({
       sourceRoot: source,
       version: "v2",
       home,
@@ -247,7 +298,7 @@ void test("installer memasang kunci workflow terbatas tanpa menghapus kunci peng
     assert.equal(second, first);
     assert.throws(
       () =>
-        installHostRelease({
+        installTestRelease({
           sourceRoot: source,
           version: "v3",
           home,
@@ -261,6 +312,60 @@ void test("installer memasang kunci workflow terbatas tanpa menghapus kunci peng
   }
 });
 
+void test("installer menolak rilis rusak dan current tetap menunjuk rilis lama", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-broken-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    const xdgRuntimeDir = path.join(root, "run");
+    mkdirSync(home, { recursive: true });
+    const first = installTestRelease({
+      sourceRoot: source,
+      version: "v1",
+      home,
+      xdgRuntimeDir,
+    });
+    const previous = realpathSync(first.currentLink);
+    const suiteFile = path.join(
+      source,
+      "infra",
+      "ephemeral-staging",
+      "scripts",
+      "staging-suite.ts",
+    );
+    rmSync(suiteFile);
+    assert.throws(
+      () =>
+        installTestRelease({
+          sourceRoot: source,
+          version: "v2",
+          home,
+          xdgRuntimeDir,
+        }),
+      /staging-suite|Skrip suite|hilang/,
+    );
+    assert.equal(realpathSync(first.currentLink), previous);
+    writeFileSync(suiteFile, "// isi\n");
+    assert.throws(
+      () =>
+        installTestRelease({
+          sourceRoot: source,
+          version: "v2",
+          home,
+          xdgRuntimeDir,
+          npmRunner: () => {
+            throw new Error("npm ci gagal");
+          },
+        }),
+      /dependensi rilis gagal/,
+    );
+    assert.equal(realpathSync(first.currentLink), previous);
+    assert.equal(existsSync(path.join(first.layout.releases, "v2")), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 void test("installer menolak versi dan source tidak aman", () => {
   const root = mkdtempSync(path.join(tmpdir(), "install-host-"));
   try {
@@ -268,12 +373,12 @@ void test("installer menolak versi dan source tidak aman", () => {
     const home = path.join(root, "home");
     mkdirSync(home, { recursive: true });
     assert.throws(
-      () => installHostRelease({ sourceRoot: source, version: "../x", home }),
+      () => installTestRelease({ sourceRoot: source, version: "../x", home }),
       /Versi rilis/,
     );
     assert.throws(
       () =>
-        installHostRelease({
+        installTestRelease({
           sourceRoot: path.join(root, "tidak-ada"),
           version: "v1",
           home,

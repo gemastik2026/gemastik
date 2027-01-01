@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -1134,13 +1134,26 @@ export interface TrustedStagingSuiteOptions {
 }
 
 export function runTrustedStagingSuite(options: TrustedStagingSuiteOptions): SupervisedJobOutcome {
-  const controllerRoot = path.resolve(options.controllerRoot);
+  let controllerRoot: string;
+  try {
+    controllerRoot = realpathSync(path.resolve(options.controllerRoot));
+    if (!statSync(controllerRoot).isDirectory()) {
+      throw new Error("Root pengendali bukan direktori");
+    }
+  } catch (error) {
+    return {
+      checks: [{ name: "staging-suite", result: "failure" }],
+      error: `Direktori pengendali tidak dapat diverifikasi: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
   const candidateDir = path.resolve(options.candidateDir);
   const runRoot = path.resolve(options.runRoot);
   const outputFile = path.resolve(options.outputFile);
   let script: string;
   try {
-    script = safeJoin(controllerRoot, "scripts", "staging-suite.ts");
+    script = safeJoin(controllerRoot, "infra", "ephemeral-staging", "scripts", "staging-suite.ts");
   } catch (error) {
     return {
       checks: [{ name: "staging-suite", result: "failure" }],
@@ -1151,6 +1164,20 @@ export function runTrustedStagingSuite(options: TrustedStagingSuiteOptions): Sup
     return {
       checks: [{ name: "staging-suite", result: "failure" }],
       error: `Skrip suite pengendali tidak ditemukan: ${script}`,
+    };
+  }
+  try {
+    const scriptStat = lstatSync(script);
+    if (scriptStat.isSymbolicLink() || !scriptStat.isFile()) {
+      throw new Error("Skrip suite pengendali harus berkas reguler tanpa symlink");
+    }
+    if (realpathSync(script) !== script) {
+      throw new Error("Skrip suite pengendali tidak boleh melewati symlink");
+    }
+  } catch (error) {
+    return {
+      checks: [{ name: "staging-suite", result: "failure" }],
+      error: error instanceof Error ? error.message : String(error),
     };
   }
   const extraEnv: Record<string, string> = {};
