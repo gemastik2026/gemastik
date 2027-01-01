@@ -2158,6 +2158,22 @@ export class PreviewQueueStore {
     return row === undefined ? null : mapSession(row);
   }
 
+  getActiveNightlyOwner(): { reservation: NightlyReservation; session: PreviewSession } | null {
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM nightly_reservations WHERE status IN ('granted', 'active') ORDER BY id DESC",
+      )
+      .all()
+      .map(mapReservation);
+    for (const reservation of rows) {
+      if (reservation.sessionId === null) continue;
+      const session = this.getSession(reservation.sessionId);
+      if (!session || session.kind !== "nightly") continue;
+      return { reservation, session };
+    }
+    return null;
+  }
+
   getLatestSessionForPr(repositoryId: number, prNumber: number): PreviewSession | null {
     const row = this.db
       .prepare(
@@ -2198,6 +2214,13 @@ export class PreviewQueueStore {
       }
       const active = this.getActiveSession();
       if (active) fail("conflict", `Slot host sedang dipakai sesi ${String(active.id)}`);
+      const nightly = this.getActiveNightlyOwner();
+      if (nightly) {
+        fail(
+          "conflict",
+          `Slot host masih dimiliki nightly ${String(nightly.reservation.runId)}-${String(nightly.reservation.runAttempt)}`,
+        );
+      }
       const generation = this.nextGeneration();
       const hostLockOwner =
         input.kind === "preview"
@@ -2925,7 +2948,7 @@ export class PreviewQueueStore {
           .run(reservation.id);
         this.db
           .prepare(
-            "UPDATE preview_sessions SET status = 'cleaning', cleanup_started_at = COALESCE(cleanup_started_at, ?), updated_at = ?, last_error = NULL WHERE id = ? AND generation = ?",
+            "UPDATE preview_sessions SET status = 'cleaning', cleanup_started_at = COALESCE(cleanup_started_at, ?), updated_at = ?, last_error = NULL WHERE id = ? AND generation = ? AND status != 'cleaned'",
           )
           .run(timestamp, timestamp, session.id, session.generation);
         if (this.isSlotBlocked()) this.clearSlotBlock();
@@ -3192,6 +3215,7 @@ export class PreviewQueueStore {
       const now = this.now();
       const active = this.getActiveSession();
       if (active) return null;
+      if (this.getActiveNightlyOwner()) return null;
       const reservation = this.waitingNightlyReservations()[0];
       if (reservation) {
         const session = this.reserveSession({

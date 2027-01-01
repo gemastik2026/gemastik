@@ -761,6 +761,61 @@ void test("kegagalan setelah alokasi selalu melewati cleanup dan kegagalan build
   }
 });
 
+void test("restart dan tick nightly tidak memakai adapter preview walau lock kedaluwarsa atau hilang", async () => {
+  const ctx = setup();
+  try {
+    ctx.queue.registerNightlyReservation({
+      repositoryId: REPO_ID,
+      repository: REPO,
+      runId: 705,
+      runAttempt: 1,
+      candidateSha: SHA_C,
+      expectedMainSha: SHA_A,
+      now: ctx.clock.value,
+    });
+    const started = await ctx.scheduler.tick();
+    assert.equal(started.started?.kind, "nightly");
+    ctx.queue.activateNightlyProvision({
+      repositoryId: REPO_ID,
+      runId: 705,
+      runAttempt: 1,
+      candidateSha: SHA_C,
+      expectedMainSha: SHA_A,
+      now: ctx.clock.value,
+    });
+    advance(ctx.clock, 31 * 60 * 1000);
+    const tick = await ctx.scheduler.tick();
+    assert.equal(tick.blocked, false);
+    assert.equal(tick.active?.kind, "nightly");
+    assert.equal(ctx.runtime.stops.length, 0);
+    assert.equal(ctx.runtime.starts.length, 0);
+    const reconciled = await ctx.scheduler.reconcileAfterRestart();
+    assert.equal(reconciled.ok, true);
+    assert.equal(reconciled.blocked, false);
+    assert.equal(reconciled.session?.kind, "nightly");
+    assert.equal(ctx.runtime.stops.length, 0);
+    rmSync(runLockFile(ctx.root), { force: true });
+    const missingLockTick = await ctx.scheduler.tick();
+    assert.equal(missingLockTick.blocked, false);
+    assert.equal(missingLockTick.active?.kind, "nightly");
+    assert.equal(ctx.runtime.starts.length, 0);
+    ctx.queue.recordNightlyCleanupResult({
+      repositoryId: REPO_ID,
+      runId: 705,
+      runAttempt: 1,
+      ok: false,
+      residue: ["simulasi cleanup gagal"],
+      now: ctx.clock.value,
+    });
+    const retry = await ctx.scheduler.retryBlockedCleanup();
+    assert.equal(retry.ok, false);
+    assert.equal(retry.session?.kind, "nightly");
+    assert.equal(ctx.runtime.stops.length, 0);
+  } finally {
+    ctx.close();
+  }
+});
+
 void test("pemulihan setelah nightly memakai batas waktu semula dan antrean biasa didahulukan", async () => {
   const ctx = setup();
   try {

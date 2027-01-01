@@ -704,7 +704,7 @@ function readExistingCleanupEvidence(
   stateRoot: string,
   request: FinalizeRequest,
   signingKey: string,
-): BrokerCleanupEvidencePayload | null {
+): { evidence: BrokerCleanupEvidencePayload; hmac: string } | null {
   const file = brokerCleanupEvidenceFile(stateRoot, request.runKey);
   if (!existsSync(file)) return null;
   let raw: unknown;
@@ -714,9 +714,10 @@ function readExistingCleanupEvidence(
     return null;
   }
   try {
+    if (!isRecord(raw) || typeof raw["hmac"] !== "string") return null;
     const verified = verifyBrokerCleanupEvidence(raw, signingKey);
     if (!cleanupEvidenceMatchesRequest(verified, request)) return null;
-    return verified;
+    return { evidence: verified, hmac: raw["hmac"] };
   } catch {
     return null;
   }
@@ -739,27 +740,47 @@ export async function finalizeBroker(
     request,
     context.signingKey,
   );
-  if (existingEvidence && (existing === null || existing.status === "cleaned")) {
-    const raw = readJsonFile(brokerCleanupEvidenceFile(config.stateRoot, request.runKey));
-    if (isRecord(raw) && typeof raw["hmac"] === "string") {
-      if (config.previewQueueRoot === null) {
-        withPreviewQueue(config, now, (queue) => {
-          if (queue === null) return;
-          queue.finalizeNightlyCleanup({
-            repositoryId: request.repositoryId,
-            runId: request.runId,
-            runAttempt: request.runAttempt,
-            ok: existingEvidence.ok,
-            residue: existingEvidence.residue,
-            now: nowDate,
-          });
-        });
-      }
-      return {
-        exitCode: 0,
-        evidence: { ...existingEvidence, hmac: raw["hmac"] },
-      };
+  if (existingEvidence) {
+    const payload = existingEvidence.evidence;
+    if (existing) {
+      store.update(request.runKey, (current) => ({
+        ...current,
+        status: "cleaned",
+        cleanupAttempts: payload.cleanupAttempt,
+        lastCleanupAt: payload.cleanedAt,
+        lastCleanupJobId: payload.jobId,
+        resources: payload.inventoryManifest.resources.map((resource) => ({
+          kind: resource.kind,
+          id: resource.id,
+          metadata: null,
+          createdAt: payload.cleanedAt,
+        })),
+        lastError: null,
+        lease: refreshedLease(current, nowDate, config.leaseTtlMs),
+      }));
     }
+    const quarantine = getHostQuarantine(config.stateRoot);
+    if (quarantine && quarantine.runKey === request.runKey) {
+      clearHostQuarantine(config.stateRoot);
+    }
+    withPreviewQueue(config, now, (queue) => {
+      if (queue === null) return;
+      queue.recordNightlyCleanupResult({
+        repositoryId: request.repositoryId,
+        runId: request.runId,
+        runAttempt: request.runAttempt,
+        ok: payload.ok,
+        residue: payload.residue,
+        now: nowDate,
+      });
+    });
+    if (config.previewQueueRoot === null) {
+      releaseBrokerHostLock(config.stateRoot, request.runKey);
+    }
+    return {
+      exitCode: 0,
+      evidence: { ...payload, hmac: existingEvidence.hmac },
+    };
   }
 
   const hostLock = acquireOrResumeBrokerHostLock(
