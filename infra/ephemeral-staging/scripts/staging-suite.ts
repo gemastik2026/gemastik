@@ -329,7 +329,7 @@ function checkNoSymlinkParentDirectories(controllerRoot: string, filePath: strin
   for (const segment of relativePath.split(/[\\/]+/)) {
     if (!segment) continue;
     current = join(current, segment);
-    let stat;
+    let stat: ReturnType<typeof lstatSync>;
     try {
       stat = lstatSync(current);
     } catch (error) {
