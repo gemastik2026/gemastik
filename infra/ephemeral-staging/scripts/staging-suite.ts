@@ -302,14 +302,25 @@ export function buildInspectionEnvironment(options: {
   if (inspectionRunRoot !== options.runRoot) {
     fail("STAGING_INSPECTION_RUN_ROOT tidak cocok dengan run root suite");
   }
-  const stat = lstatSync(inventoryFile);
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    fail("Inventaris inspeksi image harus berkas reguler tanpa symlink");
+  let inventoryFd: number | undefined;
+  let inventoryText: string;
+  try {
+    inventoryFd = openSync(inventoryFile, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const inventoryStat = fstatSync(inventoryFd);
+    if (!inventoryStat.isFile()) {
+      fail("Inventaris inspeksi image harus berkas reguler tanpa symlink");
+    }
+    if (inventoryStat.size > 16 * 1024 * 1024) {
+      fail("Inventaris inspeksi image terlalu besar");
+    }
+    inventoryText = readFileSync(inventoryFd, "utf8");
+  } finally {
+    if (inventoryFd !== undefined) closeSync(inventoryFd);
   }
   if (realpathSync(inventoryFile) !== inventoryFile) {
     fail("Inventaris inspeksi image tidak boleh melewati symlink");
   }
-  const inventory = parseJson(readFileSync(inventoryFile, "utf8"));
+  const inventory = parseJson(inventoryText);
   if (
     !isRecord(inventory) ||
     inventory["runKey"] !== options.runKey ||
