@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import {
-  appendFileSync,
   closeSync,
+  constants,
   existsSync,
+  fstatSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -12,6 +13,7 @@ import {
   statSync,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { connect } from "node:net";
 import { isIP } from "node:net";
@@ -106,18 +108,28 @@ function appendProxyLog(logFile: string | null, line: string): void {
       sleepSync(5);
     }
   }
+  let logFd: number | null = null;
   try {
-    let size = 0;
-    try {
-      size = statSync(logFile).size;
-    } catch {
-      size = 0;
-    }
-    if (size + payload.length > MAX_PROXY_LOG_BYTES) return;
-    appendFileSync(logFile, payload, { mode: 0o600 });
+    const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
+    logFd = openSync(
+      logFile,
+      constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | noFollow,
+      0o600,
+    );
+    const stat = fstatSync(logFd);
+    if (!stat.isFile()) return;
+    if (stat.size + payload.length > MAX_PROXY_LOG_BYTES) return;
+    writeSync(logFd, payload);
   } catch {
     void 0;
   } finally {
+    if (logFd !== null) {
+      try {
+        closeSync(logFd);
+      } catch {
+        void 0;
+      }
+    }
     try {
       closeSync(lockFd);
     } catch {
