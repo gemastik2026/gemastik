@@ -1013,8 +1013,6 @@ export function evictCache(options: EvictionOptions): EvictionResult {
           const delta = Math.max(0, ociPhysical - newPhysical);
           ociPhysical = newPhysical;
           addOciEvictedEntries(result.removedEntryIds, delta);
-          byClass.oci = legacyByClass.oci + ociPhysical;
-          total = Math.max(0, total - delta);
           started = true;
         }
       } catch (error) {
@@ -1126,14 +1124,7 @@ export function evictCache(options: EvictionOptions): EvictionResult {
     started = true;
   }
   if (ociInventory.present) {
-    const finalPhysical = ociInventory.physicalBytes;
-    if (finalPhysical !== ociPhysical) {
-      const delta = finalPhysical - ociPhysical;
-      total = Math.max(0, total + delta);
-      byClass.oci = Math.max(0, byClass.oci + delta);
-      ociPhysical = finalPhysical;
-    }
-    byClass.oci = legacyByClass.oci + ociPhysical;
+    byClass.oci = legacyByClass.oci + ociInventory.physicalBytes;
     total = Object.values(byClass).reduce((sum, value) => sum + value, 0);
   }
 

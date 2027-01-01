@@ -70,8 +70,9 @@ void test("inventaris cache OCI menghitung blob fisik sekali dan kuota privat LR
       quotaBytes: 1024 ** 4,
       ociPrivateQuotas: { "private:1:2": 1 },
     });
-    assert.equal(result.oci?.removedEntryIds.length, 1);
-    assert.equal(result.oci?.privateBytesAfter, 0);
+    assert.ok(result.oci);
+    assert.equal(result.oci.removedEntryIds.length, 1);
+    assert.equal(result.oci.privateBytesAfter, 0);
     const after = scanCache(cacheRoot);
     assert.equal(after.oci.entryCount, 2);
     assert.ok(after.oci.sharedBytes > 0);
