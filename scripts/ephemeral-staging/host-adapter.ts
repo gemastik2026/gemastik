@@ -1076,6 +1076,7 @@ function createCleanup(
       });
     const inventoryFile = path.join(paths.runDir, "inventory.json");
     const hasInventory = existsSync(inventoryFile);
+    const runRoot = safeJoin(config.workRoot, runKey);
     const applyRuntimeCleanup = (cleanup: { removed: string[]; residue: string[] }): void => {
       for (const entry of cleanup.removed) {
         const resource = parseRemovedResource(entry);
@@ -1153,6 +1154,13 @@ function createCleanup(
       } catch (error) {
         pushResidue(`docker-scan:${errorMessage(error)}`);
       }
+      if (adapter.prepareRunRootDeletion) {
+        try {
+          adapter.prepareRunRootDeletion({ runRoot, runKey, protectedPaths });
+        } catch (error) {
+          pushResidue(`rootless-bind:${runRoot}: ${errorMessage(error)}`);
+        }
+      }
     }
 
     if (typeof adapter.removeRunImages === "function") {
@@ -1189,8 +1197,7 @@ function createCleanup(
       }
     }
 
-    const runRoot = safeJoin(config.workRoot, runKey);
-    if (existsSync(runRoot)) {
+    if (!residue.some((entry) => entry.startsWith("rootless-bind:")) && existsSync(runRoot)) {
       if (
         pathInside(config.workRoot, runRoot) &&
         path.resolve(runRoot) !== path.resolve(config.workRoot)

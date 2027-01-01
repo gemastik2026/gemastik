@@ -10,6 +10,7 @@ import {
   writeFileSync,
   rmSync,
   readFileSync,
+  realpathSync,
 } from "node:fs";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
@@ -1738,6 +1739,11 @@ export interface CleanupAdapter {
   removeTempAccount?(name: string): boolean;
   resourceExists?(kind: ResourceKind, id: string, metadata?: Record<string, unknown>): boolean;
   listRunResources?(runKey: string): Array<{ kind: ResourceKind; id: string }>;
+  prepareRunRootDeletion?(input: {
+    runRoot: string;
+    runKey: string;
+    protectedPaths: string[];
+  }): void;
 }
 
 export const noopCleanupAdapter: CleanupAdapter = {
@@ -1876,6 +1882,13 @@ export function cleanupInventoryResources(options: CleanupRunOptions): CleanupRe
     "vm",
     "tempAccount",
   ]);
+  const filesystemKinds = new Set<ResourceKind>([
+    "directory",
+    "cachePath",
+    "quarantinePath",
+    "bindMount",
+    "file",
+  ]);
   const ordered = [...resources].sort((left, right) => {
     const leftDir = left.kind === "directory" ? 1 : 0;
     const rightDir = right.kind === "directory" ? 1 : 0;
@@ -1885,16 +1898,37 @@ export function cleanupInventoryResources(options: CleanupRunOptions): CleanupRe
     }
     return 0;
   });
-  for (const resource of ordered) {
-    try {
-      if (removeResource(resource, inventory, adapter, protectedPaths)) {
-        removed.push(`${resource.kind}:${resource.id}`);
+  const removeResources = (list: readonly RunResource[]): void => {
+    for (const resource of list) {
+      try {
+        if (removeResource(resource, inventory, adapter, protectedPaths)) {
+          removed.push(`${resource.kind}:${resource.id}`);
+        }
+      } catch (error) {
+        residue.push(
+          `${resource.kind}:${resource.id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
+    }
+  };
+  removeResources(ordered.filter((resource) => !filesystemKinds.has(resource.kind)));
+  let filesystemAllowed = true;
+  if (adapter.prepareRunRootDeletion) {
+    try {
+      adapter.prepareRunRootDeletion({
+        runRoot: inventory.paths.runRoot,
+        runKey: inventory.runKey,
+        protectedPaths,
+      });
     } catch (error) {
+      filesystemAllowed = false;
       residue.push(
-        `${resource.kind}:${resource.id}: ${error instanceof Error ? error.message : String(error)}`,
+        `rootless-bind:${inventory.paths.runRoot}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+  if (filesystemAllowed) {
+    removeResources(ordered.filter((resource) => filesystemKinds.has(resource.kind)));
   }
   for (const resource of resources) {
     let present = false;
@@ -1931,7 +1965,7 @@ export function cleanupInventoryResources(options: CleanupRunOptions): CleanupRe
       residue.push(`residu-tidak-tercatat:${key}`);
     }
   }
-  if (existsSync(inventory.paths.runRoot)) {
+  if (filesystemAllowed && existsSync(inventory.paths.runRoot)) {
     if (conflictsWithProtectedPath(inventory.paths.runRoot, protectedPaths)) {
       residue.push(`runRoot-terlindungi:${inventory.paths.runRoot}`);
     } else {
@@ -2855,6 +2889,155 @@ export interface DockerCleanupAdapterOptions {
     ((kind: ResourceKind, id: string, metadata?: Record<string, unknown>) => boolean) | undefined;
 }
 
+const ROOTLESS_CLEANUP_IMAGE =
+  "postgres@sha256:589f3b24f30e60a2b33f79543ed51c8f897589bcde5c59f4dc0e814551eeeb0f";
+
+function commandFailure(result: CommandResult): string {
+  const detail = (result.stderr || result.stdout || "gagal").trim().slice(-500);
+  return `${detail || "gagal"} (kode ${String(result.status ?? "unknown")}${result.error ? `: ${result.error}` : ""})`;
+}
+
+function hasMountAtOrUnder(runRoot: string): boolean {
+  if (process.platform !== "linux") return false;
+  let raw: string;
+  try {
+    raw = readFileSync("/proc/self/mountinfo", "utf8");
+  } catch {
+    throw new RuntimeError("Mountinfo host tidak dapat dibaca untuk verifikasi cleanup");
+  }
+  for (const line of raw.split(/\r?\n/)) {
+    const fields = line.trim().split(" ");
+    const mountPointRaw = fields[4];
+    if (!mountPointRaw) continue;
+    const mountPoint = mountPointRaw
+      .replace(/\\040/g, " ")
+      .replace(/\\011/g, "\t")
+      .replace(/\\012/g, "\n")
+      .replace(/\\134/g, "\\");
+    if (mountPoint === runRoot || pathInside(runRoot, mountPoint)) return true;
+  }
+  return false;
+}
+
+export function cleanupRootlessBindMounts(options: {
+  runner: CommandRunner;
+  runRoot: string;
+  runKey: string;
+  protectedPaths: readonly string[];
+}): void {
+  if (!/^[1-9][0-9]*-[1-9][0-9]*$/.test(options.runKey)) {
+    throw new RuntimeError("runKey cleanup rootless tidak valid");
+  }
+  const runRoot = path.resolve(options.runRoot);
+  if (!path.isAbsolute(options.runRoot) || !existsSync(runRoot)) return;
+  if (conflictsWithProtectedPath(runRoot, [...options.protectedPaths])) {
+    throw new RuntimeError("Run root bersinggungan dengan path terlindungi");
+  }
+  const rootStat = lstatSync(runRoot);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new RuntimeError("Run root cleanup harus direktori reguler tanpa symlink");
+  }
+  if (realpathSync(runRoot) !== runRoot) {
+    throw new RuntimeError("Run root cleanup tidak boleh melewati symlink");
+  }
+  if (hasMountAtOrUnder(runRoot)) {
+    throw new RuntimeError("Terdapat mount di bawah run root cleanup");
+  }
+  const relativeTargets = [
+    "ai-plane-home/data/firecrawl-postgres",
+    `ai-plane-home/data/index-slots/${options.runKey}/postgres`,
+    `ai-plane-home/data/index-slots/${options.runKey}/lightrag`,
+    "ai-plane-home/data/mineru-api",
+  ].filter((relative) => {
+    const target = path.join(runRoot, relative);
+    if (!existsSync(target) && !lstatIfPresent(target)) return false;
+    const stat = lstatIfPresent(target);
+    if (!stat) return false;
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new RuntimeError(`Target cleanup rootless tidak aman: ${relative}`);
+    }
+    if (realpathSync(target) !== target || !pathInside(runRoot, target)) {
+      throw new RuntimeError(`Target cleanup rootless keluar dari run root: ${relative}`);
+    }
+    if (conflictsWithProtectedPath(target, [...options.protectedPaths])) {
+      throw new RuntimeError(`Target cleanup rootless terlindungi: ${relative}`);
+    }
+    return true;
+  });
+  if (relativeTargets.length === 0) return;
+
+  const docker = (args: string[], timeoutMs = 30_000): CommandResult =>
+    options.runner.run("docker", args, { timeoutMs });
+  const info = docker(["info", "--format", "{{json .SecurityOptions}}"]);
+  if (info.status !== 0 || !info.stdout.includes("name=rootless")) {
+    throw new RuntimeError(
+      `Docker cleanup rootless tidak dapat diverifikasi: ${commandFailure(info)}`,
+    );
+  }
+  const running = docker(["ps", "-q"]);
+  if (running.status !== 0) {
+    throw new RuntimeError(`Daftar container aktif gagal dibaca: ${commandFailure(running)}`);
+  }
+  if (running.stdout.trim().length > 0) {
+    throw new RuntimeError("Container rootless masih aktif sehingga cleanup dibatalkan");
+  }
+  const image = docker(["image", "inspect", ROOTLESS_CLEANUP_IMAGE]);
+  if (image.status !== 0) {
+    throw new RuntimeError(`Image helper cleanup tidak tersedia: ${commandFailure(image)}`);
+  }
+  const helper = docker(
+    [
+      "run",
+      "--rm",
+      "--pull=never",
+      "--network",
+      "none",
+      "--read-only",
+      "--user",
+      "0:0",
+      "--no-healthcheck",
+      "--security-opt",
+      "no-new-privileges=true",
+      "--cap-drop",
+      "ALL",
+      "--cap-add",
+      "DAC_OVERRIDE",
+      "--cap-add",
+      "FOWNER",
+      "--mount",
+      `type=bind,src=${runRoot},dst=/var/lib/postgresql/data,bind-recursive=disabled,bind-propagation=rprivate`,
+      "--workdir",
+      "/var/lib/postgresql/data",
+      "--entrypoint",
+      "/bin/sh",
+      ROOTLESS_CLEANUP_IMAGE,
+      "-eu",
+      "-c",
+      'rm -rf -- "$@"; for p do test ! -e "$p" && test ! -L "$p" || exit 1; done',
+      "cleanup",
+      ...relativeTargets,
+    ],
+    130_000,
+  );
+  if (helper.status !== 0) {
+    throw new RuntimeError(`Helper cleanup rootless gagal: ${commandFailure(helper)}`);
+  }
+  for (const relative of relativeTargets) {
+    const target = path.join(runRoot, relative);
+    if (existsSync(target) || lstatIfPresent(target)) {
+      throw new RuntimeError(`Target cleanup rootless masih tersisa: ${relative}`);
+    }
+  }
+}
+
+function lstatIfPresent(target: string): ReturnType<typeof lstatSync> | null {
+  try {
+    return lstatSync(target);
+  } catch {
+    return null;
+  }
+}
+
 export function createDockerCleanupAdapter(
   options: DockerCleanupAdapterOptions = {},
 ): CleanupAdapter {
@@ -2868,6 +3051,14 @@ export function createDockerCleanupAdapter(
     return result.status === 0;
   };
   return {
+    prepareRunRootDeletion: (input) => {
+      cleanupRootlessBindMounts({
+        runner,
+        runRoot: input.runRoot,
+        runKey: input.runKey,
+        protectedPaths: input.protectedPaths,
+      });
+    },
     removeComposeProject: (name, metadata) => {
       const files = isUnknownArray(metadata?.["files"])
         ? metadata["files"].filter((item): item is string => typeof item === "string")
