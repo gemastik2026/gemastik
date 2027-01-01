@@ -1162,6 +1162,76 @@ void test("Preflight GPU menunggu terbatas dan memverifikasi identitas", () => {
   );
 });
 
+void test("Hook cleanup rootless berjalan setelah resource Docker dan gagal tertutup", () => {
+  withTemp("ephemeral-rootless-hook-", (root) => {
+    const stateRoot = path.join(root, "state");
+    const workRoot = path.join(root, "runs");
+    const order: string[] = [];
+    const started = startRun({
+      stateRoot,
+      workRoot,
+      runId: "501",
+      runAttempt: 1,
+      sha: SHA_A,
+      backend: {
+        provision(context) {
+          context.registerResource("composeProject", "gemastik-501-1");
+        },
+      },
+    });
+    const inventory = loadRunInventory(stateRoot, started.identity.runKey);
+    assert.ok(inventory);
+    const cleanup = cleanupInventoryResources({
+      inventory,
+      protectedPaths: [],
+      adapter: {
+        removeComposeProject: () => {
+          order.push("compose");
+          return true;
+        },
+        resourceExists: () => false,
+        listRunResources: () => [],
+        prepareRunRootDeletion: () => {
+          order.push("hook");
+        },
+      },
+    });
+    assert.equal(cleanup.ok, true);
+    assert.deepEqual(order, ["compose", "hook"]);
+    assert.equal(existsSync(started.paths.runRoot), false);
+    releaseHostLock(started.hostLock);
+  });
+  withTemp("ephemeral-rootless-hook-fail-", (root) => {
+    const stateRoot = path.join(root, "state");
+    const workRoot = path.join(root, "runs");
+    const started = startRun({
+      stateRoot,
+      workRoot,
+      runId: "502",
+      runAttempt: 1,
+      sha: SHA_A,
+      backend: { provision() {} },
+    });
+    const inventory = loadRunInventory(stateRoot, started.identity.runKey);
+    assert.ok(inventory);
+    const cleanup = cleanupInventoryResources({
+      inventory,
+      protectedPaths: [],
+      adapter: {
+        resourceExists: () => false,
+        listRunResources: () => [],
+        prepareRunRootDeletion: () => {
+          throw new Error("helper gagal");
+        },
+      },
+    });
+    assert.equal(cleanup.ok, false);
+    assert.ok(cleanup.residue.some((entry) => entry.startsWith("rootless-bind:")));
+    assert.equal(existsSync(started.paths.runRoot), true);
+    releaseHostLock(started.hostLock);
+  });
+});
+
 void test("Cleanup idempoten menghapus hanya resource run, menjaga path terlindungi, dan menandatangani bukti", () => {
   withTemp("ephemeral-cleanup-", (root) => {
     const stateRoot = path.join(root, "state");
