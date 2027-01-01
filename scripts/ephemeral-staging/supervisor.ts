@@ -1,4 +1,12 @@
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -1109,6 +1117,52 @@ export const TRUSTED_STAGING_SUITE_TIMEOUT_MS = 160 * 60 * 1000;
 const FORBIDDEN_SUITE_EXTRA_ENV_KEY =
   /(?:PRIVATE_KEY|SSH|HMAC|SIGNING|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|AUTH|RUNNER_TRACKING_ID|RUNNER_TEMP|RUNNER_NAME|GITHUB_ACTIONS|GEMASTIK_JIT_RECEIVER_VM)/i;
 
+const DEFAULT_SUITE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+export function resolveSuiteRuntimePath(options: {
+  execPath: string;
+  inheritedPath: string;
+  pythonVenvBin: string | null;
+  platform?: NodeJS.Platform | undefined;
+}): { ok: true; path: string } | { ok: false; error: string } {
+  const platform = options.platform ?? process.platform;
+  const nodeDir = path.dirname(options.execPath);
+  const nodeName = platform === "win32" ? "node.exe" : "node";
+  const npmName = platform === "win32" ? "npm.cmd" : "npm";
+  const nodeCommand = path.join(nodeDir, nodeName);
+  const npmCommand = path.join(nodeDir, npmName);
+  try {
+    const nodeStat = statSync(nodeCommand);
+    if (!nodeStat.isFile()) {
+      return { ok: false, error: `Node suite bukan berkas reguler: ${nodeCommand}` };
+    }
+    if (platform !== "win32") accessSync(nodeCommand, constants.X_OK);
+    if (realpathSync(nodeCommand) !== realpathSync(options.execPath)) {
+      return { ok: false, error: `Node suite tidak menunjuk process.execPath: ${nodeCommand}` };
+    }
+    const npmStat = statSync(npmCommand);
+    if (!npmStat.isFile()) {
+      return { ok: false, error: `npm suite bukan berkas reguler: ${npmCommand}` };
+    }
+    if (platform !== "win32") accessSync(npmCommand, constants.X_OK);
+  } catch (error) {
+    return {
+      ok: false,
+      error: `Toolchain Node/npm suite tidak dapat diverifikasi: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
+  const inherited = (options.inheritedPath.trim() || DEFAULT_SUITE_PATH)
+    .split(path.delimiter)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0 && path.isAbsolute(entry));
+  const entries = [nodeDir];
+  if (options.pythonVenvBin !== null) entries.push(options.pythonVenvBin);
+  entries.push(...inherited);
+  return { ok: true, path: [...new Set(entries)].join(path.delimiter) };
+}
+
 export interface TrustedStagingSuiteOptions {
   runner: CommandRunner;
   controllerRoot: string;
@@ -1189,18 +1243,23 @@ export function runTrustedStagingSuite(options: TrustedStagingSuiteOptions): Sup
   const tmpDir = path.join(runRoot, "tmp");
   const npmCacheDir = path.join(runRoot, "cache", "npm");
   const playwrightCacheDir = path.join(runRoot, "cache", "playwright");
-  const inheritedPath =
-    process.env["PATH"]?.trim() || "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+  const inheritedPath = process.env["PATH"]?.trim() ?? "";
   const pythonVenvBin = path.join(homedir(), ".gemastik", "venv", "bin");
-  const suitePath =
-    process.platform === "linux" &&
-    existsSync(pythonVenvBin) &&
-    !inheritedPath.split(":").includes(pythonVenvBin)
-      ? `${pythonVenvBin}:${inheritedPath}`
-      : inheritedPath;
+  const resolvedPath = resolveSuiteRuntimePath({
+    execPath: process.execPath,
+    inheritedPath,
+    pythonVenvBin: process.platform === "linux" && existsSync(pythonVenvBin) ? pythonVenvBin : null,
+  });
+  if (!resolvedPath.ok) {
+    return {
+      checks: [{ name: "staging-suite", result: "failure" }],
+      error: `Toolchain suite staging tidak valid: ${resolvedPath.error}`,
+    };
+  }
+  const suitePath = resolvedPath.path;
   const env: Record<string, string> = {
-    PATH: suitePath,
     ...extraEnv,
+    PATH: suitePath,
     HOME: homeDir,
     TMPDIR: tmpDir,
     TMP: tmpDir,
