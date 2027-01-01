@@ -50,7 +50,10 @@ const schema = z
       .int()
       .positive()
       .default(60 * 60 * 24 * 7),
-    CITIZEN_COOKIE_NAME: z.string().min(1).optional(),
+    CITIZEN_COOKIE_NAME: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().min(1).optional(),
+    ),
     CITIZEN_SESSION_TTL_SECONDS: z.coerce
       .number()
       .int()
