@@ -122,6 +122,20 @@ function persistStagingDiagnostics(options: {
       });
       atomicWriteFile(safeJoin(destination, name), sanitized, { mode: 0o600 });
     }
+    const e2eFiles = [
+      ["report.json", "e2e-report.json"],
+      ["playwright.json", "e2e-playwright.json"],
+      ["state.json", "e2e-state.json"],
+    ] as const;
+    for (const [sourceName, destName] of e2eFiles) {
+      const file = path.join(options.sourceRunRoot, "evidence", "e2e", sourceName);
+      if (!existsSync(file)) continue;
+      const sanitized = sanitizeDiagnosticText(readFileSync(file, "utf8"), {
+        secrets: options.secrets,
+        maxLength: 256 * 1024,
+      });
+      atomicWriteFile(safeJoin(destination, destName), sanitized, { mode: 0o600 });
+    }
   } catch {
     void 0;
   }

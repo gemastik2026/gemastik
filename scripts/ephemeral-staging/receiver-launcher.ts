@@ -25,7 +25,11 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import type { BrokerLauncherAdapter, BrokerLauncherLaunchInput } from "./broker-adapters.ts";
 import { BrokerError } from "./broker-request.ts";
-import { buildEgressGuestfwdCommand, loadPreviewEgressAllowlist } from "./preview-egress.ts";
+import {
+  buildEgressGuestfwdCommand,
+  loadPreviewEgressAllowlist,
+  stopRegisteredEgressProxies,
+} from "./preview-egress.ts";
 import type { PreviewEgressAllowlist, PreviewEgressRule } from "./preview-egress.ts";
 import { validateJitReceiverVmSpec } from "./isolation.ts";
 import type { JitReceiverVmSpec, ReceiverVmHandle, ValidationResult } from "./isolation.ts";
@@ -1890,6 +1894,14 @@ export function createReceiverLauncherAdapter(
               errors: [terminated.error ?? "QEMU penerima tidak berhenti"],
             };
           }
+        }
+        try {
+          await stopRegisteredEgressProxies(path.join(runDir, "egress-pids"));
+        } catch (error) {
+          return {
+            ok: false,
+            errors: [`Gagal menghentikan proxy egress penerima: ${errorMessage(error)}`],
+          };
         }
         try {
           resourceControl.release(metadata.cgroupPath);
