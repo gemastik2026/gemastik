@@ -2,6 +2,7 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
+  linkSync,
   lstatSync,
   openSync,
   readSync,
@@ -521,6 +522,37 @@ function copyBlobVerified(
   renameSync(temporary, destination);
 }
 
+function materializeBlob(options: {
+  source: string;
+  destination: string;
+  expectedSha: string;
+  expectedSize: number;
+}): void {
+  const stat = lstatSync(options.source);
+  if (
+    stat.isSymbolicLink() ||
+    !stat.isFile() ||
+    stat.size !== options.expectedSize ||
+    sha256File(options.source) !== options.expectedSha
+  ) {
+    throw new OciBuildCacheIntegrityError(
+      `Blob cache build tidak cocok dengan digest/ukuran: ${options.expectedSha}`,
+    );
+  }
+  ensureDir(path.dirname(options.destination), 0o700);
+  try {
+    linkSync(options.source, options.destination);
+    return;
+  } catch (error) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+    if (!["EXDEV", "EPERM", "EACCES", "ENOTSUP", "ENOSYS"].includes(code)) {
+      throw error;
+    }
+  }
+  copyBlobVerified(options.source, options.destination, options.expectedSha, options.expectedSize);
+}
+
 function verifyAndInstallBlob(options: {
   storeRoot: string;
   source: string;
@@ -806,8 +838,12 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
             for (const file of entry.files) {
               const blob = blobPath(storeRoot, file.sha256);
               const target = safeJoin(destinationDir, ...file.path.split("/"));
-              ensureDir(path.dirname(target), 0o700);
-              copyBlobVerified(blob, target, file.sha256, file.sizeBytes);
+              materializeBlob({
+                source: blob,
+                destination: target,
+                expectedSha: file.sha256,
+                expectedSize: file.sizeBytes,
+              });
             }
           } catch {
             for (const name of readdirSorted(destinationDir)) {
