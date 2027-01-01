@@ -19,12 +19,12 @@ RUN --mount=type=bind,source=requirements.lock,target=/tmp/requirements.lock \
     done \
  && rm -f /tmp/mineru-requirements.lock
 
-FROM dependencies AS runtime
-
 RUN groupadd --system --gid 10001 ai-plane \
  && useradd --system --uid 10001 --gid ai-plane --home-dir /tmp --shell /usr/sbin/nologin ai-plane
 ENV USER=ai-plane LOGNAME=ai-plane
 ENV PATH="/opt/mineru-packages/bin:${PATH}"
+
+FROM dependencies AS runtime
 
 COPY mineru-api.json /etc/mineru/mineru-api.json
 COPY inference_supervisor.py inference_health.py mineru_gpu_check.py /opt/gemastik/

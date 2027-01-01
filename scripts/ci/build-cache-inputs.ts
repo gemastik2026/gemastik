@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   isRecord,
@@ -27,6 +27,10 @@ export interface BuildCacheInputs {
 
 export interface ResolvedBuildCacheInputs extends BuildCacheInputs {
   key: string;
+  cacheStage?: "dependencies" | "runtime" | undefined;
+  dependencyKey?: string | undefined;
+  runtimeFamilyKey?: string | undefined;
+  runtimeExactKey?: string | undefined;
 }
 
 export interface ResolveBuildCacheInputsOptions {
@@ -41,36 +45,47 @@ export interface ResolveBuildCacheInputsOptions {
 interface DockerfileStage {
   image: string;
   name: string | null;
+  instructions: string[];
 }
 
 function parseDockerfileStages(source: string): DockerfileStage[] {
   const stages: DockerfileStage[] = [];
   const lines = source.split(/\r?\n/);
+  let current: DockerfileStage | null = null;
   for (let index = 0; index < lines.length; index += 1) {
     let line = lines[index]?.trim() ?? "";
     while (line.endsWith("\\") && index + 1 < lines.length) {
       index += 1;
       line = `${line.slice(0, -1).trim()} ${lines[index]?.trim() ?? ""}`;
     }
-    if (!/^FROM\s+/i.test(line)) continue;
-    const match = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+([A-Za-z0-9_.-]+))?\s*$/i.exec(
-      line,
-    );
-    if (!match?.[1]) throw new Error(`Instruksi FROM tidak valid: ${line}`);
-    stages.push({ image: match[1], name: match[2]?.toLowerCase() ?? null });
+    if (!line || line.startsWith("#")) continue;
+    if (/^FROM\s+/i.test(line)) {
+      const match = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+([A-Za-z0-9_.-]+))?\s*$/i.exec(
+        line,
+      );
+      if (!match?.[1]) throw new Error(`Instruksi FROM tidak valid: ${line}`);
+      current = {
+        image: match[1],
+        name: match[2]?.toLowerCase() ?? null,
+        instructions: [],
+      };
+      stages.push(current);
+      continue;
+    }
+    if (current) current.instructions.push(line);
   }
   if (stages.length === 0) throw new Error("Dockerfile tidak memiliki instruksi FROM");
   return stages;
 }
 
-function resolveBaseImageReference(source: string, target: string): string {
-  const stages = parseDockerfileStages(source);
+function resolveStageChain(stages: DockerfileStage[], target: string): DockerfileStage[] {
   const wanted = target.trim().toLowerCase();
   const initial =
     wanted !== "" && wanted !== "final"
       ? stages.find((stage) => stage.name === wanted)
       : stages.at(-1);
   if (!initial) throw new Error(`Tahap Dockerfile tidak ditemukan: ${target}`);
+  const chain: DockerfileStage[] = [initial];
   let current = initial;
   const visited = new Set<DockerfileStage>();
   for (;;) {
@@ -81,14 +96,58 @@ function resolveBaseImageReference(source: string, target: string): string {
     if (stageReference) {
       if (visited.has(stageReference)) throw new Error("Rantai tahap Dockerfile tidak valid");
       visited.add(stageReference);
+      chain.push(stageReference);
       current = stageReference;
       continue;
     }
     if (!/^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$/.test(image)) {
       throw new Error(`Base image wajib memakai tag spesifik dan digest sha256: ${image}`);
     }
-    return image;
+    return chain;
   }
+}
+
+export function resolveBaseImageReference(source: string, target: string): string {
+  const stages = parseDockerfileStages(source);
+  const chain = resolveStageChain(stages, target);
+  const base = chain.at(-1);
+  if (!base) throw new Error(`Tahap Dockerfile tidak ditemukan: ${target}`);
+  return base.image;
+}
+
+function recipeInstructions(stage: DockerfileStage): string[] {
+  return stage.instructions.filter((line) => !/^ARG\s+AI_PLANE_RELEASE_SHA(?:=.*)?$/i.test(line));
+}
+
+function copySourceHashes(
+  stage: DockerfileStage,
+  contextDir: string,
+): Array<{ path: string; sha256: string }> {
+  const result: Array<{ path: string; sha256: string }> = [];
+  const context = realpathSync(contextDir);
+  for (const instruction of stage.instructions) {
+    if (!/^(?:COPY|ADD)\s+/i.test(instruction) || /--from=/i.test(instruction)) continue;
+    const tokens = instruction
+      .replace(/^(?:COPY|ADD)\s+/i, "")
+      .split(/\s+/)
+      .filter((token) => token.length > 0 && !token.startsWith("--"));
+    const sources = tokens.slice(0, -1);
+    for (const sourceValue of sources) {
+      const cleaned = sourceValue.replace(/^\.\//, "");
+      if (!cleaned || /[*?[\]{}]/.test(cleaned) || cleaned.startsWith("/")) continue;
+      const absolute = path.resolve(context, normalizeRelativePath(cleaned));
+      if (!existsSync(absolute)) continue;
+      const resolved = realpathSync(absolute);
+      normalizeRelativePath(path.relative(context, resolved));
+      const stat = statSync(resolved);
+      if (!stat.isFile()) continue;
+      result.push({
+        path: cleaned.replace(/\\/g, "/"),
+        sha256: sha256File(resolved),
+      });
+    }
+  }
+  return result.sort((left, right) => left.path.localeCompare(right.path));
 }
 
 function canonicalArgs(args: Record<string, unknown> | undefined): Record<string, string> {
@@ -169,6 +228,9 @@ export function resolveBuildCacheInputs(
   const lockCandidates: string[] = [];
   const dockerfileDir = path.dirname(path.join(root, dockerfileRelative));
   const localRequirements = path.join(dockerfileDir, "requirements.lock");
+  if (/requirements\.lock/.test(dockerfileSource) && !existsSync(localRequirements)) {
+    throw new Error(`Lock dependensi wajib tersedia: ${path.relative(root, localRequirements)}`);
+  }
   if (existsSync(localRequirements)) {
     lockCandidates.push(path.relative(root, localRequirements).replace(/\\/g, "/"));
   }
@@ -192,12 +254,72 @@ export function resolveBuildCacheInputs(
     lockFiles,
     modelLockSha256,
   };
+  const stages = parseDockerfileStages(dockerfileSource);
+  const chain = resolveStageChain(stages, target);
+  const targetStage = chain[0];
+  const dependencyStage =
+    targetStage?.name === "dependencies"
+      ? targetStage
+      : chain.find((stage) => stage.name === "dependencies");
+  if (!targetStage || !dependencyStage) {
+    return {
+      ...inputs,
+      key: buildCacheKey(inputs),
+    };
+  }
+  const canonical = canonicalArgs(options.args);
+  const dependencyInputs = {
+    schemaVersion: SCHEMA_VERSION,
+    kind: "dependencies",
+    dockerfile: dockerfileRelative,
+    platform: options.platform,
+    baseImage,
+    builderVersion,
+    args: canonical,
+    lockFiles: lockFiles.filter((file) => file.path !== "package-lock.json"),
+    recipeSha256: sha256Text(JSON.stringify(recipeInstructions(dependencyStage))),
+  };
+  const dependencyKey = buildCacheKey(dependencyInputs);
+  if (targetStage === dependencyStage) {
+    return {
+      ...inputs,
+      key: dependencyKey,
+      cacheStage: "dependencies",
+      dependencyKey,
+    };
+  }
+  const runtimeRecipeSha256 = sha256Text(JSON.stringify(recipeInstructions(targetStage)));
+  const runtimeFamilyKey = buildCacheKey({
+    schemaVersion: SCHEMA_VERSION,
+    kind: "runtime-family",
+    dependencyKey,
+    dockerfile: dockerfileRelative,
+    target,
+    platform: options.platform,
+    builderVersion,
+    runtimeRecipeSha256,
+  });
+  const runtimeExactKey = buildCacheKey({
+    schemaVersion: SCHEMA_VERSION,
+    kind: "runtime-exact",
+    dependencyKey,
+    dockerfile: dockerfileRelative,
+    target,
+    platform: options.platform,
+    builderVersion,
+    runtimeRecipeSha256,
+    copyFiles: copySourceHashes(targetStage, dockerfileDir),
+  });
   return {
     ...inputs,
-    key: buildCacheKey(inputs),
+    key: runtimeExactKey,
+    cacheStage: "runtime",
+    dependencyKey,
+    runtimeFamilyKey,
+    runtimeExactKey,
   };
 }
 
-export function buildCacheKey(inputs: BuildCacheInputs): string {
+export function buildCacheKey(inputs: unknown): string {
   return stableDigest(inputs);
 }

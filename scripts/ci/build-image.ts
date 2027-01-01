@@ -5,8 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { writeBuildCacheMetadata } from "../ephemeral-staging/cache.ts";
 import { sha256File } from "../ephemeral-staging/util.ts";
-import { resolveBuildCacheInputs } from "./build-cache-inputs.ts";
-import { resolveBaseImageReference, validateBaseImageReference } from "./trivy-policy.ts";
+import { resolveBaseImageReference, resolveBuildCacheInputs } from "./build-cache-inputs.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,6 +61,32 @@ const TEST_BUILD_ARG_KEY =
   /(?:^|_)(?:TEST|TESTING|E2E|PLAYWRIGHT|VITEST|PYTEST|MOCK|FIXTURE)(?:_|$)/i;
 const SECRET_VALUE_PATTERN =
   /-----BEGIN [A-Z ]+PRIVATE KEY-----|\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,})\b/;
+
+const BASE_TAG_PATTERN = /^v?\d+\.\d+(?:\.\d+)?(?:[-._][A-Za-z0-9._-]+)?$/;
+const BASE_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
+
+function validateBaseImageReference(reference: unknown): string[] {
+  if (typeof reference !== "string" || reference.length === 0) {
+    return ["Base image wajib diisi"];
+  }
+  const at = reference.lastIndexOf("@");
+  if (at <= 0) return ["Base image wajib memakai digest sha256"];
+  const nameTag = reference.slice(0, at);
+  const digest = reference.slice(at + 1);
+  if (!BASE_DIGEST_PATTERN.test(digest)) {
+    return ["Digest base image harus sha256 dengan 64 digit heksadesimal"];
+  }
+  const colon = nameTag.lastIndexOf(":");
+  if (colon <= nameTag.lastIndexOf("/")) {
+    return ["Base image wajib memakai tag versi spesifik"];
+  }
+  const name = nameTag.slice(0, colon);
+  const tag = nameTag.slice(colon + 1);
+  if (!name || !BASE_TAG_PATTERN.test(tag) || tag.toLowerCase() === "latest") {
+    return ["Base image wajib memakai tag versi stabil yang spesifik"];
+  }
+  return [];
+}
 
 export function normalizeCacheBackend(value: string): CacheBackend {
   const normalized = CACHE_BACKEND_ALIASES[value.trim().toLowerCase()];
@@ -404,6 +429,10 @@ function writeMetadataForBuild(options: {
         platform: cacheInput.platform,
         baseImage: cacheInput.baseImage,
         builderVersion: cacheInput.builderVersion,
+        ...(cacheInput.cacheStage ? { stage: cacheInput.cacheStage } : {}),
+        ...(cacheInput.dependencyKey ? { dependencyKey: cacheInput.dependencyKey } : {}),
+        ...(cacheInput.runtimeFamilyKey ? { runtimeFamilyKey: cacheInput.runtimeFamilyKey } : {}),
+        ...(cacheInput.runtimeExactKey ? { runtimeExactKey: cacheInput.runtimeExactKey } : {}),
       },
     },
     ...(options.status === "success" &&

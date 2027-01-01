@@ -38,7 +38,10 @@ import {
   DEFAULT_BUILD_CACHE_BUILDER_VERSION,
   resolveBuildCacheInputs,
 } from "../../../scripts/ci/build-cache-inputs.ts";
-import { openOciBuildCache } from "../../../scripts/ephemeral-staging/oci-build-cache.ts";
+import {
+  openOciBuildCache,
+  validateOciCacheExport,
+} from "../../../scripts/ephemeral-staging/oci-build-cache.ts";
 import type { OciBuildCache } from "../../../scripts/ephemeral-staging/oci-build-cache.ts";
 
 const TRUSTED_CONTROLLER_FILES = [
@@ -2191,13 +2194,190 @@ async function main(): Promise<void> {
         : null;
     const cacheLeases: string[] = [];
     const importedCache: Array<Record<string, unknown>> = [];
-    if (mode !== "cold") {
-      if (ociCache === null || importedCache.length > 0) {
-        buildArgs.push("--cache-to", "false");
+    const candidateDependencyKey =
+      cacheInputs !== null && cacheInputs.cacheStage === "runtime"
+        ? (cacheInputs.dependencyKey ?? null)
+        : null;
+    const splitRuntime = ociCache !== null && candidateDependencyKey !== null;
+    const dependencyKey = splitRuntime ? candidateDependencyKey : null;
+    const buildDependencyStage = (): string | null => {
+      if (ociCache === null || cacheInputs === null || dependencyKey === null) return null;
+      const dependencySlug = sanitizeSlug(`${slug}-dependencies`);
+      const dependencyTag = `gemastik-ci-${dependencySlug}:${runKey}-${candidateSha}`;
+      const dependencyMetadata = join(
+        evidenceDir,
+        `build-metadata-${sanitizeSlug(dependencySlug)}.json`,
+      );
+      const dependencyMatrix = {
+        ...entry,
+        id: `${dockerfile}|dependencies|${platform}`,
+        slug: dependencySlug,
+        target: "dependencies",
+        services: "",
+      };
+      const dependencyArgs = [
+        controllerFile("scripts/ci/strict.ts"),
+        "node",
+        controllerFile("scripts/ci/build-image.ts"),
+        "--matrix-json",
+        JSON.stringify(dependencyMatrix),
+        "--tag",
+        dependencyTag,
+        "--sha",
+        candidateSha,
+        "--cache-backend",
+        "buildkit",
+        "--metadata-output",
+        dependencyMetadata,
+        "--run-id",
+        runId,
+        "--run-attempt",
+        runAttempt,
+        "--cache-dir",
+        cacheDir,
+      ];
+      if (builder) {
+        dependencyArgs.push(
+          "--builder",
+          builder,
+          "--builder-version",
+          DEFAULT_BUILD_CACHE_BUILDER_VERSION,
+        );
       }
+      let dependencyImportDirectory: string | null = null;
+      const dependencyImport = join(runRoot, "cache-overlay", "build", "imports", dependencySlug);
+      try {
+        const materialized = ociCache.materialize({
+          scope: { kind: "shared" },
+          compatibilityKey: dependencyKey,
+          stage: "dependencies",
+          runId: runKey,
+          destinationDir: dependencyImport,
+        });
+        if (materialized !== null) {
+          cacheLeases.push(materialized.leaseId);
+          importedCache.push({
+            scope: materialized.scope,
+            stage: "dependencies",
+            entryId: materialized.entryId,
+            manifestDigest: materialized.manifestDigest,
+          });
+          buildArgs.push("--cache-from-dir", materialized.directory);
+          dependencyImportDirectory = materialized.directory;
+          cacheEvidence.push({
+            targetId,
+            stage: "dependencies",
+            compatibilityKey: dependencyKey,
+            importedEntryId: materialized.entryId,
+            reused: true,
+          });
+        }
+      } catch (error) {
+        cacheEvidence.push({
+          targetId,
+          stage: "dependencies",
+          compatibilityKey: dependencyKey,
+          importError: error instanceof Error ? error.message : String(error),
+        });
+      }
+      if (dependencyImportDirectory !== null) return dependencyImportDirectory;
+      run(node, dependencyArgs, {
+        cwd: candidateDir,
+        env: baseEnv,
+        label: `build dependencies ${targetId}`,
+      });
+      const metadataRaw: unknown = parseJson(
+        readFileSync(dependencyMetadata, "utf8"),
+        `metadata build dependencies ${targetId}`,
+      );
+      if (!isRecord(metadataRaw) || metadataRaw["status"] !== "success") {
+        throw new Error("Metadata build tahap dependensi tidak sukses");
+      }
+      const provenanceRaw = metadataRaw["provenance"];
+      const exportRaw = metadataRaw["cacheExport"];
+      if (!isRecord(provenanceRaw) || !isRecord(exportRaw)) {
+        throw new Error("Metadata build tahap dependensi tidak memuat ekspor cache");
+      }
+      const provenanceTarget = provenanceRaw["target"];
+      if (
+        provenanceRaw["sha"] !== candidateSha ||
+        provenanceRaw["runId"] !== runId ||
+        provenanceRaw["runAttempt"] !== runAttempt ||
+        !isRecord(provenanceTarget) ||
+        provenanceTarget["id"] !== `${dockerfile}#dependencies` ||
+        provenanceTarget["platform"] !== platform
+      ) {
+        throw new Error("Provenance metadata build tahap dependensi tidak cocok");
+      }
+      const exportDirectory = exportRaw["directory"];
+      if (
+        typeof exportDirectory !== "string" ||
+        !isWithin(join(runRoot, "cache-overlay", "build"), exportDirectory)
+      ) {
+        throw new Error("Direktori ekspor cache dependensi keluar dari ruang karantina");
+      }
+      const imageIdResult = run(
+        "docker",
+        ["image", "inspect", "--format", "{{.Id}}", dependencyTag],
+        { cwd: candidateDir, env: baseEnv, label: `image id dependencies ${targetId}` },
+      );
+      const dependencyImageId = imageIdResult.stdout.trim();
+      if (
+        !/^sha256:[0-9a-f]{64}$/.test(dependencyImageId) ||
+        provenanceRaw["imageDigest"] !== dependencyImageId
+      ) {
+        throw new Error(`Image ID tahap dependensi tidak valid untuk ${targetId}`);
+      }
+      validateOciCacheExport(exportDirectory);
+      const published = ociCache.publish({
+        scope: { kind: "shared" },
+        compatibilityKey: dependencyKey,
+        stage: "dependencies",
+        exportDir: exportDirectory,
+        expected: {
+          runId,
+          runAttempt,
+          sha: candidateSha,
+          targetId: `${dockerfile}#dependencies`,
+          platform,
+          imageDigest: dependencyImageId,
+        },
+        provenance: { cacheInput: cacheInputs, stage: "dependencies" },
+      });
+      cacheEvidence.push({
+        targetId,
+        stage: "dependencies",
+        compatibilityKey: dependencyKey,
+        publishedEntryId: published.entry.id,
+        manifestDigest: published.entry.manifestDigest,
+        newBlobBytes: published.newBlobBytes,
+        reusedBlobBytes: published.reusedBlobBytes,
+      });
+      const rematerialized = ociCache.materialize({
+        scope: { kind: "shared" },
+        compatibilityKey: dependencyKey,
+        stage: "dependencies",
+        runId: runKey,
+        destinationDir: dependencyImport,
+      });
+      if (rematerialized === null) {
+        throw new Error("Cache dependensi yang baru diterbitkan tidak dapat dimaterialisasi");
+      }
+      cacheLeases.push(rematerialized.leaseId);
+      importedCache.push({
+        scope: rematerialized.scope,
+        stage: "dependencies",
+        entryId: rematerialized.entryId,
+        manifestDigest: rematerialized.manifestDigest,
+      });
+      buildArgs.push("--cache-from-dir", rematerialized.directory);
+      return rematerialized.directory;
+    };
+    if (mode !== "cold") {
+      if (splitRuntime) buildDependencyStage();
       buildArgs.push("--cache-dir", cacheDir);
     }
-    if (ociCache !== null && cacheInputs !== null) {
+    if (ociCache !== null && cacheInputs !== null && !splitRuntime) {
       const importDirectory = join(
         runRoot,
         "cache-overlay",
@@ -2209,6 +2389,7 @@ async function main(): Promise<void> {
         const materialized = ociCache.materialize({
           scope: { kind: "shared" },
           compatibilityKey: cacheInputs.key,
+          stage: cacheInputs.cacheStage,
           runId: runKey,
           destinationDir: importDirectory,
         });
@@ -2228,6 +2409,9 @@ async function main(): Promise<void> {
           importError: error instanceof Error ? error.message : String(error),
         });
       }
+    }
+    if (mode !== "cold" && (ociCache === null || importedCache.length > 0 || splitRuntime)) {
+      buildArgs.push("--cache-to", "false");
     }
     try {
       run(node, buildArgs, { cwd: candidateDir, env: baseEnv, label: `build ${targetId}` });
@@ -2256,7 +2440,7 @@ async function main(): Promise<void> {
         imported: importedCache,
         reused: true,
       });
-    } else if (ociCache !== null && cacheInputs !== null) {
+    } else if (ociCache !== null && cacheInputs !== null && !splitRuntime) {
       try {
         const metadataRaw: unknown = parseJson(
           readFileSync(metadata, "utf8"),
@@ -2289,9 +2473,11 @@ async function main(): Promise<void> {
         ) {
           throw new Error("Direktori ekspor cache build keluar dari ruang karantina");
         }
+        validateOciCacheExport(exportDirectory);
         const published = ociCache.publish({
           scope: { kind: "shared" },
           compatibilityKey: cacheInputs.key,
+          ...(cacheInputs.cacheStage !== undefined ? { stage: cacheInputs.cacheStage } : {}),
           exportDir: exportDirectory,
           expected: {
             runId,
