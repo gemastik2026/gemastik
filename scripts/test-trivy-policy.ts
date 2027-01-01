@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -12,6 +22,7 @@ import {
   parseBaseImageReference,
   resolveBaseImageReference,
   resolveDockerSocketPath,
+  runTrivyScan,
   validateBaseImageReference,
   validateReportShape,
   type ReportedFinding,
@@ -198,6 +209,83 @@ void test("Socket Docker Trivy mengikuti DOCKER_HOST Unix tanpa membuka TCP", ()
     /Path socket Docker/,
   );
 });
+
+void test(
+  "runTrivyScan mempertahankan ownership direktori report dan cache rootless",
+  { skip: process.platform === "win32" },
+  async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "trivy-scan-"));
+    const previousEnv = {
+      DOCKER_HOST: process.env["DOCKER_HOST"],
+      TRIVY_CACHE_DIR: process.env["TRIVY_CACHE_DIR"],
+      PATH: process.env["PATH"],
+    };
+    const server = createServer();
+    try {
+      const socketPath = path.join(root, "docker.sock");
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(socketPath, resolve);
+      });
+      const fakeBin = path.join(root, "bin");
+      mkdirSync(fakeBin, { recursive: true });
+      const fakeDocker = path.join(fakeBin, "docker");
+      writeFileSync(
+        fakeDocker,
+        [
+          "#!/bin/sh",
+          "prev=''",
+          'for arg in "$@"; do',
+          '  if [ "$prev" = "-v" ]; then',
+          '    case "$arg" in',
+          '      *:/work) dir="${arg%:/work}"; printf \'%s\' \'{"SchemaVersion":2,"ArtifactName":"img","ArtifactType":"container_image","Metadata":{},"Results":[]}\' > "$dir/report.json";;',
+          '      *:/trivy-cache) cdir="${arg%:/trivy-cache}"; printf \'cache\' > "$cdir/cache-marker";;',
+          "    esac",
+          "  fi",
+          '  prev="$arg"',
+          "done",
+          "exit 0",
+          "",
+        ].join("\n"),
+      );
+      chmodSync(fakeDocker, 0o755);
+      const cacheDir = path.join(root, "cache");
+      mkdirSync(cacheDir, { mode: 0o700 });
+      process.env["DOCKER_HOST"] = `unix://${socketPath}`;
+      process.env["TRIVY_CACHE_DIR"] = cacheDir;
+      process.env["PATH"] = `${fakeBin}:${previousEnv.PATH ?? "/usr/bin:/bin"}`;
+      const ids = [process.getuid?.(), process.getgid?.()];
+      const scan = runTrivyScan({ image: IMAGE });
+      const reportDir = path.dirname(scan.reportPath);
+      assert.equal(existsSync(scan.reportPath), true);
+      assert.equal(statSync(reportDir).mode & 0o777, 0o700);
+      assert.equal(statSync(cacheDir).mode & 0o777, 0o700);
+      assert.equal(existsSync(path.join(cacheDir, "cache-marker")), true);
+      if (ids[0] !== undefined && ids[1] !== undefined) {
+        assert.equal(statSync(reportDir).uid, ids[0]);
+        assert.equal(statSync(reportDir).gid, ids[1]);
+        assert.equal(statSync(cacheDir).uid, ids[0]);
+        assert.equal(statSync(cacheDir).gid, ids[1]);
+      }
+      assert.match(readFileSync(scan.reportPath, "utf8"), /"SchemaVersion":2/);
+      scan.cleanup();
+      assert.equal(existsSync(reportDir), false);
+    } finally {
+      if (previousEnv.DOCKER_HOST === undefined) delete process.env["DOCKER_HOST"];
+      else process.env["DOCKER_HOST"] = previousEnv.DOCKER_HOST;
+      if (previousEnv.TRIVY_CACHE_DIR === undefined) delete process.env["TRIVY_CACHE_DIR"];
+      else process.env["TRIVY_CACHE_DIR"] = previousEnv.TRIVY_CACHE_DIR;
+      if (previousEnv.PATH === undefined) delete process.env["PATH"];
+      else process.env["PATH"] = previousEnv.PATH;
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 for (const status of ["affected", "will_not_fix", "fix_deferred"]) {
   void test("kerentanan tanpa perbaikan dilaporkan untuk " + status, () => {
