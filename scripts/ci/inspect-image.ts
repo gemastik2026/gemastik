@@ -1,12 +1,12 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { lstatSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Readable } from "node:stream";
-import { readInventoryFile, registerResource } from "../ephemeral-staging/runtime.ts";
+import { registerResource } from "../ephemeral-staging/runtime.ts";
 
 export interface InspectImageOptions {
   requireNonRoot?: boolean | undefined;
@@ -290,24 +290,94 @@ function resolveInspectionInventoryContext(
   if (inventoryFile !== expectedInventory) {
     throw new Error("Path inventaris inspeksi image tidak sesuai run");
   }
-  const stat = lstatSync(inventoryFile);
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    throw new Error("Inventaris inspeksi image harus berkas reguler tanpa symlink");
+  const inventory = readValidatedInventorySnapshot(inventoryFile, {
+    runKey,
+    candidateSha,
+    runRoot,
+  });
+  if (inventory.runKey !== runKey) {
+    throw new Error("Isi inventaris inspeksi image tidak cocok dengan identitas run");
+  }
+  return { stateRoot, inventoryFile, runKey, candidateSha, runRoot };
+}
+
+interface MinimalInventorySnapshot {
+  runKey: string;
+  sha: string;
+  status: string;
+  paths: { inventoryFile: string; runRoot: string };
+  resources: Array<{ kind: string; id: string }>;
+}
+
+function readValidatedInventorySnapshot(
+  inventoryFile: string,
+  expected: { runKey?: string; candidateSha?: string; runRoot?: string },
+): MinimalInventorySnapshot {
+  let fd: number | undefined;
+  let text: string;
+  try {
+    fd = openSync(inventoryFile, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) {
+      throw new Error("Inventaris inspeksi image harus berkas reguler tanpa symlink");
+    }
+    if (stat.size > 16 * 1024 * 1024) {
+      throw new Error("Inventaris inspeksi image terlalu besar");
+    }
+    text = readFileSync(fd, "utf8");
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
   if (realpathSync(inventoryFile) !== inventoryFile) {
     throw new Error("Inventaris inspeksi image tidak boleh melewati symlink");
   }
-  const inventory = readInventoryFile(inventoryFile);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error("Inventaris inspeksi image tidak valid");
+  }
+  if (!isRecord(raw)) throw new Error("Inventaris inspeksi image tidak valid");
+  const pathsRaw = raw["paths"];
+  const resourcesRaw = raw["resources"];
   if (
-    inventory.runKey !== runKey ||
-    inventory.sha !== candidateSha ||
-    path.resolve(inventory.paths.inventoryFile) !== inventoryFile ||
-    path.resolve(inventory.paths.runRoot) !== runRoot ||
-    (inventory.status !== "ready" && inventory.status !== "active")
+    typeof raw["runKey"] !== "string" ||
+    typeof raw["sha"] !== "string" ||
+    typeof raw["status"] !== "string" ||
+    !isRecord(pathsRaw) ||
+    typeof pathsRaw["inventoryFile"] !== "string" ||
+    typeof pathsRaw["runRoot"] !== "string" ||
+    !isUnknownArray(resourcesRaw)
+  ) {
+    throw new Error("Inventaris inspeksi image tidak valid");
+  }
+  const paths = {
+    inventoryFile: path.resolve(pathsRaw["inventoryFile"]),
+    runRoot: path.resolve(pathsRaw["runRoot"]),
+  };
+  const resources: Array<{ kind: string; id: string }> = [];
+  for (const entry of resourcesRaw) {
+    if (isRecord(entry) && typeof entry["kind"] === "string" && typeof entry["id"] === "string") {
+      resources.push({ kind: entry["kind"], id: entry["id"] });
+    }
+  }
+  const snapshot: MinimalInventorySnapshot = {
+    runKey: raw["runKey"],
+    sha: raw["sha"],
+    status: raw["status"],
+    paths,
+    resources,
+  };
+  if (
+    (expected.runKey !== undefined && snapshot.runKey !== expected.runKey) ||
+    (expected.candidateSha !== undefined && snapshot.sha !== expected.candidateSha) ||
+    paths.inventoryFile !== inventoryFile ||
+    (expected.runRoot !== undefined && paths.runRoot !== expected.runRoot) ||
+    (snapshot.status !== "ready" && snapshot.status !== "active")
   ) {
     throw new Error("Isi inventaris inspeksi image tidak cocok dengan identitas run");
   }
-  return { stateRoot, inventoryFile, runKey, candidateSha, runRoot };
+  return snapshot;
 }
 
 function validateInspectionContextBeforeMutation(context: InspectionInventoryContext): void {
@@ -335,10 +405,12 @@ function registerInspectionContainer(
       ...(containerId === null ? {} : { dockerContainerId: containerId }),
     },
   });
-  const inventory = readInventoryFile(context.inventoryFile);
+  const inventory = readValidatedInventorySnapshot(context.inventoryFile, {
+    runKey: context.runKey,
+    candidateSha: context.candidateSha,
+    runRoot: context.runRoot,
+  });
   if (
-    inventory.runKey !== context.runKey ||
-    inventory.sha !== context.candidateSha ||
     !inventory.resources.some(
       (resource) => resource.kind === "container" && resource.id === containerName,
     )
