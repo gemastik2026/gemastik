@@ -23,7 +23,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { requireInstitutionAdmin, requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getDetail } from "@/lib/mcp/action-service";
 import {

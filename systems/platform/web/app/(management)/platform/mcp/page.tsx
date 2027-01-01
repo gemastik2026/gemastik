@@ -4,7 +4,8 @@ import { PageState } from "@/components/admin/page-state";
 import { ConnectionForm } from "@/components/mcp/connection-form";
 import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 import { McpCollection } from "@/components/mcp/mcp-collection";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import {
   Dialog,
   DialogContent,
