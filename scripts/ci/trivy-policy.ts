@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
   chmodSync,
-  chownSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -638,13 +637,11 @@ export function runTrivyScan(options: { image: string; imageSrc?: string | undef
   cleanup: () => void;
 } {
   const socketPath = resolveDockerSocketPath();
-  let socketOwner: { uid: number; gid: number };
   try {
     const socketStat = statSync(socketPath);
     if (!socketStat.isSocket()) {
       throw new TrivyPolicyError(`Path DOCKER_HOST bukan socket Unix: ${socketPath}`);
     }
-    socketOwner = { uid: socketStat.uid, gid: socketStat.gid };
   } catch (error) {
     if (error instanceof TrivyPolicyError) throw error;
     throw new TrivyPolicyError(
@@ -652,7 +649,6 @@ export function runTrivyScan(options: { image: string; imageSrc?: string | undef
     );
   }
   const reportDir = mkdtempSync(path.join(tmpdir(), "trivy-policy-"));
-  chownSync(reportDir, socketOwner.uid, socketOwner.gid);
   chmodSync(reportDir, 0o700);
   const reportPath = path.join(reportDir, "report.json");
   const containerReport = "/work/report.json";
@@ -661,7 +657,6 @@ export function runTrivyScan(options: { image: string; imageSrc?: string | undef
   if (typeof cacheDirRaw === "string" && path.isAbsolute(cacheDirRaw)) {
     const cacheDir = path.resolve(cacheDirRaw);
     mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
-    chownSync(cacheDir, socketOwner.uid, socketOwner.gid);
     chmodSync(cacheDir, 0o700);
     cacheMountArgs.push("-e", "TRIVY_CACHE_DIR=/trivy-cache", "-v", `${cacheDir}:/trivy-cache`);
   }
