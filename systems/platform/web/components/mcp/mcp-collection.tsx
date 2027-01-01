@@ -8,7 +8,7 @@ import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { AdsSelect } from "@/components/ui/ads-select";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import {
   Table,
   TableBody,

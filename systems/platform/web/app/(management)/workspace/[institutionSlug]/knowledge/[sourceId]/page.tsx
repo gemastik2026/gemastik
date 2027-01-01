@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";

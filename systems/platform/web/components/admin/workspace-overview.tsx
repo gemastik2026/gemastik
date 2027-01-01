@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AlertTriangle, ArrowRight, Database, PlugZap } from "lucide-react";
 import { RecentActivity } from "@/components/admin/recent-activity";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { WorkspaceOverviewViewModel } from "@/lib/workspace/overview";
 import { t } from "@/lib/i18n";
