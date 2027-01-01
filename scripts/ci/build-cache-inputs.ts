@@ -7,7 +7,6 @@ import {
   sha256Text,
   stableDigest,
 } from "../ephemeral-staging/util.ts";
-import { resolveBaseImageReference } from "./trivy-policy.ts";
 
 const SCHEMA_VERSION = 1;
 const EXCLUDED_ARG_KEYS = new Set(["AI_PLANE_RELEASE_SHA"]);
@@ -36,6 +35,59 @@ export interface ResolveBuildCacheInputsOptions {
   platform: string;
   args?: Record<string, unknown> | undefined;
   builderVersion?: string | undefined;
+}
+
+interface DockerfileStage {
+  image: string;
+  name: string | null;
+}
+
+function parseDockerfileStages(source: string): DockerfileStage[] {
+  const stages: DockerfileStage[] = [];
+  const lines = source.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    let line = lines[index]?.trim() ?? "";
+    while (line.endsWith("\\") && index + 1 < lines.length) {
+      index += 1;
+      line = `${line.slice(0, -1).trim()} ${lines[index]?.trim() ?? ""}`;
+    }
+    if (!/^FROM\s+/i.test(line)) continue;
+    const match = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+([A-Za-z0-9_.-]+))?\s*$/i.exec(
+      line,
+    );
+    if (!match?.[1]) throw new Error(`Instruksi FROM tidak valid: ${line}`);
+    stages.push({ image: match[1], name: match[2]?.toLowerCase() ?? null });
+  }
+  if (stages.length === 0) throw new Error("Dockerfile tidak memiliki instruksi FROM");
+  return stages;
+}
+
+function resolveBaseImageReference(source: string, target: string): string {
+  const stages = parseDockerfileStages(source);
+  const wanted = target.trim().toLowerCase();
+  const initial =
+    wanted !== "" && wanted !== "final"
+      ? stages.find((stage) => stage.name === wanted)
+      : stages.at(-1);
+  if (!initial) throw new Error(`Tahap Dockerfile tidak ditemukan: ${target}`);
+  let current = initial;
+  const visited = new Set<DockerfileStage>();
+  for (;;) {
+    const image = current.image;
+    const stageReference = stages.find(
+      (stage) => stage.name !== null && stage.name === image.toLowerCase(),
+    );
+    if (stageReference) {
+      if (visited.has(stageReference)) throw new Error("Rantai tahap Dockerfile tidak valid");
+      visited.add(stageReference);
+      current = stageReference;
+      continue;
+    }
+    if (!/^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$/.test(image)) {
+      throw new Error(`Base image wajib memakai tag spesifik dan digest sha256: ${image}`);
+    }
+    return image;
+  }
 }
 
 function canonicalArgs(args: Record<string, unknown> | undefined): Record<string, string> {
@@ -103,7 +155,7 @@ export function resolveBuildCacheInputs(
   const dockerfileSource = readFileSync(dockerfilePath, "utf8");
   const targetValue = (options.target ?? "").trim().toLowerCase();
   const target = targetValue === "" || targetValue === "final" ? "final" : targetValue;
-  const baseImage = resolveBaseImageReference(dockerfileSource, target === "final" ? "" : target);
+  const baseImage = resolveBaseImageReference(dockerfileSource, target);
   const builderVersion =
     typeof options.builderVersion === "string" && options.builderVersion.trim().length > 0
       ? options.builderVersion.trim()
