@@ -7,6 +7,7 @@ import {
   platformRequest,
   readState,
   responseJson,
+  selectAdsOption,
   updateState,
   waitFor,
 } from "../helpers/harness.ts";
@@ -103,16 +104,18 @@ test("platform: admin masuk, menghubungkan tiga MCP, discovery, dan publikasi re
     await page.getByRole("button", { name: "Tambah koneksi", exact: true }).click();
     const dialog = page.getByRole("dialog").last();
     await dialog.waitFor({ timeout: 30_000 });
-    await dialog.getByLabel("Pemilik resource").selectOption(item.institution.id);
+    await selectAdsOption(
+      page,
+      dialog.getByRole("combobox", { name: "Pemilik resource", exact: true }),
+      `${item.institution.name} · Aktif`,
+    );
     await dialog.locator("#mcp-name").fill(item.name);
     await dialog.locator("#mcp-endpoint").fill(item.endpoint);
-    const auth = dialog.locator("#mcp-auth");
-    if ((await auth.evaluate((element) => element.tagName)) === "SELECT") {
-      await auth.selectOption("bearer_token");
-    } else {
-      await auth.click();
-      await page.getByRole("option", { name: "bearer_token", exact: true }).click();
-    }
+    await selectAdsOption(
+      page,
+      dialog.getByRole("combobox", { name: "Autentikasi", exact: true }),
+      "bearer_token",
+    );
     await dialog.locator("#mcp-bearer").fill(item.token);
     await dialog.getByRole("button", { name: "Simpan koneksi", exact: true }).click();
     await page

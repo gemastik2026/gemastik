@@ -1,4 +1,4 @@
-import { expect, test } from "playwright/test";
+import { expect, test, type Response } from "playwright/test";
 import {
   config,
   isRecord,
@@ -56,10 +56,38 @@ test("Knowledge dan AI: PDF sintetis diekstrak, diindeks, ditemukan lewat chat d
         `Kebijakan Sintetis ${token}. Ringkasan resmi sintetis untuk pengujian.`,
       ),
     });
-    await dialog.getByRole("button", { name: "Tambahkan sumber", exact: true }).click();
-    await dialog
-      .getByText("1 file berhasil diunggah.", { exact: false })
-      .waitFor({ timeout: 60_000 });
+    const summary = dialog.getByText(/^\d+ file berhasil diunggah\./);
+    const alert = dialog.getByRole("alert");
+    const actionStatuses: number[] = [];
+    const recordAction = (response: Response) => {
+      const request = response.request();
+      if (
+        new URL(response.url()).pathname === "/platform/knowledge" &&
+        request.method() === "POST" &&
+        request.headers()["next-action"]
+      ) {
+        actionStatuses.push(response.status());
+      }
+    };
+    adminPage.on("response", recordAction);
+    try {
+      await dialog.getByRole("button", { name: "Tambahkan sumber", exact: true }).click();
+      await summary.or(alert).first().waitFor({ timeout: 60_000 });
+      await expect(summary).toContainText("1 file berhasil diunggah.", { timeout: 1_000 });
+    } catch (error) {
+      await test.info().attach("knowledge-upload", {
+        contentType: "application/json",
+        body: JSON.stringify({
+          actionStatuses,
+          summary: await summary.allTextContents(),
+          alerts: await alert.allTextContents(),
+          fileErrors: await dialog.locator("p.text-destructive").allTextContents(),
+        }),
+      });
+      throw error;
+    } finally {
+      adminPage.off("response", recordAction);
+    }
 
     const collectionResponse = await platformRequest(
       adminContext,

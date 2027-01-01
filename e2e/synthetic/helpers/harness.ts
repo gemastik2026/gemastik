@@ -1,6 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { type APIResponse, type BrowserContext, type Page } from "playwright/test";
+import {
+  expect,
+  type APIResponse,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "playwright/test";
 import { loadConfig, type HarnessConfig, type HarnessState } from "../config.ts";
 
 export function config(): HarnessConfig {
@@ -98,21 +104,18 @@ export async function loginPlatform(page: Page): Promise<void> {
   ]);
 }
 
+export async function selectAdsOption(page: Page, combobox: Locator, label: string): Promise<void> {
+  await combobox.press("ArrowDown");
+  await expect(combobox).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("listbox").getByRole("option", { name: label, exact: true }).click();
+  await expect(combobox).toHaveAttribute("aria-expanded", "false");
+}
+
 export async function openGovAgent(page: Page): Promise<void> {
-  const button = page.getByRole("button", { name: /buka percakapan gov-agent/i }).first();
-  await button.waitFor({ state: "visible", timeout: 30_000 });
-  await page.waitForFunction(
-    () => {
-      const target = Array.from(document.querySelectorAll("button")).find((candidate) =>
-        /buka percakapan gov-agent/i.test(candidate.getAttribute("aria-label") ?? ""),
-      );
-      if (!target) return false;
-      return Object.getOwnPropertyNames(target).some((name) => name.startsWith("__reactProps$"));
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
-  await button.click();
+  const button = page
+    .getByRole("button", { name: "Buka percakapan Gov-Agent", exact: true })
+    .and(page.locator(".agent-entry__leading"));
+  await button.click({ timeout: 30_000 });
   await page.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });
 }
 
