@@ -50,6 +50,8 @@ function requestThrough(input: {
   host: string;
   path?: string;
   headers?: Record<string, string>;
+  method?: string;
+  body?: string;
 }): Promise<{
   status: number;
   body: string;
@@ -62,8 +64,14 @@ function requestThrough(input: {
         servername: input.host,
         ca: TEST_CA,
         path: input.path ?? "/",
-        method: "GET",
-        headers: { host: `${input.host}:13443`, ...(input.headers ?? {}) },
+        method: input.method ?? "GET",
+        headers: {
+          host: `${input.host}:13443`,
+          ...(input.body !== undefined
+            ? { "content-length": String(Buffer.byteLength(input.body, "utf8")) }
+            : {}),
+          ...(input.headers ?? {}),
+        },
       },
       (response) => {
         void readBody(response).then((body) => {
@@ -76,7 +84,7 @@ function requestThrough(input: {
       },
     );
     request.on("error", reject);
-    request.end();
+    request.end(input.body);
   });
 }
 
@@ -86,18 +94,26 @@ void test("proxy TLS Unix socket meneruskan host aktif, membuang header terlaran
   const clock = { value: new Date("2026-01-01T00:00:00Z") };
   const queue = new PreviewQueueStore({ stateRoot: root, now: () => clock.value });
   const upstreamServer = createServer((request: IncomingMessage, response: ServerResponse) => {
-    response.writeHead(200, {
-      "content-type": "application/json",
-      "set-cookie": "preview_session=abc; Domain=.preview.localhost; Path=/; HttpOnly; Secure",
+    void readBody(request).then((body) => {
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "set-cookie": "preview_session=abc; Domain=.preview.localhost; Path=/; HttpOnly; Secure",
+      });
+      const payload = {
+        host: request.headers.host,
+        path: request.url,
+        method: request.method,
+        body,
+        origin: request.headers.origin ?? null,
+        nextAction: request.headers["next-action"] ?? null,
+        forwardedHost: request.headers["x-forwarded-host"] ?? null,
+        forwardedProto: request.headers["x-forwarded-proto"] ?? null,
+        forwardedPort: request.headers["x-forwarded-port"] ?? null,
+        leakedToken: request.headers["cf-access-jwt-assertion"] ?? null,
+        leakedIdentity: request.headers["x-preview-authenticated-email"] ?? null,
+      };
+      response.end(JSON.stringify(payload));
     });
-    const payload = {
-      host: request.headers.host,
-      path: request.url,
-      leakedToken: request.headers["cf-access-jwt-assertion"] ?? null,
-      leakedIdentity: request.headers["x-preview-authenticated-email"] ?? null,
-      forwardedHost: request.headers["x-forwarded-host"] ?? null,
-    };
-    response.end(JSON.stringify(payload));
   });
   await new Promise<void>((resolve, reject) => {
     upstreamServer.once("error", reject);
@@ -193,9 +209,36 @@ void test("proxy TLS Unix socket meneruskan host aktif, membuang header terlaran
     assert.ok(isRecord(body));
     assert.equal(body["leakedToken"], null);
     assert.equal(body["leakedIdentity"], null);
-    assert.equal(body["host"], "pr-142.preview.localhost");
-    assert.equal(body["forwardedHost"], "pr-142.preview.localhost");
+    assert.equal(body["host"], "pr-142.preview.localhost:13443");
+    assert.equal(body["forwardedHost"], "pr-142.preview.localhost:13443");
+    assert.equal(body["forwardedProto"], "https");
+    assert.equal(body["forwardedPort"], "13443");
     assert.equal(ok.headers["cache-control"], "private, no-store");
+    const action = await requestThrough({
+      socketPath,
+      host: "pr-142.preview.localhost",
+      path: "/login",
+      method: "POST",
+      body: "payload-server-action",
+      headers: {
+        "content-type": "text/plain;charset=UTF-8",
+        origin: "https://pr-142.preview.localhost:13443",
+        "next-action": "action-123",
+        "x-forwarded-host": "evil.example:9999",
+        "x-forwarded-port": "9999",
+      },
+    });
+    assert.equal(action.status, 200);
+    const actionBody: unknown = JSON.parse(action.body);
+    assert.ok(isRecord(actionBody));
+    assert.equal(actionBody["method"], "POST");
+    assert.equal(actionBody["body"], "payload-server-action");
+    assert.equal(actionBody["host"], "pr-142.preview.localhost:13443");
+    assert.equal(actionBody["forwardedHost"], "pr-142.preview.localhost:13443");
+    assert.equal(actionBody["forwardedProto"], "https");
+    assert.equal(actionBody["forwardedPort"], "13443");
+    assert.equal(actionBody["origin"], "https://pr-142.preview.localhost:13443");
+    assert.equal(actionBody["nextAction"], "action-123");
     const cookies = ok.headers["set-cookie"];
     assert.ok(Array.isArray(cookies));
     assert.equal(cookies[0]?.includes("Domain="), false);
