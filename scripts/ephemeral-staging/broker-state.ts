@@ -533,6 +533,7 @@ export function acquireOrResumeBrokerHostLock(
   ttlMs: number,
   now: Date,
   nowFn: () => Date = () => now,
+  allowDuringMaintenance = false,
 ): HostLockHandle {
   const owner = brokerOwner(runKey);
   const snapshot = readHostLockSnapshot(stateRoot);
@@ -555,6 +556,7 @@ export function acquireOrResumeBrokerHostLock(
     owner,
     ttlMs,
     now: () => now,
+    allowDuringMaintenance,
   });
 }
 

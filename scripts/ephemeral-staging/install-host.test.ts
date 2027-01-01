@@ -15,7 +15,8 @@ import path from "node:path";
 import test from "node:test";
 import { installHostRelease } from "./install-host.ts";
 import type { InstallHostOptions } from "./install-host.ts";
-import { isRecord } from "./util.ts";
+import { loadInstallationInventoryFile } from "./installation-inventory.ts";
+import { isRecord, readJsonFile } from "./util.ts";
 
 function installTestRelease(options: InstallHostOptions) {
   return installHostRelease({
@@ -389,6 +390,67 @@ void test("installer menolak versi dan source tidak aman", () => {
         }),
       /source root/i,
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("installer memakai satu cacheRoot tepercaya dan menolak perubahan root", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-cache-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    const cacheRoot = path.join(root, "cache-store");
+    mkdirSync(home, { recursive: true });
+    const result = installTestRelease({
+      sourceRoot: source,
+      version: "v1",
+      home,
+      xdgRuntimeDir: path.join(root, "run"),
+      cacheRoot,
+      nodeBinary: "/opt/node22.24.0/bin/node",
+    });
+    assert.equal(result.layout.cache, path.resolve(cacheRoot));
+    assert.equal(existsSync(path.join(home, ".gemastik", "cache")), false);
+    const launcher = readJsonFile(path.join(result.layout.config, "preview-launcher.json"));
+    const supervisor = readJsonFile(path.join(result.layout.config, "preview-supervisor.json"));
+    const broker = readJsonFile(path.join(result.layout.config, "broker.json"));
+    assert.ok(isRecord(launcher));
+    assert.ok(isRecord(supervisor));
+    assert.ok(isRecord(broker));
+    assert.equal(launcher["cacheRoot"], path.resolve(cacheRoot));
+    assert.equal(supervisor["cacheRoot"], path.resolve(cacheRoot));
+    assert.equal(broker["cacheRoot"], path.resolve(cacheRoot));
+    const aiEnv = readFileSync(path.join(result.layout.config, "ai-plane-host.env"), "utf8");
+    assert.ok(
+      aiEnv.split("\n").includes(`GEMASTIK_CACHE_ROOT=${JSON.stringify(result.layout.cache)}`),
+    );
+    const inventory = loadInstallationInventoryFile(result.layout.installationFile);
+    const cacheAssets = inventory.assets.filter(
+      (item) => item.kind === "directory" && item.name === "cache",
+    );
+    assert.equal(cacheAssets.length, 1);
+    assert.equal(cacheAssets[0]?.location, path.resolve(cacheRoot));
+    const oldCache = path.join(home, ".gemastik", "cache");
+    mkdirSync(oldCache, { recursive: true });
+    writeFileSync(
+      path.join(result.layout.config, "preview-launcher.json"),
+      `${JSON.stringify({ ...launcher, cacheRoot: oldCache }, null, 2)}\n`,
+      "utf8",
+    );
+    assert.throws(
+      () =>
+        installTestRelease({
+          sourceRoot: source,
+          version: "v2",
+          home,
+          xdgRuntimeDir: path.join(root, "run"),
+          cacheRoot,
+          nodeBinary: "/opt/node22.24.0/bin/node",
+        }),
+      /tidak cocok|tidak tepercaya/,
+    );
+    assert.equal(existsSync(path.join(result.layout.releases, "v2")), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

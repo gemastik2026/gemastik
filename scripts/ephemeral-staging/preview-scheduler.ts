@@ -31,6 +31,8 @@ import type {
   PreviewStopResult,
 } from "./preview-runtime.ts";
 import type { HostLockHandle } from "./runtime.ts";
+import { readMaintenanceState } from "./maintenance-lock.ts";
+import { dropPreviewPrivateCacheIndex } from "./preview-cache-retention.ts";
 
 const DEFAULT_HOST_LOCK_TTL_MS = 30 * 60 * 1000;
 
@@ -49,6 +51,7 @@ export interface PreviewSchedulerOptions {
   stateRoot: string;
   now?: (() => Date) | undefined;
   hostLockTtlMs?: number | undefined;
+  cacheRoot?: string | undefined;
   authorizeActor: (request: PreviewPermissionRequest) => Promise<boolean>;
 }
 
@@ -105,6 +108,7 @@ export class PreviewScheduler {
   private readonly stateRoot: string;
   private readonly now: () => Date;
   private readonly hostLockTtlMs: number;
+  private readonly cacheRoot: string | undefined;
   private readonly authorizeActor: (request: PreviewPermissionRequest) => Promise<boolean>;
   private tickPromise: Promise<PreviewTickResult> | null = null;
 
@@ -115,6 +119,7 @@ export class PreviewScheduler {
     this.stateRoot = options.stateRoot;
     this.now = options.now ?? (() => new Date());
     this.hostLockTtlMs = options.hostLockTtlMs ?? DEFAULT_HOST_LOCK_TTL_MS;
+    this.cacheRoot = options.cacheRoot;
     this.authorizeActor = options.authorizeActor;
   }
 
@@ -157,6 +162,13 @@ export class PreviewScheduler {
   private async runTick(): Promise<PreviewTickResult> {
     const now = this.now();
     const result = this.baseResult(now);
+    const maintenance = readMaintenanceState(this.stateRoot, now);
+    if (maintenance.active) {
+      result.blocked = true;
+      result.blockedReason = maintenance.reason ?? "Host sedang dalam pemeliharaan";
+      result.active = this.queue.getActiveSession();
+      return result;
+    }
     this.queue.expireDue(now, this.contract.idleTimeoutMs);
     this.queue.cancelStaleNightlyReservations(
       now,
@@ -449,6 +461,41 @@ export class PreviewScheduler {
     });
     if (proof.ok) {
       releasePreviewSessionLock(this.stateRoot, session);
+      if (
+        this.cacheRoot !== undefined &&
+        session.prNumber !== null &&
+        (session.stopReason === "closed" || session.stopReason === "merged")
+      ) {
+        try {
+          dropPreviewPrivateCacheIndex(this.cacheRoot, {
+            repositoryId: session.repositoryId,
+            pullNumber: session.prNumber,
+          });
+          this.queue.recordEvent(
+            "preview_private_cache_dropped",
+            { reason: session.stopReason },
+            {
+              sessionId: session.id,
+              generation: session.generation,
+              repositoryId: session.repositoryId,
+              prNumber: session.prNumber,
+              now,
+            },
+          );
+        } catch (error) {
+          this.queue.recordEvent(
+            "preview_private_cache_cleanup_failed",
+            { reason: session.stopReason, error: errorMessage(error) },
+            {
+              sessionId: session.id,
+              generation: session.generation,
+              repositoryId: session.repositoryId,
+              prNumber: session.prNumber,
+              now,
+            },
+          );
+        }
+      }
       return { ok: true, session: completed, error: null };
     }
     return { ok: false, session: completed, error: proof.errors.join("; ") };

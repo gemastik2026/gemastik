@@ -2,7 +2,7 @@ import { constants, fstatSync, lstatSync, openSync, closeSync, readFileSync } fr
 import path from "node:path";
 import { BrokerError } from "./broker-request.ts";
 import type { BrokerRequest } from "./broker-request.ts";
-import { isRecord, isUnknownArray } from "./util.ts";
+import { isRecord, isUnknownArray, pathInside, validateCacheRootPolicy } from "./util.ts";
 
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ENV_NAME_PATTERN = /^[A-Z_][A-Z0-9_]*$/;
@@ -208,14 +208,47 @@ export function validateBrokerConfig(input: unknown): BrokerConfig {
   );
   if (maxRequestBytes > 4 * 1024 * 1024) fail("maxRequestBytes melebihi batas 4 MiB");
 
+  const rawCacheRoot = requireOptionalAbsolutePath(record["cacheRoot"], "cacheRoot");
+  const cacheRoot =
+    rawCacheRoot === null
+      ? null
+      : validateCacheRootPolicy(rawCacheRoot, {
+          forbiddenPaths: [
+            "/mnt/model-storage/production",
+            "/mnt/model-storage/research",
+            "/mnt/model-storage/ci-cache",
+            "/srv/production",
+          ],
+        });
+  const modelStorageRoot = requireOptionalAbsolutePath(
+    record["modelStorageRoot"],
+    "modelStorageRoot",
+  );
+  const previewQueueRoot = requireOptionalAbsolutePath(
+    record["previewQueueRoot"],
+    "previewQueueRoot",
+  );
+  if (cacheRoot !== null) {
+    for (const [label, root] of [
+      ["stateRoot", stateRoot],
+      ["workRoot", workRoot],
+      ["controllerRoot", controllerRoot],
+      ...(previewQueueRoot === null ? [] : [["previewQueueRoot", previewQueueRoot] as const]),
+    ] as const) {
+      if (root === cacheRoot || pathInside(root, cacheRoot) || pathInside(cacheRoot, root)) {
+        fail(`cacheRoot broker tidak boleh bertumpang tindih dengan ${label}`);
+      }
+    }
+  }
+
   return {
     schemaVersion: 1,
     target: { repository, repositoryId },
     stateRoot,
     workRoot,
     controllerRoot,
-    cacheRoot: requireOptionalAbsolutePath(record["cacheRoot"], "cacheRoot"),
-    modelStorageRoot: requireOptionalAbsolutePath(record["modelStorageRoot"], "modelStorageRoot"),
+    cacheRoot,
+    modelStorageRoot,
     adapterModule,
     workflowPath,
     stagingJobName,
@@ -239,7 +272,7 @@ export function validateBrokerConfig(input: unknown): BrokerConfig {
     ),
     maxRequestBytes,
     protectedPaths: parseProtectedPaths(record["protectedPaths"]),
-    previewQueueRoot: requireOptionalAbsolutePath(record["previewQueueRoot"], "previewQueueRoot"),
+    previewQueueRoot,
   };
 }
 

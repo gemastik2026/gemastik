@@ -8,6 +8,7 @@ import {
 } from "./preview-runtime-adapter.ts";
 import { createFailClosedPreviewRuntime } from "./preview-runtime.ts";
 import type { PreviewRuntimeAdapter } from "./preview-runtime.ts";
+import { normalizeCacheRootPath } from "./util.ts";
 
 const DEFAULT_LAUNCHER_CONFIG = path.join(
   homedir(),
@@ -17,7 +18,7 @@ const DEFAULT_LAUNCHER_CONFIG = path.join(
 );
 
 export function createPreviewRuntimeAdapter(input: {
-  config: { stateRoot: string };
+  config: { stateRoot: string; cacheRoot?: string | undefined };
 }): PreviewRuntimeAdapter {
   const configured = process.env["GEMASTIK_PREVIEW_LAUNCHER_CONFIG"];
   const candidates: string[] = [];
@@ -49,6 +50,29 @@ export function createPreviewRuntimeAdapter(input: {
   if (launcherConfig.stateRoot !== path.resolve(input.config.stateRoot)) {
     return createFailClosedPreviewRuntime(
       "stateRoot launcher preview tidak cocok dengan supervisor",
+    );
+  }
+  if (input.config.cacheRoot === undefined && launcherConfig.buildCacheRoot === undefined) {
+    return createIsolatedPreviewRuntimeAdapter({ config: launcherConfig });
+  }
+  if (input.config.cacheRoot === undefined || launcherConfig.buildCacheRoot === undefined) {
+    return createFailClosedPreviewRuntime(
+      "cacheRoot launcher preview dan supervisor preview wajib ditetapkan bersama",
+    );
+  }
+  let supervisorCacheRoot: string;
+  let launcherCacheRoot: string;
+  try {
+    supervisorCacheRoot = normalizeCacheRootPath(input.config.cacheRoot, "cacheRoot supervisor");
+    launcherCacheRoot = normalizeCacheRootPath(launcherConfig.buildCacheRoot, "cacheRoot launcher");
+  } catch (error) {
+    return createFailClosedPreviewRuntime(
+      `cacheRoot preview tidak valid: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (supervisorCacheRoot !== launcherCacheRoot) {
+    return createFailClosedPreviewRuntime(
+      "cacheRoot launcher preview tidak cocok dengan supervisor preview",
     );
   }
   return createIsolatedPreviewRuntimeAdapter({ config: launcherConfig });

@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import {
   closeSync,
   existsSync,
+  ftruncateSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -16,6 +17,12 @@ import {
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import {
+  DEFAULT_MODEL_STORAGE_ROOT,
+  MIN_MODEL_STORAGE_FREE_BYTES,
+  defaultDiskSpaceProbe,
+  ensureCacheCapacity,
+} from "./cache.ts";
 import {
   previewEnvironmentName,
   previewPlatformHostname,
@@ -46,20 +53,30 @@ import {
 } from "./preview-egress.ts";
 import type { PreviewEgressControl } from "./preview-egress.ts";
 import {
+  preparePreviewBuildCache,
+  previewBuildCacheRunId,
+  releasePreviewBuildCacheLeases,
+  resumePreviewBuildCache,
+} from "./preview-build-cache.ts";
+import type { PreviewBuildCacheHandle } from "./preview-build-cache.ts";
+import {
   atomicWriteJson,
   isRecord,
   isUnknownArray,
   isValidHostname,
+  normalizeCacheRootPath,
   pathInside,
   readJsonFile,
   safeJoin,
   sha256File,
+  validateCacheRootPolicy,
 } from "./util.ts";
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const CHANNEL_NAME_PATTERN = /^[a-z][a-z0-9-]{1,39}$/;
 const VM_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const MARKER_FILE = ".preview-run.json";
+const GIB = 1024 ** 3;
 
 export interface PreviewHostLauncherConfig {
   schemaVersion: 1;
@@ -86,6 +103,45 @@ export interface PreviewHostLauncherConfig {
   readinessTimeoutMs: number;
   probeIntervalMs: number;
   processStopGraceMs: number;
+  buildCacheRoot?: string | undefined;
+  buildCacheExportBytes?: number | undefined;
+}
+
+export const DEFAULT_PREVIEW_CACHE_EXPORT_BYTES = 24 * 1024 ** 3;
+
+function assertPreviewCacheCapacity(
+  cacheRoot: string,
+  runtimeDir: string,
+  diskGiB: number,
+  exportBytes: number,
+  evict: boolean,
+): void {
+  const cacheDevice = statSync(cacheRoot).dev;
+  const runtimeDevice = statSync(runtimeDir).dev;
+  const modelDevice = existsSync(DEFAULT_MODEL_STORAGE_ROOT)
+    ? statSync(DEFAULT_MODEL_STORAGE_ROOT).dev
+    : null;
+  const cacheMinimum = cacheDevice === modelDevice ? MIN_MODEL_STORAGE_FREE_BYTES : 20 * GIB;
+  const runtimeMinimum = runtimeDevice === modelDevice ? MIN_MODEL_STORAGE_FREE_BYTES : 20 * GIB;
+  const runtimeReserve = diskGiB * GIB + 2 * exportBytes;
+  const cacheReserve = exportBytes + (cacheDevice === runtimeDevice ? runtimeReserve : 0);
+  if (evict) {
+    const capacity = ensureCacheCapacity({
+      cacheRoot,
+      modelStorageRoot: cacheRoot,
+      minFreeBytes: cacheMinimum,
+      reservedTempBytes: cacheReserve,
+    });
+    if (!capacity.ok) throw new Error(capacity.reason ?? "Kapasitas cache preview kurang");
+  } else if (defaultDiskSpaceProbe(cacheRoot).freeBytes < cacheMinimum + cacheReserve) {
+    throw new Error(`Ruang cache preview kurang setelah pembuatan seed: ${cacheRoot}`);
+  }
+  if (
+    cacheDevice !== runtimeDevice &&
+    defaultDiskSpaceProbe(runtimeDir).freeBytes < runtimeMinimum + runtimeReserve
+  ) {
+    throw new Error(`Ruang kerja preview kurang untuk overlay dan ekspor: ${runtimeDir}`);
+  }
 }
 
 export interface PreviewVmPrivateHttpChannel {
@@ -125,6 +181,7 @@ export interface PreviewVmSpec {
   cacheMounts: readonly string[];
   dockerSocket: false;
   jitChannel: false;
+  buildCacheExportPath: string | null;
   network: {
     mode: "isolated-preview";
     hostNetwork: false;
@@ -193,6 +250,7 @@ export interface IsolatedPreviewRuntimeOptions {
         baseSha: string | null;
         archivePath: string;
         workspaceDir: string;
+        buildCacheTarPath?: string | undefined;
       }) => Promise<PreviewSeedDiskResult>)
     | undefined;
   createOverlay?:
@@ -297,6 +355,9 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     "readinessTimeoutMs",
     "probeIntervalMs",
     "processStopGraceMs",
+    "buildCacheRoot",
+    "cacheRoot",
+    "buildCacheExportBytes",
   ]);
   for (const key of Object.keys(input)) {
     if (!allowed.has(key)) fail(`Launcher preview memuat field tidak dikenal: ${key}`);
@@ -343,10 +404,46 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     }
     return parsed.origin;
   };
+  const stateRoot = requireAbsolute(input["stateRoot"], "stateRoot");
+  const workRoot = requireAbsolute(input["workRoot"], "workRoot");
+  const rawBuildCacheRoot = input["buildCacheRoot"] ?? input["cacheRoot"];
+  const buildCacheRoot =
+    rawBuildCacheRoot === undefined || rawBuildCacheRoot === null
+      ? undefined
+      : validateCacheRootPolicy(rawBuildCacheRoot, {
+          forbiddenPaths: [
+            "/mnt/model-storage/production",
+            "/mnt/model-storage/research",
+            "/mnt/model-storage/ci-cache",
+            "/srv/production",
+          ],
+        });
+  if (
+    input["buildCacheRoot"] !== undefined &&
+    input["cacheRoot"] !== undefined &&
+    normalizeCacheRootPath(input["buildCacheRoot"], "buildCacheRoot") !==
+      normalizeCacheRootPath(input["cacheRoot"], "cacheRoot")
+  ) {
+    fail("buildCacheRoot dan cacheRoot launcher preview bertentangan");
+  }
+  if (
+    buildCacheRoot !== undefined &&
+    (pathInside(workRoot, buildCacheRoot) || pathInside(buildCacheRoot, workRoot))
+  ) {
+    fail("cacheRoot launcher preview tidak boleh bertumpang tindih dengan workRoot");
+  }
+  if (
+    buildCacheRoot !== undefined &&
+    (buildCacheRoot === stateRoot ||
+      pathInside(stateRoot, buildCacheRoot) ||
+      pathInside(buildCacheRoot, stateRoot))
+  ) {
+    fail("cacheRoot launcher preview tidak boleh bertumpang tindih dengan stateRoot");
+  }
   return {
     schemaVersion: 1,
-    stateRoot: requireAbsolute(input["stateRoot"], "stateRoot"),
-    workRoot: requireAbsolute(input["workRoot"], "workRoot"),
+    stateRoot,
+    workRoot,
     qemuBinary: requireAbsolute(input["qemuBinary"], "qemuBinary"),
     qemuBinarySha256: requireSha256(input["qemuBinarySha256"], "qemuBinarySha256"),
     guestImage: requireAbsolute(input["guestImage"], "guestImage"),
@@ -371,6 +468,15 @@ export function validatePreviewHostLauncherConfig(input: unknown): PreviewHostLa
     readinessTimeoutMs: requirePositiveInteger(input["readinessTimeoutMs"], "readinessTimeoutMs"),
     probeIntervalMs: requirePositiveInteger(input["probeIntervalMs"], "probeIntervalMs"),
     processStopGraceMs: requirePositiveInteger(input["processStopGraceMs"], "processStopGraceMs"),
+    ...(buildCacheRoot !== undefined ? { buildCacheRoot } : {}),
+    ...(input["buildCacheExportBytes"] !== undefined
+      ? {
+          buildCacheExportBytes: requirePositiveInteger(
+            input["buildCacheExportBytes"],
+            "buildCacheExportBytes",
+          ),
+        }
+      : {}),
   };
 }
 
@@ -409,6 +515,8 @@ export function buildPreviewVmSpec(input: {
   const runtimeDir = safeJoin(config.workRoot, vmName);
   const overlayPath = safeJoin(runtimeDir, "overlay.qcow2");
   const logPath = safeJoin(runtimeDir, "qemu.log");
+  const buildCacheExportPath =
+    config.buildCacheRoot === undefined ? null : safeJoin(runtimeDir, "cache-export.raw");
   const platformSocketPath = safeJoin(
     config.privateChannelSocketDir,
     `${vmName}-${config.platformChannelName}.sock`,
@@ -457,6 +565,7 @@ export function buildPreviewVmSpec(input: {
     cacheMounts: [],
     dockerSocket: false,
     jitChannel: false,
+    buildCacheExportPath,
     network: {
       mode: "isolated-preview",
       hostNetwork: false,
@@ -489,6 +598,17 @@ export function validatePreviewVmSpec(input: unknown): { ok: boolean; errors: st
   }
   if (!Array.isArray(input["cacheMounts"]) || input["cacheMounts"].length > 0) {
     errors.push("VM preview tidak boleh memiliki cache mount yang dapat ditulis");
+  }
+  const exportPath = input["buildCacheExportPath"];
+  if (exportPath !== undefined && exportPath !== null) {
+    if (typeof exportPath !== "string" || !path.isAbsolute(exportPath)) {
+      errors.push("Path ekspor cache preview tidak valid");
+    } else if (
+      typeof input["runtimeDir"] === "string" &&
+      (!pathInside(input["runtimeDir"], exportPath) || exportPath === input["runtimeDir"])
+    ) {
+      errors.push("Path ekspor cache preview keluar dari runtimeDir");
+    }
   }
   const network = input["network"];
   if (!isRecord(network)) {
@@ -593,6 +713,14 @@ export function buildPreviewQemuArgs(input: {
       "virtio-blk-pci,drive=gemastik-seed,serial=gemastik-seed",
       "-fw_cfg",
       `name=opt/gemastik/preview-manifest-sha256,string=${input.seedManifestSha256}`,
+    );
+  }
+  if (spec.buildCacheExportPath !== null) {
+    args.push(
+      "-drive",
+      `file=${spec.buildCacheExportPath},format=raw,if=none,id=gemastik-cache-export`,
+      "-device",
+      "virtio-blk-pci,drive=gemastik-cache-export,serial=gemastik-export",
     );
   }
   return args;
@@ -934,6 +1062,59 @@ export function createIsolatedPreviewRuntimeAdapter(
   const bridges = new Map<string, { platform: PreviewChannelBridge; ppid: PreviewChannelBridge }>();
   const createOverlay = options.createOverlay ?? createOverlayWithQemuImg;
   const sleep = options.sleep ?? sleepDefault;
+  const cacheHandles = new Map<string, PreviewBuildCacheHandle>();
+
+  function cacheKeyForSpec(spec: PreviewVmSpec): string {
+    return `${String(spec.sessionId)}:${String(spec.generation)}`;
+  }
+
+  function finalizeCacheForSpec(spec: PreviewVmSpec): void {
+    if (config.buildCacheRoot === undefined) return;
+    const key = cacheKeyForSpec(spec);
+    let handle = cacheHandles.get(key);
+    if (handle === undefined) {
+      try {
+        handle =
+          resumePreviewBuildCache({
+            cacheRoot: config.buildCacheRoot,
+            workspaceDir: safeJoin(spec.runtimeDir, "build-cache"),
+            repositoryId: spec.repositoryId,
+            pullNumber: spec.prNumber,
+            sessionId: spec.sessionId,
+            generation: spec.generation,
+            candidateSha: spec.candidateSha,
+          }) ?? undefined;
+      } catch {
+        handle = undefined;
+      }
+    }
+    if (handle !== undefined) {
+      try {
+        if (spec.buildCacheExportPath !== null && existsSync(spec.buildCacheExportPath)) {
+          handle.importExport(spec.buildCacheExportPath);
+        }
+      } catch {
+        void 0;
+      } finally {
+        handle.cleanup();
+        cacheHandles.delete(key);
+      }
+      return;
+    }
+    try {
+      releasePreviewBuildCacheLeases(
+        config.buildCacheRoot,
+        previewBuildCacheRunId({
+          repositoryId: spec.repositoryId,
+          pullNumber: spec.prNumber,
+          sessionId: spec.sessionId,
+          generation: spec.generation,
+        }),
+      );
+    } catch {
+      void 0;
+    }
+  }
 
   function verifyFileDigest(file: string, expectedSha256: string, label: string): void {
     if (!existsSync(file)) throw new Error(`${label} tidak ditemukan`);
@@ -979,6 +1160,7 @@ export function createIsolatedPreviewRuntimeAdapter(
         protectedIntact: true,
       };
     }
+    finalizeCacheForSpec(input.spec);
     rmSync(input.runtimeDir, { recursive: true, force: true });
     if (existsSync(input.overlayPath) && !pathInside(input.runtimeDir, input.overlayPath)) {
       rmSync(input.overlayPath, { force: true });
@@ -1033,6 +1215,7 @@ export function createIsolatedPreviewRuntimeAdapter(
         return residue;
       }
     }
+    finalizeCacheForSpec(spec);
     rmSync(spec.runtimeDir, { recursive: true, force: true });
     if (existsSync(spec.overlayPath) && !pathInside(spec.runtimeDir, spec.overlayPath)) {
       rmSync(spec.overlayPath, { force: true });
@@ -1113,6 +1296,24 @@ export function createIsolatedPreviewRuntimeAdapter(
         mkdirSync(spec.runtimeDir, { recursive: true, mode: 0o700 });
         mkdirSync(egressPidsDir(spec), { recursive: true, mode: 0o700 });
         mkdirSync(config.privateChannelSocketDir, { recursive: true, mode: 0o700 });
+        const exportBytes = config.buildCacheExportBytes ?? DEFAULT_PREVIEW_CACHE_EXPORT_BYTES;
+        if (config.buildCacheRoot !== undefined) {
+          assertPreviewCacheCapacity(
+            config.buildCacheRoot,
+            spec.runtimeDir,
+            spec.diskGiB,
+            exportBytes,
+            true,
+          );
+        }
+        if (spec.buildCacheExportPath !== null) {
+          const exportFd = openSync(spec.buildCacheExportPath, "w", 0o600);
+          try {
+            ftruncateSync(exportFd, exportBytes);
+          } finally {
+            closeSync(exportFd);
+          }
+        }
         const marker: PreviewRunMarker = {
           schemaVersion: 1,
           vmName: spec.vmName,
@@ -1143,8 +1344,23 @@ export function createIsolatedPreviewRuntimeAdapter(
           workspaceDir: spec.runtimeDir,
         });
         let seed: PreviewSeedDiskResult;
+        let cacheHandle: PreviewBuildCacheHandle | undefined;
         try {
           throwIfAborted();
+          if (config.buildCacheRoot !== undefined && spec.buildCacheExportPath !== null) {
+            cacheHandle = preparePreviewBuildCache({
+              cacheRoot: config.buildCacheRoot,
+              workspaceDir: safeJoin(spec.runtimeDir, "build-cache"),
+              repositoryId: input.session.repositoryId,
+              pullNumber: spec.prNumber,
+              sessionId: input.session.id,
+              generation: input.session.generation,
+              candidateSha: spec.candidateSha,
+              sourceArchivePath: source.archivePath,
+              exportRawPath: spec.buildCacheExportPath,
+            });
+            cacheHandles.set(cacheKeyForSpec(spec), cacheHandle);
+          }
           seed = await createSeedDisk({
             contract: input.contract,
             repository: input.session.repository,
@@ -1155,11 +1371,21 @@ export function createIsolatedPreviewRuntimeAdapter(
             baseSha: input.session.baseSha,
             archivePath: source.archivePath,
             workspaceDir: spec.runtimeDir,
+            ...(cacheHandle ? { buildCacheTarPath: cacheHandle.archivePath } : {}),
           });
         } finally {
           await source.cleanup().catch(() => undefined);
         }
         throwIfAborted();
+        if (config.buildCacheRoot !== undefined) {
+          assertPreviewCacheCapacity(
+            config.buildCacheRoot,
+            spec.runtimeDir,
+            spec.diskGiB,
+            exportBytes,
+            false,
+          );
+        }
         const allowlistFile = egressAllowlistFile(config);
         try {
           loadPreviewEgressAllowlist(allowlistFile);
@@ -1367,6 +1593,7 @@ export function createIsolatedPreviewRuntimeAdapter(
       );
       const socketResidueBefore = removeChannelSockets(spec);
       if (marker.pid <= 1) {
+        finalizeCacheForSpec(spec);
         rmSync(spec.runtimeDir, { recursive: true, force: true });
         const residue = [
           ...bridgeResidue,

@@ -50,3 +50,57 @@ void test("layout host menolak root yang bertumpang tindih atau path relatif", (
     /terpisah/,
   );
 });
+
+void test("layout host menerima cacheRoot kanonis model-storage tanpa mengubah default home", () => {
+  const home = path.resolve("/home/faishal");
+  const canonical = "/mnt/model-storage/gemastik-1004/cache";
+  const layout = resolveHostLayout({
+    home,
+    uid: 1004,
+    xdgRuntimeDir: path.resolve("/run/user/1004"),
+    cacheRoot: canonical,
+  });
+  assert.equal(layout.cache, path.resolve(canonical));
+  const defaultLayout = resolveHostLayout({
+    home,
+    uid: 1004,
+    xdgRuntimeDir: path.resolve("/run/user/1004"),
+  });
+  assert.equal(defaultLayout.cache, path.join(home, ".gemastik", "cache"));
+  assert.throws(
+    () =>
+      resolveHostLayout({
+        home,
+        uid: 1004,
+        cacheRoot: "/mnt/model-storage/gemastik-9999/cache",
+      }),
+    /kanonis/,
+  );
+  assert.throws(
+    () =>
+      resolveHostLayout({
+        home,
+        uid: 1004,
+        cacheRoot: "/mnt/model-storage/ci-cache",
+      }),
+    /kanonis/,
+  );
+  assert.throws(
+    () =>
+      resolveHostLayout({
+        home,
+        uid: 1004,
+        cacheRoot: "/mnt/model-storage/research/cache",
+      }),
+    /kanonis/,
+  );
+  assert.throws(
+    () =>
+      resolveHostLayout({
+        home,
+        uid: 1004,
+        cacheRoot: path.join(home, ".gemastik", "cache-lain"),
+      }),
+    /root instalasi/,
+  );
+});

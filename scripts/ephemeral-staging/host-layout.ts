@@ -1,12 +1,13 @@
 import path from "node:path";
 import process from "node:process";
-import { pathInside, safeJoin } from "./util.ts";
+import { pathInside, safeJoin, validateCacheRootPolicy } from "./util.ts";
 
 export interface HostLayoutInput {
   home: string;
   xdgRuntimeDir?: string | undefined;
   xdgConfigHome?: string | undefined;
   uid?: number | undefined;
+  cacheRoot?: string | undefined;
 }
 
 export interface HostLayout {
@@ -127,6 +128,29 @@ export function resolveHostLayout(input: HostLayoutInput): HostLayout {
 
   const state = underInstall("state", "state");
   const secretsRoot = underInstall("secrets", "secrets");
+  const defaultCache = underInstall("cache", "cache");
+  const cache =
+    input.cacheRoot === undefined
+      ? defaultCache
+      : (() => {
+          const normalized = requireAbsolute("cacheRoot", input.cacheRoot);
+          validateCacheRootPolicy(normalized, {
+            home,
+            installRoot,
+            uid: input.uid,
+            allowedDefaultRoot: defaultCache,
+            forbiddenPaths: [
+              "/mnt/model-storage/production",
+              "/mnt/model-storage/research",
+              "/mnt/model-storage/ci-cache",
+              "/srv/production",
+            ],
+          });
+          if (normalized !== defaultCache && pathInside(installRoot, normalized)) {
+            throw new Error("cacheRoot kustom tidak boleh berada di dalam root instalasi");
+          }
+          return normalized;
+        })();
 
   const layout: HostLayout = {
     home,
@@ -145,7 +169,7 @@ export function resolveHostLayout(input: HostLayoutInput): HostLayout {
     state,
     runs: underInstall("runs", "runs"),
     images: underInstall("images", "images"),
-    cache: underInstall("cache", "cache"),
+    cache,
     logs: underInstall("logs", "logs"),
     backups: underInstall("backups", "backups"),
     systemdUser,
@@ -184,5 +208,6 @@ export function resolveLocalHostLayout(overrides: Partial<HostLayoutInput> = {})
     xdgRuntimeDir: overrides.xdgRuntimeDir ?? process.env["XDG_RUNTIME_DIR"],
     xdgConfigHome: overrides.xdgConfigHome ?? process.env["XDG_CONFIG_HOME"],
     uid: overrides.uid,
+    ...(overrides.cacheRoot !== undefined ? { cacheRoot: overrides.cacheRoot } : {}),
   });
 }

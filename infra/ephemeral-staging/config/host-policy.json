@@ -2,14 +2,14 @@
   "stateRoot": "/home/faishal/.gemastik/state",
   "runRoot": "/home/faishal/.gemastik/runs",
   "controllerRoot": "/home/faishal/.gemastik/current/lib",
-  "cacheRoot": "/home/faishal/.gemastik/cache",
+  "cacheRoot": "/mnt/model-storage/gemastik-1004/cache",
   "allowedReadOnlyCacheRoots": [
-    "/home/faishal/.gemastik/cache/models",
-    "/home/faishal/.gemastik/cache/oci",
-    "/home/faishal/.gemastik/cache/pip",
-    "/home/faishal/.gemastik/cache/npm",
-    "/home/faishal/.gemastik/cache/playwright",
-    "/home/faishal/.gemastik/cache/trivy"
+    "/mnt/model-storage/gemastik-1004/cache/models",
+    "/mnt/model-storage/gemastik-1004/cache/oci",
+    "/mnt/model-storage/gemastik-1004/cache/pip",
+    "/mnt/model-storage/gemastik-1004/cache/npm",
+    "/mnt/model-storage/gemastik-1004/cache/playwright",
+    "/mnt/model-storage/gemastik-1004/cache/trivy"
   ],
   "forbiddenBindRoots": [
     "/root/.ssh",
@@ -22,7 +22,9 @@
     "/dev",
     "/srv/production",
     "/opt/gemastik-production",
-    "/mnt/model-storage/production"
+    "/mnt/model-storage/production",
+    "/mnt/model-storage/research",
+    "/mnt/model-storage/ci-cache"
   ],
   "gpuDeviceIds": [0, 1],
   "maxConcurrentRuns": 1,

@@ -69,6 +69,7 @@ import { classifyWorkerProcessRecord, readWorkerProcessRecordFile } from "./work
 import type { WorkerProcessRecord } from "./worker-process.ts";
 import {
   atomicWriteJson,
+  canonicalServerCacheRoot,
   isRecord,
   pathInside,
   readJsonFile,
@@ -295,7 +296,11 @@ function createPreflight(
       errors.push(`Direktori pengendali tepercaya tidak tersedia: ${config.controllerRoot}`);
     }
     const modelStorageRoot = config.modelStorageRoot ?? "/mnt/model-storage";
-    const cacheRoot = config.cacheRoot ?? path.join(modelStorageRoot, "ci-cache");
+    const cacheRoot =
+      config.cacheRoot ??
+      (modelStorageRoot === "/mnt/model-storage"
+        ? canonicalServerCacheRoot(typeof process.getuid === "function" ? process.getuid() : 1004)
+        : path.join(modelStorageRoot, "ci-cache"));
     try {
       const preflight = supervisorPreflight({
         cacheRoot,

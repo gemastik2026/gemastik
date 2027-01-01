@@ -6,7 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { loadPreviewContract } from "./preview-contract.ts";
 import { loadPreviewHostLauncherConfig } from "./preview-runtime-adapter.ts";
-import { isRecord, sha256File } from "./util.ts";
+import { isRecord, nearestExistingAncestor, sha256File } from "./util.ts";
 
 export interface PreviewPreflightFacts {
   commands: Record<string, boolean>;
@@ -19,6 +19,7 @@ export interface PreviewPreflightFacts {
   tlsKeyReadable: boolean;
   guestImageDigestBacked: boolean;
   freeBytes: number;
+  cacheFreeBytes?: number | undefined;
 }
 
 export interface PreviewPreflightResult {
@@ -89,6 +90,13 @@ export function evaluatePreviewPreflight(input: {
     ok: input.facts.freeBytes >= input.minimumFreeBytes,
     detail: `freeBytes=${String(input.facts.freeBytes)} minimum=${String(input.minimumFreeBytes)}`,
   });
+  if (input.facts.cacheFreeBytes !== undefined) {
+    checks.push({
+      name: "disk:cache",
+      ok: input.facts.cacheFreeBytes >= input.minimumFreeBytes,
+      detail: `cacheFreeBytes=${String(input.facts.cacheFreeBytes)} minimum=${String(input.minimumFreeBytes)}`,
+    });
+  }
   const ok = checks.every((check) => check.ok);
   return { ok, blocked: !ok, checks };
 }
@@ -193,15 +201,23 @@ function gatherFacts(input: {
     }
   }
   let freeBytes = 0;
-  let existingPath = path.dirname(input.launcher.workRoot);
-  while (existingPath.length > 1 && !existsSync(existingPath)) {
-    existingPath = path.dirname(existingPath);
-  }
+  const existingPath = nearestExistingAncestor(path.dirname(input.launcher.workRoot));
   try {
     const stats = statfsSync(existingPath, { bigint: false });
     freeBytes = stats.bavail * stats.bsize;
   } catch {
     freeBytes = 0;
+  }
+  let cacheFreeBytes: number | undefined;
+  if (input.launcher.buildCacheRoot !== undefined) {
+    cacheFreeBytes = 0;
+    try {
+      const cachePath = nearestExistingAncestor(input.launcher.buildCacheRoot);
+      const stats = statfsSync(cachePath, { bigint: false });
+      cacheFreeBytes = stats.bavail * stats.bsize;
+    } catch {
+      cacheFreeBytes = 0;
+    }
   }
   return {
     commands: Object.fromEntries(
@@ -216,6 +232,7 @@ function gatherFacts(input: {
     tlsKeyReadable: readable(input.contract.proxy.tlsKeyFile),
     guestImageDigestBacked,
     freeBytes,
+    ...(cacheFreeBytes !== undefined ? { cacheFreeBytes } : {}),
   };
 }
 

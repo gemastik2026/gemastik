@@ -16,6 +16,7 @@ import {
   isRecord,
   isUnknownArray,
   movePath,
+  nearestExistingAncestor,
   normalizeRelativePath,
   pathInside,
   randomToken,
@@ -27,6 +28,7 @@ import {
   sha256Text,
   stableDigest,
   treeSize,
+  validateCacheRootPolicy,
   withFileLock,
 } from "./util.ts";
 
@@ -1171,12 +1173,13 @@ export interface DiskSpaceSample {
 export type DiskSpaceProbe = (directory: string) => DiskSpaceSample;
 
 export const defaultDiskSpaceProbe: DiskSpaceProbe = (directory) => {
-  const stats = statfsSync(directory);
+  const target = nearestExistingAncestor(directory);
+  const stats = statfsSync(target);
   const blockSize = stats.bsize;
   return {
     freeBytes: stats.bavail * blockSize,
     totalBytes: stats.blocks * blockSize,
-    path: directory,
+    path: target,
   };
 };
 
@@ -1202,6 +1205,7 @@ export interface EnsureCacheCapacityResult {
   reason?: string | undefined;
   eviction?: EvictionResult | undefined;
   disk?: DiskSpaceSample | undefined;
+  modelDisk?: DiskSpaceSample | undefined;
   requiredFreeBytes: number;
 }
 
@@ -1235,17 +1239,37 @@ function mergeEvictionResults(first: EvictionResult, second: EvictionResult): Ev
   };
 }
 
+function sameFilesystem(left: string, right: string): boolean {
+  try {
+    return statSync(left).dev === statSync(right).dev;
+  } catch {
+    return false;
+  }
+}
+
 export function ensureCacheCapacity(
   options: EnsureCacheCapacityOptions,
 ): EnsureCacheCapacityResult {
-  const modelStorageRoot = options.modelStorageRoot ?? DEFAULT_MODEL_STORAGE_ROOT;
+  const cacheRoot = validateCacheRootPolicy(options.cacheRoot);
+  const modelStorageRoot = path.resolve(options.modelStorageRoot ?? DEFAULT_MODEL_STORAGE_ROOT);
   const minFreeBytes = options.minFreeBytes ?? MIN_MODEL_STORAGE_FREE_BYTES;
   const reservedTempBytes = options.reservedTempBytes ?? 0;
   const probe = options.probe ?? defaultDiskSpaceProbe;
+  const cacheProbePath = nearestExistingAncestor(cacheRoot);
+  const modelProbePath = nearestExistingAncestor(modelStorageRoot);
+  const checkModelStorage = !sameFilesystem(cacheProbePath, modelProbePath);
+  const readDisks = (): { disk: DiskSpaceSample; modelDisk?: DiskSpaceSample } => {
+    const disk = probe(cacheProbePath);
+    if (!checkModelStorage) return { disk };
+    const modelDisk = probe(modelProbePath);
+    return { disk, modelDisk };
+  };
+  const effectiveFree = (samples: { disk: DiskSpaceSample; modelDisk?: DiskSpaceSample }): number =>
+    Math.min(samples.disk.freeBytes, samples.modelDisk?.freeBytes ?? samples.disk.freeBytes);
   let eviction: EvictionResult | undefined;
   if (options.mode !== "cold") {
     eviction = evictCache({
-      cacheRoot: options.cacheRoot,
+      cacheRoot,
       quotaBytes: options.quotaBytes,
       evictionStartRatio: options.evictionStartRatio,
       classQuotas: options.classQuotas,
@@ -1256,25 +1280,26 @@ export function ensureCacheCapacity(
       ociPrivateQuotas: options.ociPrivateQuotas,
     });
   }
-  let disk: DiskSpaceSample;
+  let samples: { disk: DiskSpaceSample; modelDisk?: DiskSpaceSample };
   try {
-    disk = probe(modelStorageRoot);
+    samples = readDisks();
   } catch (error) {
     return {
       ok: false,
-      reason: `Tidak dapat membaca ruang disk ${modelStorageRoot}: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `Tidak dapat membaca ruang disk ${cacheProbePath}: ${error instanceof Error ? error.message : String(error)}`,
       ...(eviction ? { eviction } : {}),
       requiredFreeBytes: minFreeBytes + reservedTempBytes,
     };
   }
   const requiredFreeBytes = minFreeBytes + reservedTempBytes;
-  if (disk.freeBytes < requiredFreeBytes && options.mode !== "cold" && eviction) {
+  if (effectiveFree(samples) < requiredFreeBytes && options.mode !== "cold" && eviction) {
     for (;;) {
-      if (disk.freeBytes >= requiredFreeBytes) break;
-      const deficit = requiredFreeBytes - disk.freeBytes;
+      const free = effectiveFree(samples);
+      if (free >= requiredFreeBytes) break;
+      const deficit = requiredFreeBytes - free;
       const targetQuota = Math.max(0, eviction.totalBytesAfter - deficit);
       const extra = evictCache({
-        cacheRoot: options.cacheRoot,
+        cacheRoot,
         quotaBytes: targetQuota,
         evictionStartRatio: 1,
         classQuotas: options.classQuotas,
@@ -1289,30 +1314,37 @@ export function ensureCacheCapacity(
       }
       eviction = mergeEvictionResults(eviction, extra);
       try {
-        disk = probe(modelStorageRoot);
+        samples = readDisks();
       } catch (error) {
         return {
           ok: false,
-          reason: `Tidak dapat membaca ruang disk ${modelStorageRoot}: ${error instanceof Error ? error.message : String(error)}`,
+          reason: `Tidak dapat membaca ruang disk ${cacheProbePath}: ${error instanceof Error ? error.message : String(error)}`,
           eviction,
           requiredFreeBytes,
         };
       }
     }
   }
-  if (disk.freeBytes < requiredFreeBytes) {
+  const free = effectiveFree(samples);
+  if (free < requiredFreeBytes) {
+    const limiting =
+      samples.modelDisk !== undefined && samples.modelDisk.freeBytes < samples.disk.freeBytes
+        ? samples.modelDisk
+        : samples.disk;
     return {
       ok: false,
-      reason: `Ruang model disk tidak cukup: bebas ${String(disk.freeBytes)} byte < wajib ${String(requiredFreeBytes)} byte setelah memperhitungkan pekerjaan sementara`,
+      reason: `Ruang model disk tidak cukup: bebas ${String(free)} byte pada ${limiting.path} < wajib ${String(requiredFreeBytes)} byte setelah memperhitungkan pekerjaan sementara`,
       eviction,
-      disk,
+      disk: samples.disk,
+      ...(samples.modelDisk ? { modelDisk: samples.modelDisk } : {}),
       requiredFreeBytes,
     };
   }
   return {
     ok: true,
     eviction,
-    disk,
+    disk: samples.disk,
+    ...(samples.modelDisk ? { modelDisk: samples.modelDisk } : {}),
     requiredFreeBytes,
   };
 }
@@ -1327,12 +1359,16 @@ export interface PeakDiskUsage {
 
 export function recordDiskUsageSample(options: {
   stateFile: string;
+  cacheRoot?: string | undefined;
   modelStorageRoot?: string | undefined;
   probe?: DiskSpaceProbe | undefined;
   now?: (() => Date) | undefined;
 }): PeakDiskUsage {
   const probe = options.probe ?? defaultDiskSpaceProbe;
-  const sample = probe(options.modelStorageRoot ?? DEFAULT_MODEL_STORAGE_ROOT);
+  const target = options.cacheRoot
+    ? validateCacheRootPolicy(options.cacheRoot)
+    : (options.modelStorageRoot ?? DEFAULT_MODEL_STORAGE_ROOT);
+  const sample = probe(nearestExistingAncestor(target));
   const now = options.now ?? (() => new Date());
   let current: PeakDiskUsage = {
     schemaVersion: 1,

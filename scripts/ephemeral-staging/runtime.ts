@@ -32,6 +32,7 @@ import {
   withFileLock,
 } from "./util.ts";
 import { defaultDiskSpaceProbe, ensureCacheCapacity, publishBuildCache } from "./cache.ts";
+import { readMaintenanceState } from "./maintenance-lock.ts";
 import type { EnsureCacheCapacityOptions, BuildCheckResult } from "./cache.ts";
 import { assignmentEvidenceFile, verifyRunnerAssignmentEvidenceFile } from "./assignment.ts";
 
@@ -268,6 +269,7 @@ export interface AcquireHostLockOptions {
   owner?: string | undefined;
   ttlMs?: number | undefined;
   now?: (() => Date) | undefined;
+  allowDuringMaintenance?: boolean | undefined;
 }
 
 export interface HostLockHandle {
@@ -283,6 +285,14 @@ export function acquireHostLock(options: AcquireHostLockOptions): HostLockHandle
   const ttlMs = options.ttlMs ?? DEFAULT_HOST_LOCK_TTL_MS;
   ensureDir(options.stateRoot);
   const lockFile = runLockFile(options.stateRoot);
+  if (options.allowDuringMaintenance !== true) {
+    const maintenance = readMaintenanceState(options.stateRoot, now());
+    if (maintenance.active) {
+      throw new RuntimeError(
+        `Kunci host ditolak saat pemeliharaan: ${maintenance.reason ?? "host dibekukan"}`,
+      );
+    }
+  }
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const fd = openSync(lockFile, "wx", 0o600);

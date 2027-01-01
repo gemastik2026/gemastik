@@ -177,6 +177,7 @@ export interface OciBuildCache {
   publish(input: PublishOciExportInput): PublishOciResult;
   materialize(input: MaterializeOciInput): MaterializedOciCache | null;
   releaseLease(leaseId: string): boolean;
+  releaseRunLeases(runId: string): number;
   dropPrivateIndex(scope: Extract<OciCacheScope, { kind: "private" }>): number;
   usage(): OciCacheUsage;
   evict(options?: OciEvictionOptions): OciEvictionResult;
@@ -638,6 +639,11 @@ export function ociBuildCacheStoreRoot(cacheRoot: string): string {
   return ociStoreRootPath(cacheRoot);
 }
 
+export function releaseOciBuildRunLeases(cacheRoot: string, runId: string): number {
+  if (!existsSync(catalogPath(ociStoreRootPath(cacheRoot)))) return 0;
+  return openOciBuildCache({ cacheRoot }).releaseRunLeases(runId);
+}
+
 export interface OciCacheSnapshot {
   storeRoot: string;
   catalog: OciCacheCatalog | null;
@@ -1097,6 +1103,15 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
         const removed = cleanupPendingDrops(catalog);
         if (removed > 0) deleteUnreferencedBlobs(storeRoot, catalog);
         return catalog.leases.length !== before;
+      });
+    },
+
+    releaseRunLeases(runId) {
+      return withCatalog((catalog) => {
+        const before = catalog.leases.length;
+        catalog.leases = catalog.leases.filter((lease) => lease.runId !== runId);
+        if (cleanupPendingDrops(catalog) > 0) deleteUnreferencedBlobs(storeRoot, catalog);
+        return before - catalog.leases.length;
       });
     },
 

@@ -2,11 +2,13 @@ import { spawn } from "node:child_process";
 import {
   existsSync,
   lstatSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
 import os from "node:os";
@@ -46,6 +48,7 @@ import {
   isRecord,
   isUnknownArray,
   pathInside,
+  randomToken,
   sha256Text,
   stableDigest,
 } from "./util.ts";
@@ -113,6 +116,7 @@ export interface RemoteLayoutPaths {
   runtimeRoot: string;
   installationFile: string;
   hostLockFile: string;
+  maintenanceFile?: string | null | undefined;
   queueFile: string;
   laptopTls: string;
 }
@@ -176,6 +180,9 @@ export interface ObservedAiPlaneObject {
 export interface ActiveSlotState {
   locked: boolean;
   lockOwner: string | null;
+  lockRunKey?: string | null | undefined;
+  lockExpiresAt?: string | null | undefined;
+  lockMaintenance?: boolean | undefined;
   activeSessions: string[];
 }
 
@@ -213,10 +220,22 @@ export interface RemoteApplyAction {
   owner: string;
 }
 
+export interface RemoteMaintenanceRequest {
+  action: "acquire" | "renew" | "verify" | "release";
+  installationId: string;
+  planDigest: string;
+  owner: string;
+  runKey: string;
+  token: string;
+  ttlMs: number;
+}
+
 export interface RemoteApplyRequest {
   installationId: string;
   repository: string;
   actions: RemoteApplyAction[];
+  maintenance?: RemoteMaintenanceRequest | undefined;
+  cacheRoot?: string | undefined;
 }
 
 export interface RemoteApplyResult {
@@ -226,6 +245,7 @@ export interface RemoteApplyResult {
     changed: boolean;
     error?: string | undefined;
   }>;
+  maintenance?: { ok: boolean; error?: string | undefined } | undefined;
 }
 
 export interface DecommissionHost {
@@ -265,6 +285,7 @@ export interface DecommissionPlan {
   kind: typeof PLAN_KIND;
   installationId: string;
   host: string;
+  hostname?: string | undefined;
   repository: typeof REPOSITORY;
   repositoryId: typeof REPOSITORY_ID;
   account: { uid: number; user: string };
@@ -315,6 +336,8 @@ export interface CollectOptions {
 export interface ApplyOptions {
   plan: DecommissionPlan;
   confirm: string;
+  confirmGithub?: string | undefined;
+  confirmPersistentData?: string | undefined;
   host: string;
   layout: HostLayout;
   hostImpl: DecommissionHost;
@@ -409,6 +432,8 @@ export interface ParsedCliArgs {
   out: string | null;
   planPath: string | null;
   confirm: string | null;
+  confirmGithub?: string | undefined;
+  confirmPersistentData?: string | undefined;
   json: boolean;
 }
 
@@ -470,6 +495,8 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   let out: string | null = null;
   let planPath: string | null = null;
   let confirm: string | null = null;
+  let confirmGithub: string | undefined;
+  let confirmPersistentData: string | undefined;
   let json = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
@@ -501,6 +528,12 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
         case "--confirm":
           confirm = needValue();
           break;
+        case "--confirm-github":
+          confirmGithub = needValue();
+          break;
+        case "--confirm-persistent-data":
+          confirmPersistentData = needValue();
+          break;
         case "--json":
           json = true;
           break;
@@ -527,6 +560,8 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
     out,
     planPath,
     confirm,
+    ...(confirmGithub !== undefined ? { confirmGithub } : {}),
+    ...(confirmPersistentData !== undefined ? { confirmPersistentData } : {}),
     json,
   };
 }
@@ -635,6 +670,13 @@ function isRemoteObservationValue(value: unknown): value is RemoteObservation {
 
 function isRemoteApplyResultValue(value: unknown): value is RemoteApplyResult {
   if (!isRecord(value) || !isUnknownArray(value["results"])) return false;
+  const maintenance = value["maintenance"];
+  if (maintenance !== undefined) {
+    if (!isRecord(maintenance) || typeof maintenance["ok"] !== "boolean") return false;
+    if (maintenance["error"] !== undefined && typeof maintenance["error"] !== "string") {
+      return false;
+    }
+  }
   return value["results"].every((item: unknown) => {
     if (!isRecord(item)) return false;
     const status = item["status"];
@@ -669,7 +711,7 @@ function parseJsonOutput<T>(
 }
 
 const PYTHON_PROBE_BODY = String.raw`
-import os, sys, pwd, stat as statmod, shutil, socket, subprocess, sqlite3, time
+import os, sys, pwd, posixpath, stat as statmod, shutil, socket, subprocess, sqlite3, time
 
 SCOPE_LIST = _PAYLOAD.get("scopes", [])
 NOW = _PAYLOAD.get("now", "")
@@ -692,6 +734,79 @@ install_root = os.path.join(home, ".gemastik")
 state_dir = os.path.join(install_root, "state")
 systemd_user = os.path.join(config_home, "systemd", "user")
 runtime_root = os.path.join(runtime_dir, "gemastik")
+probe_errors = []
+
+def normalize_cache_candidate(value):
+    if not isinstance(value, str) or not value:
+        return None
+    if "\0" in value or "\n" in value or "\r" in value:
+        return None
+    if not value.startswith("/") or ".." in value.split("/"):
+        return None
+    normalized = posixpath.normpath(value)
+    if normalized in ("/", home, install_root, state_dir):
+        return None
+    for forbidden in ("/etc", "/proc", "/sys", "/dev", "/srv/production"):
+        if normalized == forbidden or normalized.startswith(forbidden + "/"):
+            return None
+    if normalized.startswith("/mnt/model-storage"):
+        parts = normalized.split("/")
+        if len(parts) != 5 or parts[2] != "model-storage" or not parts[3].startswith("gemastik-") or parts[4] != "cache":
+            return None
+        try:
+            if int(parts[3].split("-", 1)[1]) != uid:
+                return None
+        except Exception:
+            return None
+    return normalized
+
+installation_file = os.path.join(state_dir, "installation.json")
+installation = None
+installation_error = None
+installation_present = os.path.lexists(installation_file)
+if installation_present:
+    try:
+        with open(installation_file, "r", encoding="utf-8") as handle:
+            installation = json.load(handle)
+    except Exception as exc:
+        installation_error = str(exc)
+
+cache_candidates = set()
+if isinstance(installation, dict) and isinstance(installation.get("assets"), list):
+    for asset in installation.get("assets"):
+        if not isinstance(asset, dict) or asset.get("scope") != "server":
+            continue
+        if asset.get("kind") == "cache-root" or (asset.get("kind") == "directory" and asset.get("name") == "cache"):
+            candidate = normalize_cache_candidate(asset.get("location"))
+            if candidate is not None:
+                cache_candidates.add(candidate)
+config_dir = os.path.join(install_root, "config")
+for config_name in ("broker.json", "preview-launcher.json", "preview-supervisor.json"):
+    config_path = os.path.join(config_dir, config_name)
+    if not os.path.isfile(config_path):
+        continue
+    try:
+        with open(config_path, "r", encoding="utf-8") as handle:
+            config_record = json.load(handle)
+    except Exception:
+        continue
+    if not isinstance(config_record, dict):
+        continue
+    config_roots = set()
+    for key in ("cacheRoot", "buildCacheRoot"):
+        if key in config_record and config_record.get(key) is not None:
+            candidate = normalize_cache_candidate(config_record.get(key))
+            if candidate is None:
+                probe_errors.append("cacheRoot tidak aman pada %s" % config_name)
+            else:
+                config_roots.add(candidate)
+    if len(config_roots) > 1:
+        probe_errors.append("cacheRoot bertentangan pada %s" % config_name)
+    cache_candidates.update(config_roots)
+default_cache_root = os.path.join(install_root, "cache")
+if len(cache_candidates) > 1:
+    probe_errors.append("Lebih dari satu root cache aktif terdaftar: " + ", ".join(sorted(cache_candidates)))
+cache_root = default_cache_root if default_cache_root in cache_candidates or not cache_candidates else sorted(cache_candidates)[0]
 
 layout = {
     "home": home,
@@ -707,13 +822,14 @@ layout = {
     "state": state_dir,
     "runs": os.path.join(install_root, "runs"),
     "images": os.path.join(install_root, "images"),
-    "cache": os.path.join(install_root, "cache"),
+    "cache": cache_root,
     "logs": os.path.join(install_root, "logs"),
     "backups": os.path.join(install_root, "backups"),
     "systemdUser": systemd_user,
     "runtimeRoot": runtime_root,
-    "installationFile": os.path.join(state_dir, "installation.json"),
+    "installationFile": installation_file,
     "hostLockFile": os.path.join(state_dir, "host.lock"),
+    "maintenanceFile": os.path.join(state_dir, "maintenance.json"),
     "queueFile": os.path.join(state_dir, "preview", "queue.sqlite3"),
     "laptopTls": os.path.join(home, ".gemastik-preview", "tls"),
 }
@@ -797,7 +913,10 @@ def tree_size(path_value, cap_entries=100000):
     return total
 
 entries = []
-for root in [install_root]:
+scan_roots = [install_root]
+if not (cache_root == install_root or cache_root.startswith(install_root.rstrip("/") + "/")):
+    scan_roots.append(cache_root)
+for root in scan_roots:
     entries.extend(scan_entries(root))
 # hanya entri unit gemastik-* pada direktori systemd user
 systemd_entries = []
@@ -847,16 +966,6 @@ if os.path.isdir(wants_dir):
 
 runtime_entries = scan_entries(runtime_root, 1000)
 
-installation = None
-installation_error = None
-installation_present = os.path.lexists(layout["installationFile"])
-if installation_present:
-    try:
-        with open(layout["installationFile"], "r", encoding="utf-8") as handle:
-            installation = json.load(handle)
-    except Exception as exc:
-        installation_error = str(exc)
-
 processes = []
 vms = []
 try:
@@ -867,7 +976,7 @@ try:
             with open("/proc/%s/cmdline" % name, "rb") as handle:
                 cmdline = handle.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
             if not cmdline: continue
-            if "gemastik" not in cmdline and install_root not in cmdline: continue
+            if "gemastik" not in cmdline and install_root not in cmdline and cache_root not in cmdline: continue
             proc_user = user
             try:
                 st = os.stat("/proc/%s" % name)
@@ -995,16 +1104,48 @@ for volume in docker_info["volumes"]:
     if volume["labels"].get("gemastik.component") == "ai-plane":
         ai_plane.append({"id": volume["id"], "path": "docker:volume:" + volume["id"], "labels": volume["labels"], "sizeBytes": volume["sizeBytes"], "inUseByOther": volume["inUseByOther"]})
 
-active_slot = {"locked": False, "lockOwner": None, "activeSessions": []}
+active_slot = {
+    "locked": False,
+    "lockOwner": None,
+    "lockRunKey": None,
+    "lockExpiresAt": None,
+    "lockMaintenance": False,
+    "activeSessions": [],
+}
 lock_file = layout["hostLockFile"]
 if os.path.lexists(lock_file):
     active_slot["locked"] = True
     try:
         with open(lock_file, "r", encoding="utf-8") as handle:
             lock_data = json.load(handle)
-        active_slot["lockOwner"] = str(lock_data.get("owner", "unknown"))
+        owner_value = str(lock_data.get("owner", "unknown"))
+        run_key_value = lock_data.get("runKey")
+        if isinstance(run_key_value, str):
+            active_slot["lockRunKey"] = run_key_value
+        expires_value = lock_data.get("expiresAt")
+        if isinstance(expires_value, str):
+            active_slot["lockExpiresAt"] = expires_value
+        active_slot["lockOwner"] = owner_value
+        active_slot["lockMaintenance"] = owner_value.startswith("decommission:") or (
+            isinstance(run_key_value, str) and run_key_value.startswith("maintenance:")
+        )
     except Exception:
         active_slot["lockOwner"] = "unknown"
+        active_slot["lockMaintenance"] = True
+maintenance_file = layout.get("maintenanceFile")
+if maintenance_file and os.path.lexists(maintenance_file):
+    active_slot["locked"] = True
+    active_slot["lockMaintenance"] = True
+    try:
+        with open(maintenance_file, "r", encoding="utf-8") as handle:
+            maintenance_data = json.load(handle)
+        if isinstance(maintenance_data, dict):
+            if isinstance(maintenance_data.get("owner"), str) and active_slot["lockOwner"] is None:
+                active_slot["lockOwner"] = maintenance_data.get("owner")
+            if isinstance(maintenance_data.get("runKey"), str) and active_slot["lockRunKey"] is None:
+                active_slot["lockRunKey"] = maintenance_data.get("runKey")
+    except Exception:
+        pass
 queue_file = layout["queueFile"]
 if os.path.isfile(queue_file):
     try:
@@ -1017,10 +1158,33 @@ if os.path.isfile(queue_file):
                     for sid, status in conn.execute("SELECT id, status FROM sessions"):
                         if status not in ("inactive", "failed", "completed", "done"):
                             active_slot["activeSessions"].append("session:%s:%s" % (sid, status))
+            if "preview_sessions" in tables:
+                cols = [row[1] for row in conn.execute("PRAGMA table_info(preview_sessions)")]
+                if "status" in cols and "id" in cols:
+                    for sid, status in conn.execute(
+                        "SELECT id, status FROM preview_sessions WHERE status IN ('reserved','provisioning','ready','stopping','cleaning')"
+                    ):
+                        active_slot["activeSessions"].append("preview:%s:%s" % (sid, status))
+            if "nightly_reservations" in tables:
+                cols = [row[1] for row in conn.execute("PRAGMA table_info(nightly_reservations)")]
+                if "status" in cols and "id" in cols:
+                    for rid, status in conn.execute(
+                        "SELECT id, status FROM nightly_reservations WHERE status IN ('waiting','granted','active')"
+                    ):
+                        active_slot["activeSessions"].append("nightly:%s:%s" % (rid, status))
+            if "preview_routes" in tables:
+                cols = [row[1] for row in conn.execute("PRAGMA table_info(preview_routes)")]
+                if "state" in cols and "hostname" in cols:
+                    for hostname, state in conn.execute(
+                        "SELECT hostname, state FROM preview_routes WHERE state = 'active'"
+                    ):
+                        active_slot["activeSessions"].append("route:%s:%s" % (hostname, state))
+            if not any(table in tables for table in ("sessions", "preview_sessions")):
+                probe_errors.append("Tabel sesi tidak ditemukan pada antrean")
         finally:
             conn.close()
     except Exception:
-        pass
+        probe_errors.append("Antrean host tidak dapat diperiksa")
 
 output = {
     "hostname": socket.gethostname(),
@@ -1041,17 +1205,18 @@ output = {
     "docker": docker_info,
     "aiPlane": ai_plane,
     "activeSlot": active_slot,
-    "errors": []
+    "errors": probe_errors
 }
 sys.stdout.write(json.dumps(output))
 `;
 
 const PYTHON_APPLY_BODY = String.raw`
-import os, sys, pwd, json, stat as statmod, shutil, subprocess, time, signal, posixpath
+import fcntl, os, sys, pwd, json, stat as statmod, shutil, subprocess, time, signal, posixpath
 
 installation_id = _PAYLOAD.get("installationId")
 repository = _PAYLOAD.get("repository")
 actions = _PAYLOAD.get("actions", [])
+maintenance = _PAYLOAD.get("maintenance")
 try:
     uid = os.getuid()
     home = pwd.getpwuid(uid).pw_dir
@@ -1065,6 +1230,227 @@ state_dir = os.path.join(install_root, "state")
 systemd_user = os.path.join(config_home, "systemd", "user")
 runtime_root = os.path.join(runtime_dir, "gemastik")
 allowed_roots = [install_root, systemd_user, runtime_root]
+cache_exact_roots = set()
+
+def normalize_cache_candidate(value):
+    if not isinstance(value, str) or not value:
+        return None
+    if "\0" in value or "\n" in value or "\r" in value:
+        return None
+    if not value.startswith("/") or ".." in value.split("/"):
+        return None
+    normalized = posixpath.normpath(value)
+    if normalized in ("/", home, install_root, state_dir):
+        return None
+    for forbidden in ("/etc", "/proc", "/sys", "/dev", "/srv/production"):
+        if normalized == forbidden or normalized.startswith(forbidden + "/"):
+            return None
+    if normalized.startswith("/mnt/model-storage"):
+        parts = normalized.split("/")
+        if len(parts) != 5 or parts[2] != "model-storage" or not parts[3].startswith("gemastik-") or parts[4] != "cache":
+            return None
+        try:
+            if int(parts[3].split("-", 1)[1]) != uid:
+                return None
+        except Exception:
+            return None
+    return normalized
+
+def _iso_at(ms):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ms / 1000.0))
+
+def _read_json_file(path_value):
+    try:
+        with open(path_value, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        return None
+    except Exception:
+        return "invalid"
+
+def _atomic_write_json(path_value, data):
+    directory = os.path.dirname(path_value)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    tmp = os.path.join(directory, ".%s.tmp.%d" % (os.path.basename(path_value), os.getpid()))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path_value)
+        try:
+            dfd = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+        except Exception:
+            pass
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except Exception:
+                pass
+
+def maintenance_action(request):
+    if not isinstance(request, dict):
+        return {"ok": False, "error": "Permintaan pemeliharaan tidak valid"}
+    action = request.get("action")
+    inst = request.get("installationId")
+    plan_digest = request.get("planDigest")
+    owner = request.get("owner")
+    run_key = request.get("runKey")
+    token = request.get("token")
+    ttl_ms = request.get("ttlMs")
+    if action not in ("acquire", "renew", "verify", "release"):
+        return {"ok": False, "error": "Aksi pemeliharaan tidak dikenal"}
+    if not all(isinstance(value, str) and value for value in (inst, plan_digest, owner, run_key, token)):
+        return {"ok": False, "error": "Binding pemeliharaan tidak lengkap"}
+    if inst != installation_id:
+        return {"ok": False, "error": "ID instalasi pemeliharaan tidak cocok"}
+    if owner != "decommission:" + inst or run_key != "maintenance:" + inst:
+        return {"ok": False, "error": "Identitas pemeliharaan tidak cocok"}
+    if not isinstance(ttl_ms, (int, float)) or ttl_ms <= 0:
+        return {"ok": False, "error": "TTL pemeliharaan tidak valid"}
+    host_lock_file = os.path.join(state_dir, "host.lock")
+    marker_file = os.path.join(state_dir, "maintenance.json")
+    now_ms = int(time.time() * 1000)
+    heartbeat = _iso_at(now_ms)
+    expires = _iso_at(now_ms + int(ttl_ms))
+    current_lock = _read_json_file(host_lock_file)
+    current_marker = _read_json_file(marker_file)
+    if current_lock == "invalid":
+        return {"ok": False, "error": "host.lock tidak dapat dibaca"}
+    if current_marker == "invalid":
+        return {"ok": False, "error": "maintenance.json tidak dapat dibaca"}
+
+    def lock_owned(record):
+        return (
+            isinstance(record, dict)
+            and record.get("owner") == owner
+            and record.get("runKey") == run_key
+            and record.get("token") == token
+        )
+
+    def marker_owned(record, require_plan):
+        return (
+            isinstance(record, dict)
+            and record.get("installationId") == inst
+            and record.get("owner") == owner
+            and record.get("runKey") == run_key
+            and record.get("token") == token
+            and (not require_plan or record.get("planDigest") == plan_digest)
+        )
+
+    if action == "release":
+        if current_lock is None and current_marker is None:
+            return {"ok": True}
+        if current_lock is not None and not lock_owned(current_lock):
+            return {"ok": False, "error": "Kunci host bukan milik token pemeliharaan ini"}
+        if current_marker is not None and not marker_owned(current_marker, True):
+            return {"ok": False, "error": "Penanda pemeliharaan bukan milik token ini"}
+        try:
+            if os.path.lexists(marker_file):
+                os.unlink(marker_file)
+            if os.path.lexists(host_lock_file):
+                os.unlink(host_lock_file)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True}
+
+    if action in ("renew", "verify"):
+        if not lock_owned(current_lock) or not marker_owned(current_marker, True):
+            return {"ok": False, "error": "Token atau identitas pemeliharaan tidak cocok"}
+        acquired_at = (
+            current_lock.get("acquiredAt")
+            if isinstance(current_lock.get("acquiredAt"), str)
+            else heartbeat
+        )
+        lock_record = {
+            "schemaVersion": 1,
+            "runKey": run_key,
+            "owner": owner,
+            "pid": os.getpid(),
+            "acquiredAt": acquired_at,
+            "expiresAt": expires,
+            "token": token,
+            "maintenance": True,
+        }
+        marker_record = {
+            "schemaVersion": 1,
+            "installationId": inst,
+            "planDigest": plan_digest,
+            "owner": owner,
+            "runKey": run_key,
+            "token": token,
+            "phase": "exclusive",
+            "pid": os.getpid(),
+            "acquiredAt": acquired_at,
+            "heartbeatAt": heartbeat,
+            "expiresAt": expires,
+        }
+        try:
+            _atomic_write_json(host_lock_file, lock_record)
+            _atomic_write_json(marker_file, marker_record)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True}
+
+    if current_lock is not None and not lock_owned(current_lock):
+        return {"ok": False, "error": "Kunci host sedang dipegang proses lain"}
+    if current_marker is not None and not marker_owned(current_marker, False):
+        return {"ok": False, "error": "Penanda pemeliharaan dimiliki proses lain"}
+    acquired_at = (
+        current_lock.get("acquiredAt")
+        if lock_owned(current_lock) and isinstance(current_lock.get("acquiredAt"), str)
+        else heartbeat
+    )
+    lock_record = {
+        "schemaVersion": 1,
+        "runKey": run_key,
+        "owner": owner,
+        "pid": os.getpid(),
+        "acquiredAt": acquired_at,
+        "expiresAt": expires,
+        "token": token,
+        "maintenance": True,
+    }
+    try:
+        if current_lock is None:
+            os.makedirs(state_dir, mode=0o700, exist_ok=True)
+            fd = os.open(host_lock_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(lock_record, handle, indent=2, sort_keys=True)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+        else:
+            _atomic_write_json(host_lock_file, lock_record)
+    except FileExistsError:
+        return {"ok": False, "error": "Kunci host direbut proses lain"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    marker_record = {
+        "schemaVersion": 1,
+        "installationId": inst,
+        "planDigest": plan_digest,
+        "owner": owner,
+        "runKey": run_key,
+        "token": token,
+        "phase": "exclusive",
+        "pid": os.getpid(),
+        "acquiredAt": acquired_at,
+        "heartbeatAt": heartbeat,
+        "expiresAt": expires,
+    }
+    try:
+        _atomic_write_json(marker_file, marker_record)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True}
 
 def failed(action_id, msg):
     return {"id": action_id, "status": "failed", "changed": False, "error": str(msg)[:300]}
@@ -1080,6 +1466,70 @@ def within(parent, child):
     except Exception:
         return False
 
+def resolve_installed_cache_root():
+    candidates = set()
+    installation_file = os.path.join(state_dir, "installation.json")
+    if os.path.isfile(installation_file):
+        try:
+            with open(installation_file, "r", encoding="utf-8") as handle:
+                installation = json.load(handle)
+            if isinstance(installation, dict) and isinstance(installation.get("assets"), list):
+                for asset in installation.get("assets"):
+                    if not isinstance(asset, dict) or asset.get("scope") != "server":
+                        continue
+                    if asset.get("kind") == "cache-root" or (asset.get("kind") == "directory" and asset.get("name") == "cache"):
+                        candidate = normalize_cache_candidate(asset.get("location"))
+                        if candidate is not None:
+                            candidates.add(candidate)
+        except Exception:
+            pass
+    payload_candidate = normalize_cache_candidate(_PAYLOAD.get("cacheRoot"))
+    if payload_candidate is not None:
+        candidates.add(payload_candidate)
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    if len(candidates) > 1:
+        return None
+    return os.path.join(install_root, "cache")
+
+installed_cache_root = resolve_installed_cache_root()
+if installed_cache_root is not None and installed_cache_root != install_root and not within(install_root, installed_cache_root):
+    allowed_roots.append(installed_cache_root)
+    cache_exact_roots.add(installed_cache_root)
+
+def validate_cache_root_path(norm):
+    if os.path.lexists(norm) and os.path.islink(norm):
+        raise ValueError("cacheRoot adalah symlink")
+    parts = [part for part in norm.split("/") if part]
+    current = "/"
+    for part in parts:
+        current = posixpath.join(current, part)
+        if not os.path.lexists(current):
+            break
+        st = os.lstat(current)
+        if statmod.S_ISLNK(st.st_mode):
+            raise ValueError("cacheRoot melalui symlink")
+        if not statmod.S_ISDIR(st.st_mode):
+            raise ValueError("komponen cacheRoot bukan direktori")
+        if current == norm:
+            if uid > 0 and st.st_uid != uid:
+                raise ValueError("cacheRoot bukan milik user")
+            if st.st_mode & 0o022:
+                raise ValueError("cacheRoot dapat ditulis pengguna lain")
+        elif current == posixpath.dirname(norm):
+            if uid > 0 and st.st_uid != uid:
+                raise ValueError("induk cacheRoot bukan milik user")
+            if st.st_mode & 0o022:
+                raise ValueError("induk cacheRoot dapat ditulis pengguna lain")
+    parent = posixpath.dirname(norm)
+    if os.path.lexists(parent):
+        st_parent = os.lstat(parent)
+        if statmod.S_ISDIR(st_parent.st_mode):
+            if uid > 0 and st_parent.st_uid != uid:
+                raise ValueError("induk cacheRoot bukan milik user")
+            if st_parent.st_mode & 0o022:
+                raise ValueError("induk cacheRoot dapat ditulis pengguna lain")
+
 def validate_path(target):
     if not isinstance(target, str) or not target or "\0" in target or "\n" in target or "\r" in target:
         raise ValueError("path tidak valid")
@@ -1088,8 +1538,10 @@ def validate_path(target):
     if not target.startswith("/"):
         raise ValueError("path wajib absolut")
     norm = posixpath.normpath(target)
-    if not any(within(root, norm) and norm != root for root in allowed_roots):
+    if not any(within(root, norm) and (norm != root or norm in cache_exact_roots) for root in allowed_roots):
         raise ValueError("path di luar root yang diizinkan")
+    if norm in cache_exact_roots:
+        validate_cache_root_path(norm)
     if os.path.lexists(norm) and os.path.islink(norm):
         return norm
     # periksa komponen induk: tolak symlink dan mount asing
@@ -1149,8 +1601,7 @@ def remove_path(action):
     is_link = statmod.S_ISLNK(st.st_mode)
     if action["kind"] == "remove-symlink":
         if not is_link:
-            if statmod.S_ISDIR(st.st_mode):
-                return failed(action["id"], "target bukan symlink")
+            return failed(action["id"], "target bukan symlink")
         try:
             os.unlink(target)
             return ok(action["id"], True)
@@ -1203,7 +1654,7 @@ def stop_process(action):
         return ok(action["id"], False)
     except Exception as exc:
         return failed(action["id"], exc)
-    if "gemastik" not in cmdline and install_root not in cmdline:
+    if "gemastik" not in cmdline and install_root not in cmdline and (installed_cache_root is None or installed_cache_root not in cmdline):
         return failed(action["id"], "proses bukan milik instalasi")
     try:
         os.kill(pid, signal.SIGTERM)
@@ -1275,6 +1726,40 @@ def docker_remove(action):
         return failed(action["id"], exc)
 
 results = []
+maintenance_result = None
+if actions and (not isinstance(maintenance, dict) or maintenance.get("action") != "verify"):
+    sys.stdout.write(json.dumps({
+        "results": [failed(str(action.get("id")), "Aksi membutuhkan fencing pemeliharaan") for action in actions if isinstance(action, dict)],
+        "maintenance": {"ok": False, "error": "Fencing pemeliharaan wajib untuk mutasi"},
+    }))
+    sys.exit(0)
+try:
+    operation_lock = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    fcntl.flock(operation_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    sys.stdout.write(json.dumps({
+        "results": [],
+        "maintenance": {"ok": False, "error": "Operasi pembongkaran lain masih memegang lock host"},
+    }))
+    sys.exit(0)
+if isinstance(maintenance, dict):
+    maintenance_result = maintenance_action(maintenance)
+    maintenance_mode = maintenance.get("action")
+    if maintenance_mode != "verify":
+        sys.stdout.write(json.dumps({"results": [], "maintenance": maintenance_result}))
+        sys.exit(0)
+    if not maintenance_result.get("ok"):
+        fencing_errors = []
+        for action in actions:
+            action_id = action.get("id") if isinstance(action, dict) else str(action)
+            fencing_errors.append(
+                failed(
+                    str(action_id),
+                    "Fencing pemeliharaan ditolak: %s" % maintenance_result.get("error", "tidak diketahui"),
+                )
+            )
+        sys.stdout.write(json.dumps({"results": fencing_errors, "maintenance": maintenance_result}))
+        sys.exit(0)
 for action in actions:
     if not isinstance(action, dict):
         results.append(failed(str(action), "aksi tidak valid"))
@@ -1297,7 +1782,10 @@ for action in actions:
     else:
         results.append(failed(str(action.get("id")), "jenis aksi tidak diizinkan"))
 
-sys.stdout.write(json.dumps({"results": results}))
+output = {"results": results}
+if maintenance_result is not None:
+    output["maintenance"] = maintenance_result
+sys.stdout.write(json.dumps(output))
 `;
 
 function createSshHostForAlias(hostAlias: string, transport: RemoteTransport): DecommissionHost {
@@ -1316,6 +1804,8 @@ function createSshHostForAlias(hostAlias: string, transport: RemoteTransport): D
         installationId: request.installationId,
         repository: request.repository,
         actions: request.actions,
+        ...(request.cacheRoot ? { cacheRoot: request.cacheRoot } : {}),
+        ...(request.maintenance ? { maintenance: request.maintenance } : {}),
       });
       const result = await transport.execute(hostAlias, script);
       return parseJsonOutput(result, "Eksekusi host", isRemoteApplyResultValue);
@@ -1335,6 +1825,45 @@ function normalizeRemotePath(value: string): string {
   if (!value.startsWith("/") || /[\0\r\n]/.test(value)) return value;
   const normalized = path.posix.normalize(value);
   return normalized.length > 1 && normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
+}
+
+function isCacheRootInventoryAsset(asset: InstallationAsset): boolean {
+  if (asset.scope !== "server") return false;
+  return asset.kind === "cache-root" || (asset.kind === "directory" && asset.name === "cache");
+}
+
+function inventoryCacheRootCandidates(inventory: InstallationInventory | null): string[] {
+  if (!inventory) return [];
+  const roots = new Set<string>();
+  for (const asset of inventory.assets) {
+    if (!isCacheRootInventoryAsset(asset)) continue;
+    if (typeof asset.location !== "string" || !asset.location.startsWith("/")) continue;
+    if (asset.location.split("/").includes("..")) continue;
+    roots.add(normalizeRemotePath(asset.location));
+  }
+  return [...roots].sort();
+}
+
+function isSafeRemoteCacheRoot(rootInput: string, obs: RemoteObservation): boolean {
+  if (!rootInput.startsWith("/") || /[\0\r\n]/.test(rootInput)) return false;
+  if (rootInput.split("/").includes("..")) return false;
+  const root = normalizeRemotePath(rootInput);
+  if (root === "/" || root === normalizeRemotePath(obs.home)) return false;
+  if (root === normalizeRemotePath(obs.layout.installRoot)) return false;
+  if (root.startsWith("/mnt/model-storage")) {
+    const match = /^\/mnt\/model-storage\/gemastik-([1-9][0-9]*)\/cache$/.exec(root);
+    if (!match) return false;
+    if (obs.uid > 0 && Number(match[1]) !== obs.uid) return false;
+  }
+  for (const forbidden of ["/etc", "/proc", "/sys", "/dev", "/srv/production"]) {
+    if (root === forbidden || root.startsWith(`${forbidden}/`)) return false;
+  }
+  return true;
+}
+
+function observationCacheRoot(obs: RemoteObservation): string | null {
+  const candidate = normalizeRemotePath(obs.layout.cache);
+  return isSafeRemoteCacheRoot(candidate, obs) ? candidate : null;
 }
 
 function observedPathMap(obs: RemoteObservation): Map<string, ObservedEntry> {
@@ -1509,10 +2038,15 @@ function observedServerAssets(
     assets.push(updated);
   }
 
+  const transientStateFiles = new Set<string>([
+    normalizeRemotePath(obs.layout.hostLockFile),
+    ...(obs.layout.maintenanceFile ? [normalizeRemotePath(obs.layout.maintenanceFile)] : []),
+  ]);
   for (const entry of obs.entries) {
     const normalized = normalizeRemotePath(entry.path);
     if (claimedLocations.has(normalized)) continue;
     if (normalized === normalizeRemotePath(obs.layout.installRoot)) continue;
+    if (transientStateFiles.has(normalized)) continue;
     const coveredByAsset = inventoryAssets.some((asset) => {
       if (asset.scope !== "server") return false;
       const location = normalizeRemotePath(asset.location);
@@ -2622,6 +3156,19 @@ export async function collectInventory(options: CollectOptions): Promise<Collect
   if (inventory && inventory.installationId !== installationId) {
     installationId = inventory.installationId;
   }
+  if (observation && inventory) {
+    const cacheRoots = inventoryCacheRootCandidates(inventory);
+    if (cacheRoots.length > 1) {
+      observation.errors.push(
+        `Inventaris memuat lebih dari satu root cache: ${cacheRoots.join(", ")}`,
+      );
+    } else if (cacheRoots[0] && isSafeRemoteCacheRoot(cacheRoots[0], observation)) {
+      observation.layout = {
+        ...observation.layout,
+        cache: cacheRoots[0],
+      };
+    }
+  }
 
   const collections: ScopeCollection[] = [];
   const allAssets: InstallationAsset[] = [];
@@ -2650,7 +3197,15 @@ export async function collectInventory(options: CollectOptions): Promise<Collect
 
   if (remoteScopes.length > 0) {
     if (observation) {
-      activeSlot = observation.activeSlot;
+      const rawSlot: Partial<ActiveSlotState> = observation.activeSlot;
+      activeSlot = {
+        locked: rawSlot.locked === true,
+        lockOwner: typeof rawSlot.lockOwner === "string" ? rawSlot.lockOwner : null,
+        lockRunKey: typeof rawSlot.lockRunKey === "string" ? rawSlot.lockRunKey : null,
+        lockExpiresAt: typeof rawSlot.lockExpiresAt === "string" ? rawSlot.lockExpiresAt : null,
+        lockMaintenance: rawSlot.lockMaintenance === true,
+        activeSessions: Array.isArray(rawSlot.activeSessions) ? [...rawSlot.activeSessions] : [],
+      };
       const serverAssets = observedServerAssets(observation, inventory, installationId, now);
       const legacy = observedLegacyAssets(observation, inventory, now);
       const dockerAssets = observedDockerAssets(observation, inventory, installationId, now);
@@ -2998,6 +3553,10 @@ export function buildDecommissionPlan(
     action.dependencies = [...deps].filter((id) => id !== action.id).sort();
   }
 
+  const statePath = collected.observation?.layout.state;
+  const stateCleanup = statePath
+    ? actionByKey.get(normalizeActionKey("remove-path", statePath))
+    : undefined;
   if (
     scopeSet.has("server") &&
     collected.inventorySource === "server" &&
@@ -3008,7 +3567,7 @@ export function buildDecommissionPlan(
     if (!actionByKey.has(finalKey)) {
       const installationEntry = observedPathMap(collected.observation).get(inventoryFile);
       const serverDeps = actions
-        .filter((action) => action.scope === "server")
+        .filter((action) => action.scope === "server" && action !== stateCleanup)
         .map((action) => action.id)
         .sort();
       const finalAction: DecommissionAction = {
@@ -3030,12 +3589,21 @@ export function buildDecommissionPlan(
       actions.push(finalAction);
     }
   }
+  if (stateCleanup) {
+    stateCleanup.dependencies = actions
+      .filter((action) => action !== stateCleanup)
+      .map((action) => action.id)
+      .sort();
+  }
 
   const isFinalInventoryAction = (action: DecommissionAction): boolean =>
     action.kind === "remove-path" &&
     action.assetId === null &&
     action.reason.includes("paling akhir");
   actions.sort((left, right) => {
+    if (left === stateCleanup || right === stateCleanup) {
+      return left === stateCleanup ? 1 : -1;
+    }
     const leftFinal = isFinalInventoryAction(left);
     const rightFinal = isFinalInventoryAction(right);
     if (leftFinal !== rightFinal) return leftFinal ? 1 : -1;
@@ -3053,6 +3621,7 @@ export function buildDecommissionPlan(
     kind: PLAN_KIND,
     installationId: collected.installationId,
     host: options.host,
+    hostname: collected.hostIdentity.hostname,
     repository: REPOSITORY,
     repositoryId: REPOSITORY_ID,
     account: { uid: collected.hostIdentity.uid, user: collected.hostIdentity.user },
@@ -3224,6 +3793,10 @@ export function validateDecommissionPlan(value: unknown): DecommissionPlan {
   if (typeof host !== "string" || host.length === 0) {
     throw new Error("Host rencana tidak valid");
   }
+  const hostname = value["hostname"];
+  if (hostname !== undefined && (typeof hostname !== "string" || hostname.length === 0)) {
+    throw new Error("Hostname rencana tidak valid");
+  }
   if (value["repository"] !== REPOSITORY || value["repositoryId"] !== REPOSITORY_ID) {
     throw new Error("Repositori rencana tidak cocok");
   }
@@ -3244,8 +3817,18 @@ export function validateDecommissionPlan(value: unknown): DecommissionPlan {
     }
     scopes.push(scope);
   }
+  if (scopes.length === 0) throw new Error("Scope rencana minimal satu");
+  if (new Set(scopes).size !== scopes.length) {
+    throw new Error("Scope rencana tidak boleh duplikat");
+  }
   const createdAt = requirePlanDate(value, "createdAt");
   const expiresAt = requirePlanDate(value, "expiresAt");
+  if (Date.parse(expiresAt) <= Date.parse(createdAt)) {
+    throw new Error("Masa berlaku rencana tidak valid");
+  }
+  if (Date.parse(expiresAt) - Date.parse(createdAt) > PLAN_TTL_MS + 5 * 60 * 1000) {
+    throw new Error("Masa berlaku rencana melebihi batas 24 jam");
+  }
   const snapshotDigest = requireDigest(value, "snapshotDigest");
   const inventoryDigest = requireDigest(value, "inventoryDigest");
   if (!isUnknownArray(value["actions"]) || !isUnknownArray(value["exclusions"])) {
@@ -3253,11 +3836,24 @@ export function validateDecommissionPlan(value: unknown): DecommissionPlan {
   }
   const actionsRaw: unknown[] = value["actions"];
   const exclusionsRaw: unknown[] = value["exclusions"];
+  const actions = actionsRaw.map((action) => validateActionValue(action));
+  const seenIds = new Set<string>();
+  const seenKeys = new Set<string>();
+  for (const action of actions) {
+    if (seenIds.has(action.id)) throw new Error(`ID aksi rencana duplikat: ${action.id}`);
+    seenIds.add(action.id);
+    const key = normalizeActionKey(action.kind, action.target);
+    if (seenKeys.has(key)) {
+      throw new Error(`Target aksi rencana duplikat: ${action.kind} ${action.target}`);
+    }
+    seenKeys.add(key);
+  }
   return {
     schemaVersion: PLAN_SCHEMA_VERSION,
     kind: PLAN_KIND,
     installationId,
     host,
+    ...(typeof hostname === "string" ? { hostname } : {}),
     repository: REPOSITORY,
     repositoryId: REPOSITORY_ID,
     account: { uid: accountUid, user: accountUser },
@@ -3266,7 +3862,7 @@ export function validateDecommissionPlan(value: unknown): DecommissionPlan {
     expiresAt,
     snapshotDigest,
     inventoryDigest,
-    actions: actionsRaw.map((action) => validateActionValue(action)),
+    actions,
     exclusions: exclusionsRaw.map((exclusion) => validateExclusionValue(exclusion)),
   };
 }
@@ -3281,12 +3877,62 @@ export function writePlanFile(file: string, plan: DecommissionPlan): void {
   atomicWriteJson(file, plan, 0o600);
 }
 
-function remoteAllowedRoots(obs: RemoteObservation): string[] {
-  return [
-    normalizeRemotePath(obs.layout.installRoot),
-    normalizeRemotePath(obs.layout.systemdUser),
-    normalizeRemotePath(obs.layout.runtimeRoot),
+function planBaselineFile(layout: HostLayout, installationId: string): string {
+  return path.join(layout.installationReportDir(installationId), "reviewed-plan.json");
+}
+
+export function savePlanBaseline(layout: HostLayout, plan: DecommissionPlan): string {
+  const validated = validateDecommissionPlan(plan);
+  const file = planBaselineFile(layout, validated.installationId);
+  atomicWriteJson(
+    file,
+    {
+      schemaVersion: 1,
+      installationId: validated.installationId,
+      planDigest: stableDigest(validated),
+      plan: validated,
+    },
+    0o600,
+  );
+  return file;
+}
+
+function validatePlanBaseline(layout: HostLayout, plan: DecommissionPlan): void {
+  const file = planBaselineFile(layout, plan.installationId);
+  if (!existsSync(file)) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`Baseline rencana tidak dapat dibaca: ${errorMessage(error)}`);
+  }
+  if (!isRecord(parsed)) throw new Error("Baseline rencana rusak");
+  if (parsed["installationId"] !== plan.installationId) {
+    throw new Error("Baseline rencana berasal dari instalasi lain");
+  }
+  const storedPlan = validateDecommissionPlan(parsed["plan"]);
+  const storedDigest = stableDigest(storedPlan);
+  if (parsed["planDigest"] !== storedDigest || storedDigest !== stableDigest(plan)) {
+    throw new Error("Integritas rencana berubah sejak disimpan; buat rencana baru");
+  }
+}
+
+interface RemoteAllowedRoot {
+  root: string;
+  allowExact: boolean;
+}
+
+function remoteAllowedRoots(obs: RemoteObservation): RemoteAllowedRoot[] {
+  const roots: RemoteAllowedRoot[] = [
+    { root: normalizeRemotePath(obs.layout.installRoot), allowExact: false },
+    { root: normalizeRemotePath(obs.layout.systemdUser), allowExact: false },
+    { root: normalizeRemotePath(obs.layout.runtimeRoot), allowExact: false },
   ];
+  const cacheRoot = observationCacheRoot(obs);
+  if (cacheRoot !== null && !roots.some((entry) => entry.root === cacheRoot)) {
+    roots.push({ root: cacheRoot, allowExact: true });
+  }
+  return roots;
 }
 
 function splitRemotePath(value: string): string[] {
@@ -3304,10 +3950,10 @@ function ancestorPaths(root: string, target: string): string[] {
   return ancestors;
 }
 
-function remotePathAllowed(root: string, target: string): boolean {
+function remotePathAllowed(root: string, target: string, allowExact = false): boolean {
   const normalizedRoot = normalizeRemotePath(root);
   const normalizedTarget = normalizeRemotePath(target);
-  if (normalizedTarget === normalizedRoot) return false;
+  if (normalizedTarget === normalizedRoot) return allowExact;
   return (
     path.posix.relative(normalizedRoot, normalizedTarget).split("/")[0] !== ".." &&
     !path.posix.isAbsolute(path.posix.relative(normalizedRoot, normalizedTarget))
@@ -3344,11 +3990,14 @@ function validateRemoteActionTarget(action: DecommissionAction, obs: RemoteObser
   const normalized = normalizeRemotePath(action.target);
   if (normalized !== action.target) throw new Error("Path remote tidak kanonis");
   const roots = remoteAllowedRoots(obs);
-  if (!roots.some((root) => remotePathAllowed(root, normalized))) {
+  const matchingRoots = roots
+    .filter((entry) => remotePathAllowed(entry.root, normalized, entry.allowExact))
+    .sort((left, right) => right.root.length - left.root.length);
+  if (matchingRoots.length === 0) {
     throw new Error(`Path keluar dari root yang diizinkan: ${normalized}`);
   }
   const pathMap = observedPathMap(obs);
-  const containingRoot = roots.find((root) => remotePathAllowed(root, normalized));
+  const containingRoot = matchingRoots[0]?.root;
   if (containingRoot) {
     for (const ancestor of ancestorPaths(containingRoot, normalized)) {
       const entry = pathMap.get(ancestor);
@@ -3490,11 +4139,19 @@ function executeLaptopAction(
     if (!existsSync(resolvedTarget)) {
       return { id: action.id, status: "noop", changed: false };
     }
+    const stat = lstatSync(resolvedTarget);
     if (action.kind === "remove-symlink") {
+      if (!stat.isSymbolicLink()) {
+        return {
+          id: action.id,
+          status: "failed",
+          changed: false,
+          error: "Target bukan symlink",
+        };
+      }
       unlinkSync(resolvedTarget);
       return { id: action.id, status: "ok", changed: true };
     }
-    const stat = lstatSync(resolvedTarget);
     if (stat.isSymbolicLink()) {
       return {
         id: action.id,
@@ -3593,6 +4250,82 @@ function journalMutationCount(layout: HostLayout, installationId: string): numbe
   ).length;
 }
 
+function maintenanceFenceFile(layout: HostLayout, installationId: string): string {
+  return path.join(layout.installationReportDir(installationId), "maintenance-fence.json");
+}
+
+function readMaintenanceFence(file: string): string | null {
+  if (!existsSync(file)) return null;
+  const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (
+    !isRecord(raw) ||
+    typeof raw["token"] !== "string" ||
+    !/^[A-Za-z0-9_-]{32}$/.test(raw["token"])
+  ) {
+    throw new Error("Berkas token pemeliharaan tidak valid");
+  }
+  return raw["token"];
+}
+
+function localApplyLockFile(layout: HostLayout, installationId: string): string {
+  return path.join(layout.installationReportDir(installationId), "apply.lock");
+}
+
+function errorCode(error: unknown): string | null {
+  return isRecord(error) && typeof error["code"] === "string" ? error["code"] : null;
+}
+
+function processAlive(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return errorCode(error) === "EPERM";
+  }
+}
+
+function acquireLocalApplyLock(layout: HostLayout, installationId: string, now: Date): () => void {
+  const file = localApplyLockFile(layout, installationId);
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      writeFileSync(
+        file,
+        JSON.stringify({ schemaVersion: 1, pid: process.pid, startedAt: now.toISOString() }) + "\n",
+        { encoding: "utf8", flag: "wx", mode: 0o600 },
+      );
+      return () => {
+        try {
+          const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
+          if (isRecord(raw) && raw["pid"] === process.pid) {
+            unlinkSync(file);
+          }
+        } catch {
+          return;
+        }
+      };
+    } catch (error) {
+      const code = errorCode(error);
+      if (code !== "EEXIST") throw error;
+      let stale = false;
+      try {
+        const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
+        if (isRecord(raw) && typeof raw["pid"] === "number" && !processAlive(raw["pid"])) {
+          stale = true;
+        }
+      } catch {
+        stale = false;
+      }
+      if (!stale) {
+        throw new Error("Apply lain untuk instalasi ini sedang berjalan; tunggu selesai");
+      }
+      rmSync(file, { force: true });
+    }
+  }
+  throw new Error("Gagal memperoleh lock apply lokal");
+}
+
 export async function applyDecommission(options: ApplyOptions): Promise<ApplyResult> {
   const plan = validateDecommissionPlan(options.plan);
   const nowDate = options.now();
@@ -3607,7 +4340,19 @@ export async function applyDecommission(options: ApplyOptions): Promise<ApplyRes
   if (Date.parse(plan.expiresAt) <= nowDate.getTime()) {
     throw new Error("Rencana sudah kedaluwarsa; buat rencana baru");
   }
+  validatePlanBaseline(options.layout, plan);
+  const releaseLocalLock = acquireLocalApplyLock(options.layout, plan.installationId, nowDate);
+  try {
+    return await applyDecommissionLocked(options, plan);
+  } finally {
+    releaseLocalLock();
+  }
+}
 
+async function applyDecommissionLocked(
+  options: ApplyOptions,
+  plan: DecommissionPlan,
+): Promise<ApplyResult> {
   const collected = await collectInventory({
     host: options.host,
     scopes: plan.scopes,
@@ -3633,6 +4378,9 @@ export async function applyDecommission(options: ApplyOptions): Promise<ApplyRes
   ) {
     throw new Error("Akun host tidak cocok dengan rencana");
   }
+  if (plan.hostname !== undefined && plan.hostname !== collected.hostIdentity.hostname) {
+    throw new Error("Identitas hostname tidak cocok dengan rencana");
+  }
 
   const trustedInventory =
     collected.inventory ?? loadLaptopInventoryCopy(options.layout, plan.installationId);
@@ -3644,15 +4392,30 @@ export async function applyDecommission(options: ApplyOptions): Promise<ApplyRes
   if (trustedInventory.installationId !== plan.installationId) {
     throw new Error("ID instalasi inventaris tidak cocok dengan rencana");
   }
+  if (
+    trustedInventory.host.hostname !== collected.hostIdentity.hostname ||
+    trustedInventory.host.uid !== collected.hostIdentity.uid ||
+    (trustedInventory.host.user !== undefined &&
+      trustedInventory.host.user !== collected.hostIdentity.user)
+  ) {
+    throw new Error("Identitas host inventaris tidak cocok dengan host target");
+  }
   collected.inventory = trustedInventory;
   if (collected.inventorySource === "missing") collected.inventorySource = "laptop";
   if (stableDigest(trustedInventory) !== plan.inventoryDigest) {
     throw new Error("Inventaris target berubah sejak rencana dibuat; minta rencana baru");
   }
 
-  if (collected.activeSlot.locked || collected.activeSlot.activeSessions.length > 0) {
+  const ownMaintenanceRunKey = `maintenance:${plan.installationId}`;
+  const ownMaintenanceOwner = `decommission:${plan.installationId}`;
+  const activeSlot = collected.activeSlot;
+  const ownMaintenanceIdentity =
+    (activeSlot.lockOwner ?? "") === ownMaintenanceOwner ||
+    (activeSlot.lockRunKey ?? "") === ownMaintenanceRunKey;
+  const ownMaintenanceLock = ownMaintenanceIdentity && activeSlot.lockMaintenance !== false;
+  if ((activeSlot.locked && !ownMaintenanceLock) || activeSlot.activeSessions.length > 0) {
     throw new Error(
-      `Slot atau sesi aktif terdeteksi (${collected.activeSlot.lockOwner ?? collected.activeSlot.activeSessions.join(",")}); hentikan dulu sebelum apply`,
+      `Slot atau sesi aktif terdeteksi (${activeSlot.lockOwner ?? activeSlot.activeSessions.join(",")}); hentikan dulu sebelum apply`,
     );
   }
 
@@ -3708,7 +4471,9 @@ export async function applyDecommission(options: ApplyOptions): Promise<ApplyRes
   const execute: DecommissionAction[] = [];
   const skippedNoop: string[] = [];
   for (const planAction of plan.actions) {
-    if (planAction.excluded) continue;
+    if (planAction.excluded) {
+      throw new Error(`Aksi rencana tidak boleh dikecualikan: ${planAction.target}`);
+    }
     if (planAction.scope === "laptop") {
       validateLaptopTarget(
         planAction,
@@ -3751,11 +4516,28 @@ export async function applyDecommission(options: ApplyOptions): Promise<ApplyRes
       skippedNoop.push(planAction.id);
       continue;
     }
+    if (completedKeys.has(key)) {
+      const destructiveKind =
+        planAction.kind === "remove-path" ||
+        planAction.kind === "remove-symlink" ||
+        planAction.kind.startsWith("docker-remove-") ||
+        planAction.kind.startsWith("github-remove-") ||
+        planAction.kind === "github-deactivate-deployment";
+      if (destructiveKind) {
+        throw new Error(
+          `Target muncul kembali setelah aksi selesai menurut jurnal: ${planAction.target}; minta rencana baru`,
+        );
+      }
+      skippedNoop.push(planAction.id);
+      continue;
+    }
     if (
       freshAction.owner !== planAction.owner ||
       freshAction.scope !== planAction.scope ||
       freshAction.estimatedBytes !== planAction.estimatedBytes ||
-      freshAction.requiresAdmin !== planAction.requiresAdmin
+      freshAction.requiresAdmin !== planAction.requiresAdmin ||
+      freshAction.requiresAuth !== planAction.requiresAuth ||
+      freshAction.ownership !== planAction.ownership
     ) {
       throw new Error(
         `Target berubah (pemilik/ukuran/scope) sejak rencana dibuat: ${planAction.target}`,
@@ -3767,6 +4549,24 @@ export async function applyDecommission(options: ApplyOptions): Promise<ApplyRes
     const key = normalizeActionKey(freshAction.kind, freshAction.target);
     if (planByKey.has(key)) continue;
     throw new Error(`Target baru atau berubah tidak ada dalam rencana: ${freshAction.target}`);
+  }
+  const orderById = new Map(fresh.actions.map((action, index) => [action.id, index]));
+  execute.sort((left, right) => (orderById.get(left.id) ?? 0) - (orderById.get(right.id) ?? 0));
+  if (
+    execute.some((action) => action.scope === "github") &&
+    options.confirmGithub !== String(plan.repositoryId)
+  ) {
+    throw new Error("Perubahan GitHub memerlukan --confirm-github dengan ID repositori rencana");
+  }
+  if (
+    execute.some(
+      (action) => action.kind === "docker-remove-volume" || action.scope === "ai-plane",
+    ) &&
+    options.confirmPersistentData !== plan.installationId
+  ) {
+    throw new Error(
+      "Penghapusan data persisten memerlukan --confirm-persistent-data dengan ID instalasi rencana",
+    );
   }
 
   const remoteActionNeeded = execute.some(
@@ -3796,7 +4596,72 @@ export async function applyDecommission(options: ApplyOptions): Promise<ApplyRes
     }
   }
 
-  return executeApplyActions({
+  const remoteScopeNeeded = plan.scopes.some(
+    (scope) =>
+      scope === "server" || scope === "system" || scope === "docker" || scope === "ai-plane",
+  );
+  const maintenanceNeeded =
+    remoteScopeNeeded &&
+    collected.observation !== null &&
+    (remoteActionNeeded ||
+      ownMaintenanceLock ||
+      (execute.length > 0 && collected.inventorySource === "server"));
+  let maintenance: MaintenanceBinding | null = null;
+  const fenceFile = maintenanceFenceFile(options.layout, plan.installationId);
+  if (maintenanceNeeded) {
+    const existingFence = readMaintenanceFence(fenceFile);
+    if (ownMaintenanceLock && existingFence === null) {
+      throw new Error("Lock pemeliharaan gagal dilanjutkan karena token fencing tidak ditemukan");
+    }
+    const fenceToken = existingFence ?? randomToken(24);
+    if (existingFence === null) {
+      atomicWriteJson(fenceFile, { token: fenceToken }, 0o600);
+    }
+    maintenance = maintenanceBinding(plan, planDigest, fenceToken);
+    if (execute.length > 0) {
+      await applyRemoteMaintenance({
+        hostImpl: options.hostImpl,
+        plan,
+        planDigest,
+        token: fenceToken,
+        action: "acquire",
+      });
+      try {
+        await recheckAfterMaintenance({
+          options,
+          plan,
+          maintenance,
+          fresh,
+        });
+      } catch (error) {
+        let releaseError: string | null = null;
+        try {
+          await applyRemoteMaintenance({
+            hostImpl: options.hostImpl,
+            plan,
+            planDigest,
+            token: fenceToken,
+            action: "release",
+          });
+        } catch (releaseFailure) {
+          releaseError = errorMessage(releaseFailure);
+        }
+        throw new Error(
+          releaseError
+            ? `${errorMessage(error)}; pelepasan lock pemeliharaan gagal: ${releaseError}`
+            : errorMessage(error),
+        );
+      }
+    } else if (ownMaintenanceLock) {
+      await recheckAfterMaintenance({
+        options,
+        plan,
+        maintenance,
+        fresh,
+      });
+    }
+  }
+  const result = await executeApplyActions({
     plan,
     planDigest,
     collected,
@@ -3807,7 +4672,134 @@ export async function applyDecommission(options: ApplyOptions): Promise<ApplyRes
     runner: options.runner,
     now: options.now,
     resolvedLaptopTargets,
+    maintenance,
   });
+  if (result.ok && maintenance) {
+    await applyRemoteMaintenance({
+      hostImpl: options.hostImpl,
+      plan,
+      planDigest,
+      token: maintenance.token,
+      action: "release",
+    });
+    unlinkSync(fenceFile);
+  }
+  return result;
+}
+
+interface MaintenanceBinding {
+  installationId: string;
+  planDigest: string;
+  owner: string;
+  runKey: string;
+  token: string;
+  ttlMs: number;
+}
+
+function maintenanceBinding(
+  plan: DecommissionPlan,
+  planDigest: string,
+  token: string,
+): MaintenanceBinding {
+  return {
+    installationId: plan.installationId,
+    planDigest,
+    owner: `decommission:${plan.installationId}`,
+    runKey: `maintenance:${plan.installationId}`,
+    token,
+    ttlMs: PLAN_TTL_MS,
+  };
+}
+
+async function recheckAfterMaintenance(input: {
+  options: ApplyOptions;
+  plan: DecommissionPlan;
+  maintenance: MaintenanceBinding | null;
+  fresh: DecommissionPlan;
+}): Promise<void> {
+  const { options, plan, maintenance, fresh } = input;
+  const second = await collectInventory({
+    host: options.host,
+    scopes: plan.scopes,
+    layout: options.layout,
+    hostImpl: options.hostImpl,
+    runner: options.runner,
+    now: options.now,
+    installationId: plan.installationId,
+    allowRemovedServer: true,
+    repoRoot: options.repoRoot,
+  });
+  const incomplete = second.scopes.filter((scope) => scope.status !== "complete");
+  if (incomplete.length > 0) {
+    throw new Error(
+      `Scope berubah tidak lengkap setelah pengambilan lock: ${incomplete
+        .map((scope) => `${scope.scope} (${scope.reason ?? "tidak diketahui"})`)
+        .join("; ")}`,
+    );
+  }
+  if (
+    plan.account.uid !== second.hostIdentity.uid ||
+    plan.account.user !== second.hostIdentity.user ||
+    (plan.hostname !== undefined && plan.hostname !== second.hostIdentity.hostname)
+  ) {
+    throw new Error("Identitas host berubah setelah pengambilan lock");
+  }
+  const slot = second.activeSlot;
+  const ownIdentity =
+    (slot.lockOwner ?? "") === maintenance?.owner ||
+    (slot.lockRunKey ?? "") === maintenance?.runKey;
+  if (
+    slot.activeSessions.length > 0 ||
+    (slot.locked && !(slot.lockMaintenance === true && ownIdentity))
+  ) {
+    throw new Error(
+      `Slot atau sesi aktif terdeteksi setelah pengambilan lock (${slot.lockOwner ?? slot.activeSessions.join(",")})`,
+    );
+  }
+  const secondFresh = buildDecommissionPlan(second, {
+    host: options.host,
+    scopes: plan.scopes,
+    now: options.now,
+  });
+  const firstKeys = fresh.actions.map((action) => normalizeActionKey(action.kind, action.target));
+  const secondKeys = secondFresh.actions.map((action) =>
+    normalizeActionKey(action.kind, action.target),
+  );
+  if (
+    firstKeys.length !== secondKeys.length ||
+    firstKeys.some((key, index) => key !== secondKeys[index])
+  ) {
+    throw new Error("Target berubah selama pengambilan lock pemeliharaan; minta rencana baru");
+  }
+  if (second.inventory && stableDigest(second.inventory) !== plan.inventoryDigest) {
+    throw new Error("Inventaris target berubah selama pengambilan lock pemeliharaan");
+  }
+}
+
+async function applyRemoteMaintenance(input: {
+  hostImpl: DecommissionHost;
+  plan: DecommissionPlan;
+  planDigest: string;
+  token: string;
+  action: RemoteMaintenanceRequest["action"];
+}): Promise<void> {
+  const response = await input.hostImpl.apply({
+    installationId: input.plan.installationId,
+    repository: input.plan.repository,
+    actions: [],
+    maintenance: {
+      action: input.action,
+      ...maintenanceBinding(input.plan, input.planDigest, input.token),
+    },
+  });
+  if (!response.maintenance) {
+    throw new Error(`Respons lock pemeliharaan tidak tersedia (${input.action})`);
+  }
+  if (!response.maintenance.ok) {
+    throw new Error(
+      `Lock pemeliharaan gagal (${input.action}): ${response.maintenance.error ?? "tidak diketahui"}`,
+    );
+  }
 }
 
 async function executeApplyActions(input: {
@@ -3821,11 +4813,15 @@ async function executeApplyActions(input: {
   runner: CommandRunner;
   now: () => Date;
   resolvedLaptopTargets: Map<string, string>;
+  maintenance: MaintenanceBinding | null;
 }): Promise<ApplyResult> {
   const executed: ApplyResult["executed"] = [];
   const failed: string[] = [];
   let mutations = 0;
   const resolvedLaptopTargets = input.resolvedLaptopTargets;
+  const cacheRoot = input.collected.observation
+    ? observationCacheRoot(input.collected.observation)
+    : null;
   for (const action of input.execute) {
     const intentAt = nowIso(input.now);
     appendJournalEntry(input.layout, input.plan.installationId, {
@@ -3848,6 +4844,9 @@ async function executeApplyActions(input: {
       result = await executeGithubAction(input.runner, action);
     } else {
       try {
+        if (!input.maintenance) {
+          throw new Error("Token fencing pemeliharaan tidak tersedia untuk aksi remote");
+        }
         const response = await input.hostImpl.apply({
           installationId: input.plan.installationId,
           repository: REPOSITORY,
@@ -3859,7 +4858,20 @@ async function executeApplyActions(input: {
               owner: action.owner,
             },
           ],
+          ...(cacheRoot !== null ? { cacheRoot } : {}),
+          maintenance: {
+            action: "verify",
+            ...input.maintenance,
+          },
         });
+        if (!response.maintenance) {
+          throw new Error("Respons fencing pemeliharaan tidak tersedia");
+        }
+        if (!response.maintenance.ok) {
+          throw new Error(
+            `Fencing pemeliharaan ditolak: ${response.maintenance.error ?? "tidak diketahui"}`,
+          );
+        }
         result = response.results.find((item) => item.id === action.id) ?? {
           id: action.id,
           status: "failed",
@@ -4271,6 +5283,7 @@ export async function runDecommissionCli(
       if (args.out) {
         const outPath = path.resolve(cwd, args.out);
         writePlanFile(outPath, plan);
+        savePlanBaseline(layout, plan);
         if (args.json) stdout(JSON.stringify(plan, null, 2) + "\n");
         else {
           stdout(
@@ -4293,6 +5306,8 @@ export async function runDecommissionCli(
       const result = await applyDecommission({
         plan,
         confirm: args.confirm,
+        confirmGithub: args.confirmGithub,
+        confirmPersistentData: args.confirmPersistentData,
         host: args.host,
         layout,
         hostImpl,
