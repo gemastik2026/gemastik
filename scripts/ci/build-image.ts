@@ -24,6 +24,7 @@ export interface BuildOptions {
   cacheDir?: string | undefined;
   cacheFromDirs?: string[] | undefined;
   builder?: string | undefined;
+  builderVersion?: string | undefined;
   metadataOutput?: string | undefined;
   runId?: string | undefined;
   runAttempt?: string | undefined;
@@ -54,6 +55,7 @@ const CACHE_BACKEND_ALIASES: Record<string, CacheBackend> = {
   off: "none",
 };
 
+const BUILDER_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const SECRET_BUILD_ARG_KEY =
   /(?:^|_)(?:SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE_KEY|API_KEY|ACCESS_KEY|CREDENTIAL|AUTH_KEY|SESSION_SECRET|SESSION_KEY)(?:_|$)/i;
 const TEST_BUILD_ARG_KEY =
@@ -118,6 +120,7 @@ export function parseArgs(argv: string[]): BuildOptions {
     cacheDir?: string | undefined;
     cacheFromDirs?: string[] | undefined;
     builder?: string | undefined;
+    builderVersion?: string | undefined;
     metadataOutput?: string | undefined;
     runId?: string | undefined;
     runAttempt?: string | undefined;
@@ -136,12 +139,13 @@ export function parseArgs(argv: string[]): BuildOptions {
     else if (arg === "--cache-from-dir") {
       const directory = argv[++index];
       cacheFromDirs.push(validateCacheFromDirectory(directory));
-    } else if (arg === "--builder") {
-      const builder = argv[++index];
-      if (typeof builder !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(builder)) {
-        throw new Error("--builder tidak valid");
+    } else if (arg === "--builder" || arg === "--builder-version") {
+      const value = argv[++index];
+      if (typeof value !== "string" || !BUILDER_ID.test(value)) {
+        throw new Error(`${arg} tidak valid`);
       }
-      options.builder = builder;
+      if (arg === "--builder") options.builder = value;
+      else options.builderVersion = value;
     } else if (arg === "--metadata-output" || arg === "--metadata-file") {
       options.metadataOutput = argv[++index];
     } else if (arg === "--run-id") options.runId = argv[++index];
@@ -373,7 +377,7 @@ function writeMetadataForBuild(options: {
     target,
     platform: options.matrix.platform,
     args: options.matrix.args,
-    builderVersion: options.options.builder ?? "buildkit-local-v1",
+    builderVersion: options.options.builderVersion ?? options.options.builder,
   });
   writeBuildCacheMetadata({
     metadataPath,
