@@ -65,6 +65,8 @@ import {
 } from "./runtime.ts";
 import type { CleanupAdapter, CommandRunner, FinalizeRunOptions } from "./runtime.ts";
 import { supervisorPreflight } from "./supervisor.ts";
+import { classifyWorkerProcessRecord, readWorkerProcessRecordFile } from "./worker-process.ts";
+import type { WorkerProcessRecord } from "./worker-process.ts";
 import {
   atomicWriteJson,
   isRecord,
@@ -652,26 +654,6 @@ async function defaultStopProcess(pid: number): Promise<boolean> {
   return await waitForProcessExit(pid, 1_000);
 }
 
-function readPidFile(file: string): number | null {
-  try {
-    const raw = readJsonFile(file);
-    if (isRecord(raw)) {
-      const pid = raw["pid"];
-      if (typeof pid === "number" && Number.isInteger(pid) && pid > 0) return pid;
-      if (typeof pid === "string" && /^[1-9][0-9]*$/.test(pid)) return Number(pid);
-    }
-  } catch {
-    void 0;
-  }
-  try {
-    const text = readFileSync(file, "utf8").trim();
-    if (/^[1-9][0-9]*$/.test(text)) return Number(text);
-  } catch {
-    void 0;
-  }
-  return null;
-}
-
 function addResource(
   list: BrokerInventoryResource[],
   seen: Set<string>,
@@ -705,26 +687,43 @@ async function stopWorkerProcess(options: {
   residue: string[];
 }): Promise<void> {
   const { paths, dependencies, residue } = options;
-  const pids = new Set<number>();
+  let keepFiles = false;
+  const records = new Map<number, WorkerProcessRecord>();
   for (const file of [paths.workerPidFile, paths.workerLockFile]) {
     if (!existsSync(file)) continue;
-    const pid = readPidFile(file);
-    if (pid !== null) pids.add(pid);
+    const record = readWorkerProcessRecordFile(file);
+    if (record === null) {
+      keepFiles = true;
+      residue.push(`worker-lock:${path.basename(file)}:tidak valid`);
+      continue;
+    }
+    const existing = records.get(record.pid);
+    if (!existing || record.schemaVersion > existing.schemaVersion) {
+      records.set(record.pid, record);
+    }
   }
-  if (pids.size === 0) {
+  if (records.size === 0 && !keepFiles) {
     for (const file of [paths.workerPidFile, paths.workerLockFile]) {
       if (existsSync(file)) rmSync(file, { force: true });
     }
     return;
   }
-  let keepFiles = false;
   const verify = dependencies.verifyWorkerPid ?? defaultVerifyWorkerPid;
   const stop = dependencies.stopProcess ?? defaultStopProcess;
-  for (const pid of pids) {
+  for (const [pid, record] of records) {
     if (pid <= 0 || pid === process.pid) {
       keepFiles = true;
       residue.push(`worker:${String(pid)}:PID tidak valid`);
       continue;
+    }
+    if (record.schemaVersion === 2 && (record.bootId !== null || record.startTimeTicks !== null)) {
+      const identityStatus = classifyWorkerProcessRecord(record);
+      if (identityStatus === "dead" || identityStatus === "reused") continue;
+      if (identityStatus === "unknown") {
+        keepFiles = true;
+        residue.push(`worker:${String(pid)}:proses tidak dapat diverifikasi`);
+        continue;
+      }
     }
     const status = verify(pid, { runKey: options.runKey, stateRoot: options.config.stateRoot });
     if (status === "dead" || status === "other") continue;

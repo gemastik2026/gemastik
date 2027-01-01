@@ -15,6 +15,7 @@ import {
   assertSuiteScriptInsideController,
   buildBaseEnvironment,
   buildComposeImageOverrideYaml,
+  buildInspectionEnvironment,
   buildE2eEnvironment,
   prepareTrustedMirrorDependencies,
   validateStagingComposeConfig,
@@ -164,6 +165,69 @@ void test("environment dasar suite mempertahankan PATH proses meski runtime.env 
     assert.equal(env["PATH"], "/opt/node22.24.0/bin:/usr/bin:/bin");
     assert.equal(env["NPM_CONFIG_CACHE"], join(runRoot, "npm-runtime"));
     assert.equal(env["HOME"], join(runRoot, "home"));
+  } finally {
+    cleanupDir(root);
+  }
+});
+
+void test("konteks inventaris inspeksi image terikat path, run, SHA, dan status", () => {
+  const root = tempDir("gemastik-suite-inspect-");
+  try {
+    const stateRoot = join(root, "state");
+    const runKey = "100-2";
+    const candidateSha = "b".repeat(40);
+    const runRoot = join(root, "runs", runKey);
+    const inventoryFile = join(stateRoot, "runs", runKey, "inventory.json");
+    mkdirSync(dirname(inventoryFile), { recursive: true });
+    mkdirSync(runRoot, { recursive: true });
+    writeJsonFile(inventoryFile, {
+      schemaVersion: 1,
+      runId: "100",
+      runAttempt: "2",
+      runKey,
+      sha: candidateSha,
+      status: "ready",
+      paths: { inventoryFile, runRoot },
+    });
+    const env = {
+      STAGING_INSPECTION_STATE_ROOT: stateRoot,
+      STAGING_INSPECTION_INVENTORY_FILE: inventoryFile,
+      STAGING_INSPECTION_RUN_KEY: runKey,
+      STAGING_INSPECTION_CANDIDATE_SHA: candidateSha,
+      STAGING_INSPECTION_RUN_ROOT: runRoot,
+    };
+    const valid = buildInspectionEnvironment({ env, runKey, candidateSha, runRoot });
+    assert.equal(valid["STAGING_INSPECTION_INVENTORY_FILE"], inventoryFile);
+    assert.throws(
+      () =>
+        buildInspectionEnvironment({
+          env: { ...env, STAGING_INSPECTION_INVENTORY_FILE: join(root, "lain.json") },
+          runKey,
+          candidateSha,
+          runRoot,
+        }),
+      /tidak sesuai run/,
+    );
+    assert.throws(
+      () =>
+        buildInspectionEnvironment({
+          env: env,
+          runKey,
+          candidateSha: "c".repeat(40),
+          runRoot,
+        }),
+      /tidak cocok dengan kandidat/,
+    );
+    assert.throws(
+      () =>
+        buildInspectionEnvironment({
+          env: { ...env, STAGING_INSPECTION_STATE_ROOT: undefined },
+          runKey,
+          candidateSha,
+          runRoot,
+        }),
+      /wajib memuat/,
+    );
   } finally {
     cleanupDir(root);
   }

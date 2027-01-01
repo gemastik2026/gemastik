@@ -7,7 +7,11 @@ import test from "node:test";
 import { z } from "zod";
 import { deriveBuildPlan, filterPlan, slugFor, toMatrix } from "./ci/build-plan.ts";
 import { checkRepositoryForAny } from "./ci/check-any.ts";
-import { inspectImageConfig, inspectImageFilesystem } from "./ci/inspect-image.ts";
+import {
+  createImageFilesystemEvaluator,
+  inspectImageConfig,
+  inspectImageFilesystem,
+} from "./ci/inspect-image.ts";
 import { evaluateFastGuard, findOpenPullRequest } from "./ci/open-pr.ts";
 import { verifyStaticCoverage } from "./ci/static-coverage.ts";
 import { validateCodeqlSarif } from "./ci/validate-codeql.ts";
@@ -504,6 +508,46 @@ void test("inspeksi offline image menolak entrypoint uji, env uji, dan dependens
     { expectedRuntimeEnv: "node" },
   );
   assert.deepEqual(goodFiles.errors, []);
+});
+
+void test("evaluator inspeksi image streaming memeriksa entrypoint dan artefak per entri", () => {
+  const config = {
+    WorkingDir: "/usr/src/app",
+    Entrypoint: ["node"],
+    Cmd: ["dist/main.js"],
+    Env: ["NODE_ENV=production"],
+  };
+  const evaluator = createImageFilesystemEvaluator(config, { expectedRuntimeEnv: "node" });
+  for (const name of [
+    "usr/src/app/dist/main.js",
+    "usr/src/app/node_modules/vitest/index.js",
+    "usr/src/app/.env",
+    "usr/src/app/tests/helper.test.ts",
+  ]) {
+    evaluator.add(name);
+  }
+  const streamed = evaluator.finish();
+  const arrayResult = inspectImageFilesystem(
+    [
+      { name: "usr/src/app/dist/main.js" },
+      { name: "usr/src/app/node_modules/vitest/index.js" },
+      { name: "usr/src/app/.env" },
+      { name: "usr/src/app/tests/helper.test.ts" },
+    ],
+    config,
+    { expectedRuntimeEnv: "node" },
+  );
+  assert.equal(streamed.fileCount, arrayResult.fileCount);
+  assert.deepEqual(streamed.errors, arrayResult.errors);
+  assert.ok(streamed.errors.some((message) => message.includes("vitest")));
+  assert.ok(streamed.errors.some((message) => message.includes("environment")));
+  const missingEntrypoint = createImageFilesystemEvaluator(config);
+  missingEntrypoint.add("usr/src/app/dist/other.js");
+  assert.ok(
+    missingEntrypoint
+      .finish()
+      .errors.some((message) => message.includes("Entrypoint produksi tidak ditemukan")),
+  );
 });
 
 void test("rencana build mengelompokkan layanan identik dan memisahkan AI berat", () => {
