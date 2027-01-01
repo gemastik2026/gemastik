@@ -1,7 +1,7 @@
 {
   "stateRoot": "/home/faishal/.gemastik/state",
   "runRoot": "/home/faishal/.gemastik/runs",
-  "controllerRoot": "/home/faishal/.gemastik/current/controller",
+  "controllerRoot": "/home/faishal/.gemastik/current/lib",
   "cacheRoot": "/home/faishal/.gemastik/cache",
   "allowedReadOnlyCacheRoots": [
     "/home/faishal/.gemastik/cache/models",

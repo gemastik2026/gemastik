@@ -163,8 +163,8 @@ void test("suite menggunakan berkas pengendali tepercaya dan Docker rootless", (
       "scripts/ci/run-ai-plane.ts",
       "e2e/synthetic/run.ts",
       "systems/ai-plane/release/verify-runtime-models.py",
-      "config/required-staging-checks.json",
-      "scripts/staging-suite.ts",
+      "infra/ephemeral-staging/config/required-staging-checks.json",
+      "infra/ephemeral-staging/scripts/staging-suite.ts",
     ];
     for (const relative of files) {
       const file = join(controllerRoot, relative);
@@ -179,7 +179,7 @@ void test("suite menggunakan berkas pengendali tepercaya dan Docker rootless", (
     assert.doesNotThrow(() =>
       assertSuiteScriptInsideController(
         controllerRoot,
-        join(controllerRoot, "scripts/staging-suite.ts"),
+        join(controllerRoot, "infra/ephemeral-staging/scripts/staging-suite.ts"),
       ),
     );
     assert.throws(
@@ -187,6 +187,29 @@ void test("suite menggunakan berkas pengendali tepercaya dan Docker rootless", (
       /direktori pengendali/,
     );
     writeFileSync(join(controllerRoot, "scripts/ci/build-image.ts"), "// isi\n");
+    if (process.platform !== "win32") {
+      const symlinkTarget = join(root, "outside-staging-checks.json");
+      writeFileSync(symlinkTarget, "{}");
+      rmSync(join(controllerRoot, "infra/ephemeral-staging/config/required-staging-checks.json"));
+      symlinkSync(
+        symlinkTarget,
+        join(controllerRoot, "infra/ephemeral-staging/config/required-staging-checks.json"),
+      );
+      assert.throws(() => validateTrustedControllerLayout(controllerRoot), /tidak boleh|reguler/);
+      rmSync(join(controllerRoot, "infra/ephemeral-staging/config/required-staging-checks.json"));
+      const outsideConfig = join(root, "outside-config");
+      mkdirSync(outsideConfig, { recursive: true });
+      writeFileSync(join(outsideConfig, "required-staging-checks.json"), "{}");
+      rmSync(join(controllerRoot, "infra/ephemeral-staging/config"), { recursive: true });
+      symlinkSync(outsideConfig, join(controllerRoot, "infra/ephemeral-staging/config"));
+      assert.throws(() => validateTrustedControllerLayout(controllerRoot), /tidak boleh symlink/);
+      rmSync(join(controllerRoot, "infra/ephemeral-staging/config"), { force: true });
+      mkdirSync(join(controllerRoot, "infra/ephemeral-staging/config"), { recursive: true });
+      writeFileSync(
+        join(controllerRoot, "infra/ephemeral-staging/config/required-staging-checks.json"),
+        "{}",
+      );
+    }
     assertRootlessDockerInfo("name=seccomp\nname=rootless\n");
     assert.throws(() => assertRootlessDockerInfo("name=seccomp\nname=userns\n"), /rootless/);
     cleanupDir(controllerRoot);

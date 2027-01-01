@@ -9,6 +9,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -17,6 +18,10 @@ import {
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import {
+  validateTrustedControllerLayout,
+  validateTrustedMirrorDependencies,
+} from "../../infra/ephemeral-staging/scripts/staging-suite.ts";
 import { resolveHostLayout } from "./host-layout.ts";
 import { loadPreviewEgressAllowlist } from "./preview-egress.ts";
 import type { HostLayout } from "./host-layout.ts";
@@ -102,6 +107,7 @@ export interface InstallHostOptions {
   activate?: boolean | undefined;
   workflowPublicKey?: string | undefined;
   runner?: ((command: string, args: readonly string[]) => void) | undefined;
+  npmRunner?: ((input: { libDir: string; nodeBinary: string }) => void) | undefined;
   now?: (() => Date) | undefined;
 }
 
@@ -698,11 +704,52 @@ function copyReleaseTree(sourceRoot: string, destination: string): void {
   }
 }
 
-function copyRuntimeDependencies(sourceRoot: string, libDir: string): void {
-  const packageFile = path.join(sourceRoot, "package.json");
-  if (!existsSync(packageFile)) throw new Error("package.json sumber tidak ditemukan");
+function defaultNpmRunner(input: { libDir: string; nodeBinary: string }): void {
+  const nodeDir = path.dirname(input.nodeBinary);
+  const npm = path.join(nodeDir, process.platform === "win32" ? "npm.cmd" : "npm");
+  if (!existsSync(npm)) {
+    throw new Error("npm produksi tidak tersedia di samping biner Node");
+  }
+  try {
+    execFileSync(npm, ["ci", "--no-audit", "--no-fund"], {
+      cwd: input.libDir,
+      env: {
+        ...process.env,
+        PATH: `${nodeDir}${path.delimiter}${process.env["PATH"] ?? ""}`,
+        CI: "true",
+        NPM_CONFIG_UPDATE_NOTIFIER: "false",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+  } catch (error) {
+    let detail = "";
+    if (typeof error === "object" && error !== null && "stderr" in error) {
+      const stderr = error.stderr;
+      if (typeof stderr === "string") detail = stderr;
+      else if (Buffer.isBuffer(stderr)) detail = stderr.toString("utf8");
+    }
+    detail = detail.trim().slice(-2000);
+    if (!detail) detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`npm ci gagal: ${detail}`);
+  }
+}
+
+function assertNoSymlinkPath(root: string, relativePath: string): void {
+  let current = root;
+  for (const segment of relativePath.split("/")) {
+    if (!segment) continue;
+    current = path.join(current, segment);
+    const stat = lstatSync(current);
+    if (stat.isSymbolicLink()) {
+      throw new Error(`Path rilis tidak boleh melewati symlink: ${relativePath}`);
+    }
+  }
+}
+
+function validateRuntimeDependencies(libDir: string): void {
+  const packageFile = path.join(libDir, "package.json");
   const rootPackage = readJsonFile(packageFile);
-  if (!isRecord(rootPackage)) throw new Error("package.json sumber tidak valid");
+  if (!isRecord(rootPackage)) throw new Error("package.json rilis tidak valid");
   const sections = [rootPackage["dependencies"], rootPackage["devDependencies"]];
   for (const [name, directoryName] of Object.entries(RUNTIME_DEPENDENCIES)) {
     const spec = sections
@@ -711,8 +758,7 @@ function copyRuntimeDependencies(sourceRoot: string, libDir: string): void {
       .find((value): value is string => typeof value === "string");
     if (spec === undefined)
       throw new Error(`Dependensi runtime ${name} tidak dipatok di package.json`);
-    const sourceDependency = path.join(sourceRoot, "node_modules", directoryName);
-    const manifestFile = path.join(sourceDependency, "package.json");
+    const manifestFile = path.join(libDir, "node_modules", directoryName, "package.json");
     if (!existsSync(manifestFile)) {
       throw new Error(`Dependensi runtime ${name} tidak terpasang di node_modules`);
     }
@@ -726,22 +772,57 @@ function copyRuntimeDependencies(sourceRoot: string, libDir: string): void {
         `Versi dependensi runtime ${name} tidak cocok: ${installedVersion} != ${spec}`,
       );
     }
-    const target = path.join(libDir, "node_modules", directoryName);
-    mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
-    cpSync(sourceDependency, target, {
-      recursive: true,
-      dereference: false,
-      filter: (candidate) => !/(^|[/\\])(?:\.cache|__pycache__)$/.test(candidate),
-    });
   }
+  validateTrustedControllerLayout(libDir);
+  const suiteRelative = "infra/ephemeral-staging/scripts/staging-suite.ts";
+  assertNoSymlinkPath(libDir, suiteRelative);
+  const suiteStat = lstatSync(path.join(libDir, suiteRelative));
+  if (!suiteStat.isFile()) throw new Error("Skrip suite pengendali bukan berkas reguler");
+  validateTrustedMirrorDependencies(libDir);
+}
+
+function installRuntimeDependencies(
+  sourceRoot: string,
+  libDir: string,
+  nodeBinary: string,
+  npmRunner: (input: { libDir: string; nodeBinary: string }) => void,
+): void {
+  for (const name of ["package.json", "package-lock.json"]) {
+    if (!existsSync(path.join(sourceRoot, name))) {
+      throw new Error(`${name} sumber tidak ditemukan`);
+    }
+  }
+  const rootPackage = readJsonFile(path.join(sourceRoot, "package.json"));
+  if (!isRecord(rootPackage)) throw new Error("package.json sumber tidak valid");
+  try {
+    npmRunner({ libDir, nodeBinary });
+  } catch (error) {
+    throw new Error(
+      `Instalasi dependensi rilis gagal: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  validateRuntimeDependencies(libDir);
 }
 
 function listFiles(root: string, prefix = ""): InstalledReleaseFile[] {
   const result: InstalledReleaseFile[] = [];
+  const rootResolved = path.resolve(root);
   for (const entry of readdirSync(path.join(root, prefix)).sort()) {
     const relative = prefix === "" ? entry : `${prefix}/${entry}`;
     const absolute = path.join(root, relative);
-    const stat = statSync(absolute);
+    const stat = lstatSync(absolute);
+    if (stat.isSymbolicLink()) {
+      const target = realpathSync(absolute);
+      const relativeTarget = path.relative(rootResolved, target);
+      if (
+        relativeTarget === "" ||
+        relativeTarget.startsWith("..") ||
+        path.isAbsolute(relativeTarget)
+      ) {
+        throw new Error(`Link internal rilis keluar dari root: ${relative}`);
+      }
+      continue;
+    }
     if (stat.isDirectory()) result.push(...listFiles(root, relative));
     else if (stat.isFile()) result.push({ path: relative, sha256: sha256File(absolute) });
   }
@@ -1239,7 +1320,12 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     const libDir = path.join(stagingDir, "lib");
     mkdirSync(libDir, { recursive: true, mode: 0o700 });
     copyReleaseTree(sourceRoot, libDir);
-    copyRuntimeDependencies(sourceRoot, libDir);
+    installRuntimeDependencies(
+      sourceRoot,
+      libDir,
+      nodeBinary,
+      options.npmRunner ?? defaultNpmRunner,
+    );
     atomicWriteFile(
       path.join(stagingDir, "package.json"),
       JSON.stringify(
