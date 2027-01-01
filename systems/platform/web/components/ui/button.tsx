@@ -16,15 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { isRecord } from "@/lib/validation";
-
-type ButtonVariant = "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
-type ButtonSize = "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
-
-type ButtonStyleProps = {
-  variant?: ButtonVariant | null | undefined;
-  size?: ButtonSize | null | undefined;
-  className?: string | undefined;
-};
+import { buttonAppearance, buttonClassName, type ButtonStyleProps } from "./button-variants";
 
 type NativeButtonProps = Omit<
   ComponentProps<"button">,
@@ -41,42 +33,6 @@ type ButtonProps = NativeButtonProps &
     render?: ReactElement | undefined;
     nativeButton?: boolean | undefined;
   };
-
-function appearanceFor(variant: ButtonVariant | null | undefined) {
-  if (variant === "destructive") return "danger" as const;
-  if (variant === "ghost" || variant === "link") return "subtle" as const;
-  if (variant === "outline" || variant === "secondary") return "default" as const;
-  return "primary" as const;
-}
-
-function variantClass(variant: ButtonVariant | null | undefined): string {
-  if (variant === "destructive") return "ads-button--danger";
-  if (variant === "ghost" || variant === "link") return "ads-button--subtle";
-  if (variant === "outline" || variant === "secondary") return "ads-button--default";
-  return "ads-button--primary";
-}
-
-function sizeClass(size: ButtonSize | null | undefined): string {
-  if (size === "sm" || size === "xs" || size === "icon-sm" || size === "icon-xs") {
-    return "ads-button--compact";
-  }
-  if (size === "icon" || size === "icon-lg") return "ads-button--icon";
-  return "";
-}
-
-function variantClassName(
-  variant: ButtonVariant | null | undefined,
-  size: ButtonSize | null | undefined,
-  className: string | undefined,
-): string {
-  return ["ads-button", variantClass(variant), sizeClass(size), className]
-    .filter(Boolean)
-    .join(" ");
-}
-
-function buttonVariants(input: ButtonStyleProps = {}): string {
-  return variantClassName(input.variant ?? "default", input.size ?? "default", input.className);
-}
 
 function applyClassNames(node: Element | null, classNames: string): void {
   if (!node) return;
@@ -126,7 +82,7 @@ function ButtonImpl(
   }: ButtonProps,
   ref: ForwardedRef<HTMLButtonElement>,
 ): ReactElement {
-  const classNames = variantClassName(variant, size, className);
+  const classNames = buttonClassName(variant, size, className);
   const mergedRef = useCallback(
     (node: HTMLButtonElement | null) => {
       assignRef(ref, node);
@@ -139,7 +95,7 @@ function ButtonImpl(
     const linkProps = {
       href: link.href,
       role: "button" as const,
-      appearance: appearanceFor(variant),
+      appearance: buttonAppearance(variant),
       isDisabled: Boolean(disabled),
       children,
       onClick: (event: MouseEvent<HTMLAnchorElement>) => {
@@ -157,7 +113,7 @@ function ButtonImpl(
   const atlasProps: Record<string, unknown> & { children: ReactNode } = {
     ...props,
     type: type ?? "button",
-    appearance: appearanceFor(variant),
+    appearance: buttonAppearance(variant),
     isDisabled: Boolean(disabled),
     children,
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
@@ -172,4 +128,4 @@ function ButtonImpl(
 }
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(ButtonImpl);
-export { Button, buttonVariants };
+export { Button };

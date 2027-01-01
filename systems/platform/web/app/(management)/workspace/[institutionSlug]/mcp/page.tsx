@@ -4,7 +4,8 @@ import { PageState } from "@/components/admin/page-state";
 import { ConnectionForm } from "@/components/mcp/connection-form";
 import { McpCollection } from "@/components/mcp/mcp-collection";
 import { McpTabs } from "@/components/mcp/mcp-tabs";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import {
   Dialog,
   DialogContent,
