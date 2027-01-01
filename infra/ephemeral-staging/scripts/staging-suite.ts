@@ -454,7 +454,7 @@ const SAFE_INHERITED_ENV_KEYS = [
   "E2E_CONTROLLED_PAGE_URL",
 ] as const;
 
-function buildBaseEnvironment(
+export function buildBaseEnvironment(
   processEnv: NodeJS.ProcessEnv,
   runtimeEnv: Record<string, string>,
   runRoot: string,
@@ -464,6 +464,7 @@ function buildBaseEnvironment(
     const value = processEnv[key];
     if (typeof value === "string" && value.length > 0) env[key] = value;
   }
+  const inheritedPath = env["PATH"];
   const dockerHost = processEnv["DOCKER_HOST"];
   if (typeof dockerHost === "string" && dockerHost.startsWith("unix:///")) {
     env["DOCKER_HOST"] = dockerHost;
@@ -479,6 +480,9 @@ function buildBaseEnvironment(
   return {
     ...env,
     ...runtimeEnv,
+    ...(typeof inheritedPath === "string" && inheritedPath.length > 0
+      ? { PATH: inheritedPath }
+      : {}),
     HOME: home,
     TMPDIR: tmp,
     TMP: tmp,

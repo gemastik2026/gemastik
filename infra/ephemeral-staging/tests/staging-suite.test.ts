@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import {
   assertRootlessDockerInfo,
   assertSuiteScriptInsideController,
+  buildBaseEnvironment,
   buildComposeImageOverrideYaml,
   buildE2eEnvironment,
   prepareTrustedMirrorDependencies,
@@ -145,6 +146,24 @@ void test("suite menolak dieksekusi runner JIT dan mewajibkan konteks supervisor
         }),
       /terpisah/,
     );
+  } finally {
+    cleanupDir(root);
+  }
+});
+
+void test("environment dasar suite mempertahankan PATH proses meski runtime.env mencoba menimpa", () => {
+  const root = tempDir("gemastik-suite-env-");
+  try {
+    const runRoot = join(root, "run");
+    mkdirSync(runRoot, { recursive: true });
+    const env = buildBaseEnvironment(
+      { PATH: "/opt/node22.24.0/bin:/usr/bin:/bin", LANG: "C.UTF-8" },
+      { PATH: "/usr/bin", NPM_CONFIG_CACHE: join(runRoot, "npm-runtime") },
+      runRoot,
+    );
+    assert.equal(env["PATH"], "/opt/node22.24.0/bin:/usr/bin:/bin");
+    assert.equal(env["NPM_CONFIG_CACHE"], join(runRoot, "npm-runtime"));
+    assert.equal(env["HOME"], join(runRoot, "home"));
   } finally {
     cleanupDir(root);
   }

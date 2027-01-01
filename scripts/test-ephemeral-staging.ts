@@ -63,6 +63,7 @@ import {
 } from "./ephemeral-staging/runtime.ts";
 import {
   approveBuildCachePublication,
+  resolveSuiteRuntimePath,
   runIsolatedSupervisedJob,
   runSupervisedJob,
   runTrustedStagingSuite,
@@ -2328,6 +2329,7 @@ void test("Supervisor menjalankan suite tetap dari pengendali tanpa mewarisi env
     assert.ok(firstRun);
     assert.equal(firstRun.args.includes(path.join(realControllerRoot, suiteRelative)), true);
     assert.equal(firstRun.env["STAGING_EXECUTION_RUNTIME"], "supervisor-gpu-runtime");
+    assert.equal(firstRun.env["PATH"]?.split(path.delimiter)[0], path.dirname(process.execPath));
     const mismatch = runTrustedStagingSuite({
       runner: {
         run() {
@@ -2440,10 +2442,12 @@ void test("Suite tepercaya meneruskan env aman, DOCKER_HOST rootless, dan timeou
         SUPERVISOR_SSH_KEY: "rahasia-ssh",
         GITHUB_TOKEN: "rahasia-token",
         RUNNER_NAME: "runner-terlarang",
+        PATH: "/usr/bin",
       },
     });
     assert.equal(result.error, undefined);
     assert.equal(seenTimeout, 160 * 60 * 1000);
+    assert.equal(seenEnv["PATH"]?.split(path.delimiter)[0], path.dirname(process.execPath));
     assert.equal(seenEnv["DOCKER_HOST"], "unix:///run/user/1000/docker.sock");
     assert.equal(
       seenEnv["E2E_CONTROLLED_PAGE_URL"],
@@ -2460,6 +2464,44 @@ void test("Suite tepercaya meneruskan env aman, DOCKER_HOST rootless, dan timeou
     }
     assert.ok((seenEnv["NPM_CONFIG_CACHE"] ?? "").startsWith(runRoot));
     assert.ok((seenEnv["PLAYWRIGHT_BROWSERS_PATH"] ?? "").startsWith(runRoot));
+  });
+});
+
+void test("PATH suite memprioritaskan Node proses dan menolak npm yang hilang", () => {
+  withTemp("ephemeral-suite-path-", (root) => {
+    const binDir = path.join(root, "bin");
+    mkdirSync(binDir, { recursive: true });
+    const nodeName = process.platform === "win32" ? "node.exe" : "node";
+    const npmName = process.platform === "win32" ? "npm.cmd" : "npm";
+    const nodePath = path.join(binDir, nodeName);
+    const npmPath = path.join(binDir, npmName);
+    writeFile(nodePath, "node fixture\n");
+    writeFile(npmPath, "npm fixture\n");
+    const systemDir = path.join(root, "system-bin");
+    const secondSystemDir = path.join(root, "second-system-bin");
+    const ok = resolveSuiteRuntimePath({
+      execPath: nodePath,
+      inheritedPath: ["relative/bin", "", systemDir, secondSystemDir].join(path.delimiter),
+      pythonVenvBin: path.join(root, "venv", "bin"),
+      platform: process.platform,
+    });
+    assert.ok(ok.ok);
+    const entries = ok.path.split(path.delimiter);
+    assert.equal(entries[0], binDir);
+    assert.equal(entries[1], path.join(root, "venv", "bin"));
+    assert.equal(entries.includes("relative/bin"), false);
+    assert.equal(entries.includes(""), false);
+    assert.ok(entries.includes(systemDir));
+    assert.ok(entries.includes(secondSystemDir));
+    rmSync(npmPath);
+    const missingNpm = resolveSuiteRuntimePath({
+      execPath: nodePath,
+      inheritedPath: `${systemDir}${path.delimiter}${secondSystemDir}`,
+      pythonVenvBin: null,
+      platform: process.platform,
+    });
+    assert.ok(!missingNpm.ok);
+    assert.match(missingNpm.error, /npm|Toolchain/);
   });
 });
 
