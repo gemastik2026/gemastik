@@ -85,7 +85,7 @@ function loadPreviewCacheManifest(): PreviewCacheManifest | null {
     throw new Error("builderVersion cache build preview tidak valid");
   }
   const rawTargets = parsed["targets"];
-  if (!Array.isArray(rawTargets)) throw new Error("Target cache build preview tidak valid");
+  if (!isUnknownArray(rawTargets)) throw new Error("Target cache build preview tidak valid");
   const targets: PreviewCacheTarget[] = [];
   const seenSlugs = new Set<string>();
   for (const raw of rawTargets) {
@@ -98,7 +98,7 @@ function loadPreviewCacheManifest(): PreviewCacheManifest | null {
     seenSlugs.add(slug);
     const servicesRaw = raw["services"];
     if (
-      !Array.isArray(servicesRaw) ||
+      !isUnknownArray(servicesRaw) ||
       !servicesRaw.every((item): item is string => typeof item === "string")
     ) {
       throw new Error("Layanan target cache build preview tidak valid");
@@ -328,6 +328,10 @@ async function sealBuildEgress(): Promise<void> {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
 }
 
 function execErrorOutput(error: unknown): string {
