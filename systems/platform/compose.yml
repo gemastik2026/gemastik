@@ -82,6 +82,9 @@ services:
       API_PORT: 4000
       APP_URL: ${APP_URL:-http://localhost:3000}
       TRUSTED_ORIGIN: ${TRUSTED_ORIGIN:-}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-gov_agent_session}
+      CITIZEN_COOKIE_NAME: ${CITIZEN_COOKIE_NAME:-}
+      MCP_INTERNAL_ALLOWED_ENDPOINTS: ${MCP_INTERNAL_ALLOWED_ENDPOINTS:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-govagent}:${POSTGRES_PASSWORD:-govagent}@platform-db:5432/${POSTGRES_DB:-govagent}
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
       STORAGE_ENDPOINT: http://platform-seaweedfs-s3:8333
@@ -213,6 +216,7 @@ services:
       NODE_ENV: production
       APP_URL: ${APP_URL:-http://localhost:3000}
       API_INTERNAL_URL: http://platform-api:4000
+      MCP_INTERNAL_ALLOWED_ENDPOINTS: ${MCP_INTERNAL_ALLOWED_ENDPOINTS:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:21434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
       LIGHTRAG_ADAPTER_URL: ${LIGHTRAG_ADAPTER_URL:-http://host.docker.internal:19621}
