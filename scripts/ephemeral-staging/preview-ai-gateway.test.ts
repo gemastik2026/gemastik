@@ -31,11 +31,21 @@ interface ResponseRecord {
 }
 
 void test("gateway AI host mengizinkan chat streaming, menjadi allowlist model, dan menyaring tags", async () => {
+  let forwardedChatBody: Record<string, unknown> | null = null;
   const upstream = createHttpServer((request, response) => {
     if (request.method === "POST" && request.url === "/api/chat") {
-      response.writeHead(200, { "content-type": "application/x-ndjson" });
-      response.write('{"message":"a"}\n');
-      response.end('{"message":"b"}\n');
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: unknown) => {
+        if (Buffer.isBuffer(chunk)) chunks.push(chunk);
+        else if (typeof chunk === "string") chunks.push(Buffer.from(chunk));
+      });
+      request.on("end", () => {
+        const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        forwardedChatBody = isRecord(parsed) ? parsed : null;
+        response.writeHead(200, { "content-type": "application/x-ndjson" });
+        response.write('{"message":"a"}\n');
+        response.end('{"message":"b"}\n');
+      });
       return;
     }
     if (request.method === "GET" && request.url === "/api/tags") {
@@ -170,12 +180,25 @@ void test("gateway AI host mengizinkan chat streaming, menjadi allowlist model, 
         path: "/api/chat",
         headers: { "content-type": "application/json" },
       },
-      Buffer.from(JSON.stringify({ model: "gemma4:26b", messages: [] }), "utf8"),
+      Buffer.from(JSON.stringify({ model: "gemma4:26b", messages: [], keep_alive: "5m" }), "utf8"),
     );
     assert.equal(chat.error, null);
     assert.equal(chat.headers?.status, 200);
     assert.match(chat.data.toString("utf8"), /"message":"a"/);
     assert.match(chat.data.toString("utf8"), /"message":"b"/);
+    assert.ok(forwardedChatBody);
+    assert.equal(forwardedChatBody["keep_alive"], "30s");
+    const rejectedKeepAlive = await sendRequest(
+      5,
+      {
+        service: "ollama",
+        method: "POST",
+        path: "/api/generate",
+        headers: { "content-type": "application/json" },
+      },
+      Buffer.from(JSON.stringify({ model: "gemma4:26b", prompt: "x", keep_alive: 0 }), "utf8"),
+    );
+    assert.match(rejectedKeepAlive.error ?? "", /keep_alive_not_allowed/);
     const rejectedModel = await sendRequest(
       2,
       {
@@ -222,6 +245,91 @@ void test("gateway AI host mengizinkan chat streaming, menjadi allowlist model, 
     });
     await new Promise<void>((resolve) => {
       upstream.close(() => {
+        resolve();
+      });
+    });
+  }
+});
+
+void test("gateway AI menolak TTL keep_alive tidak aman dan gagal saat drain melewati batas", async () => {
+  await assert.rejects(
+    startPreviewAiGateway({
+      channelSocketPath: testSocketPath("/tmp", "ai-gateway-invalid"),
+      sessionId: 7,
+      generation: 1,
+      ollamaBaseUrl: "http://127.0.0.1:11434",
+      rerankBaseUrl: "http://127.0.0.1:8001",
+      mineruBaseUrl: "http://127.0.0.1:8000",
+      allowedModels: ["gemma4:26b"],
+      maxBodyBytes: 1024,
+      requestTimeoutMs: 1000,
+      ollamaKeepAlive: "0s",
+    }),
+    /keep_alive/,
+  );
+  const socketPath = testSocketPath("/tmp", "ai-gateway-drain");
+  let resolveSocket: ((socket: Socket) => void) | null = null;
+  const socketPromise = new Promise<Socket>((resolve) => {
+    resolveSocket = resolve;
+  });
+  const channelServer: Server = createServer((socket) => {
+    resolveSocket?.(socket);
+  });
+  await new Promise<void>((resolve, reject) => {
+    channelServer.once("error", reject);
+    channelServer.listen(socketPath, () => {
+      resolve();
+    });
+  });
+  const originalFetch = globalThis.fetch;
+  const pendingFetch: typeof fetch = () => new Promise<Response>(() => undefined);
+  globalThis.fetch = pendingFetch;
+  try {
+    const gateway = await startPreviewAiGateway({
+      channelSocketPath: socketPath,
+      sessionId: 7,
+      generation: 1,
+      ollamaBaseUrl: "http://127.0.0.1:11434",
+      rerankBaseUrl: "http://127.0.0.1:8001",
+      mineruBaseUrl: "http://127.0.0.1:8000",
+      allowedModels: ["gemma4:26b"],
+      maxBodyBytes: 1024,
+      requestTimeoutMs: 1000,
+      closeTimeoutMs: 50,
+    });
+    const gatewaySocket = await socketPromise;
+    gatewaySocket.write(
+      encodeFrame(
+        FRAME_OPEN,
+        1,
+        Buffer.from(
+          JSON.stringify({
+            service: "ollama",
+            method: "POST",
+            path: "/api/chat",
+            headers: { "content-type": "application/json" },
+          }),
+          "utf8",
+        ),
+      ),
+    );
+    gatewaySocket.write(
+      encodeFrame(
+        FRAME_DATA,
+        1,
+        Buffer.from(JSON.stringify({ model: "gemma4:26b", messages: [] }), "utf8"),
+      ),
+    );
+    gatewaySocket.write(encodeFrame(FRAME_END, 1, Buffer.alloc(0)));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    await assert.rejects(gateway.close(), /batas drain/);
+    gatewaySocket.destroy();
+  } finally {
+    globalThis.fetch = originalFetch;
+    await new Promise<void>((resolve) => {
+      channelServer.close(() => {
         resolve();
       });
     });
