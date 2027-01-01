@@ -933,7 +933,6 @@ export function evictCache(options: EvictionOptions): EvictionResult {
   let ociPhysical = ociPhysicalBefore;
   const legacyByClass: Record<CacheClass, number> = { ...stats.byClass };
   legacyByClass.oci = Math.max(0, legacyByClass.oci - ociPhysicalBefore);
-  let total = totalBefore;
   const ociRemovedEntryIds: string[] = [];
   const ociRemovedBlobDigests: string[] = [];
   const addOciEvictedEntries = (removedEntryIds: readonly string[], freedBytes: number): void => {
@@ -1024,7 +1023,7 @@ export function evictCache(options: EvictionOptions): EvictionResult {
   }
 
   byClass.oci = legacyByClass.oci + ociPhysical;
-  total = Object.entries(legacyByClass).reduce(
+  let total = Object.entries(legacyByClass).reduce(
     (sum, [className, value]) =>
       className === "oci" ? sum + legacyByClass.oci + ociPhysical : sum + value,
     0,
