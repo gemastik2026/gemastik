@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { writeBuildCacheMetadata } from "../ephemeral-staging/cache.ts";
+import { sha256File } from "../ephemeral-staging/util.ts";
+import { resolveBuildCacheInputs } from "./build-cache-inputs.ts";
 import { resolveBaseImageReference, validateBaseImageReference } from "./trivy-policy.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -20,7 +22,8 @@ export interface BuildOptions {
   cacheBackend: CacheBackend;
   cacheRef?: string | undefined;
   cacheDir?: string | undefined;
-  cacheFromDir?: string | undefined;
+  cacheFromDirs?: string[] | undefined;
+  builder?: string | undefined;
   metadataOutput?: string | undefined;
   runId?: string | undefined;
   runAttempt?: string | undefined;
@@ -113,12 +116,14 @@ export function parseArgs(argv: string[]): BuildOptions {
     cacheBackend?: string | undefined;
     cacheRef?: string | undefined;
     cacheDir?: string | undefined;
-    cacheFromDir?: string | undefined;
+    cacheFromDirs?: string[] | undefined;
+    builder?: string | undefined;
     metadataOutput?: string | undefined;
     runId?: string | undefined;
     runAttempt?: string | undefined;
     imageId?: string | undefined;
   } = {};
+  const cacheFromDirs: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--matrix-json") options.matrixJson = argv[++index];
@@ -128,8 +133,16 @@ export function parseArgs(argv: string[]): BuildOptions {
     else if (arg === "--cache-backend") options.cacheBackend = argv[++index];
     else if (arg === "--cache-ref") options.cacheRef = argv[++index];
     else if (arg === "--cache-dir") options.cacheDir = argv[++index];
-    else if (arg === "--cache-from-dir") options.cacheFromDir = argv[++index];
-    else if (arg === "--metadata-output" || arg === "--metadata-file") {
+    else if (arg === "--cache-from-dir") {
+      const directory = argv[++index];
+      cacheFromDirs.push(validateCacheFromDirectory(directory));
+    } else if (arg === "--builder") {
+      const builder = argv[++index];
+      if (typeof builder !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(builder)) {
+        throw new Error("--builder tidak valid");
+      }
+      options.builder = builder;
+    } else if (arg === "--metadata-output" || arg === "--metadata-file") {
       options.metadataOutput = argv[++index];
     } else if (arg === "--run-id") options.runId = argv[++index];
     else if (arg === "--run-attempt") options.runAttempt = argv[++index];
@@ -139,6 +152,7 @@ export function parseArgs(argv: string[]): BuildOptions {
   if (!options.matrixJson || !options.tag) {
     throw new Error("--matrix-json dan --tag wajib diisi");
   }
+  if (cacheFromDirs.length > 0) options.cacheFromDirs = cacheFromDirs;
   const backendRaw =
     options.cacheBackend ??
     process.env["EPHEMERAL_STAGING_CACHE_BACKEND"] ??
@@ -191,10 +205,51 @@ function sanitizeFileSlug(value: string): string {
     .slice(0, 80);
 }
 
+export interface LocalCacheSource {
+  directory: string;
+  indexDigest: string | null;
+}
+
 export interface CachePlan {
   cacheArgs: string[];
   exportDir?: string | undefined;
   metadataPath?: string | undefined;
+}
+
+function validateCacheFromDirectory(value: string | undefined): string {
+  if (
+    typeof value !== "string" ||
+    value.trim().length === 0 ||
+    /[,\r\n\0]/.test(value) ||
+    value.includes("://")
+  ) {
+    throw new Error("--cache-from-dir tidak valid");
+  }
+  return path.resolve(value);
+}
+
+export function selectCacheFromDirs(directories: readonly string[]): LocalCacheSource[] {
+  const result: LocalCacheSource[] = [];
+  const seenDirectories = new Set<string>();
+  const seenIndexes = new Set<string>();
+  for (const raw of directories) {
+    const directory = validateCacheFromDirectory(raw);
+    if (seenDirectories.has(directory)) continue;
+    seenDirectories.add(directory);
+    const indexPath = path.join(directory, "index.json");
+    let indexDigest: string | null = null;
+    if (existsSync(indexPath)) {
+      const stat = lstatSync(indexPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        throw new Error(`index.json cache lokal tidak aman: ${indexPath}`);
+      }
+      indexDigest = sha256File(indexPath);
+      if (seenIndexes.has(indexDigest)) continue;
+      seenIndexes.add(indexDigest);
+    }
+    result.push({ directory, indexDigest });
+  }
+  return result;
 }
 
 export function planCache(options: BuildOptions, matrix: Matrix, scope: string): CachePlan {
@@ -228,8 +283,8 @@ export function planCache(options: BuildOptions, matrix: Matrix, scope: string):
       const reference = validateCacheReference(options.cacheRef);
       cacheArgs.push("--cache-from", `type=registry,ref=${reference}`);
     }
-    if (options.cacheFromDir) {
-      cacheArgs.push("--cache-from", `type=local,src=${path.resolve(options.cacheFromDir)}`);
+    for (const source of selectCacheFromDirs(options.cacheFromDirs ?? [])) {
+      cacheArgs.push("--cache-from", `type=local,src=${source.directory}`);
     }
     if (!options.cacheDir) {
       throw new Error(
@@ -272,6 +327,7 @@ export function dockerBuildArgs(
     "--file",
     matrix.dockerfile,
   ];
+  if (options.builder) args.splice(2, 0, "--builder", options.builder);
   if (target) args.push("--target", target);
   for (const [key, value] of Object.entries(matrix.args)) {
     if (typeof value !== "string" || value.startsWith("${") || value === "") continue;
@@ -311,6 +367,14 @@ function writeMetadataForBuild(options: {
     "sha256:0000000000000000000000000000000000000000000000000000000000000000";
   const target = options.matrix.target || "final";
   const metadataPath = options.cache.metadataPath;
+  const cacheInput = resolveBuildCacheInputs({
+    root: process.cwd(),
+    dockerfile: options.matrix.dockerfile,
+    target,
+    platform: options.matrix.platform,
+    args: options.matrix.args,
+    builderVersion: options.options.builder ?? "buildkit-local-v1",
+  });
   writeBuildCacheMetadata({
     metadataPath,
     status: options.status,
@@ -329,6 +393,14 @@ function writeMetadataForBuild(options: {
       imageDigest,
       cacheBackend: options.options.cacheBackend,
       ...(options.options.cacheRef ? { cacheRef: options.options.cacheRef } : {}),
+      cacheInput: {
+        key: cacheInput.key,
+        dockerfile: cacheInput.dockerfile,
+        target: cacheInput.target,
+        platform: cacheInput.platform,
+        baseImage: cacheInput.baseImage,
+        builderVersion: cacheInput.builderVersion,
+      },
     },
     ...(options.status === "success" &&
     options.cache.exportDir &&
