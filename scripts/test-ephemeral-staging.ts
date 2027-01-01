@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -411,17 +412,22 @@ void test("Kapasitas cache memeriksa ruang bebas 120 GiB dan dapat diblokir", ()
     });
     assert.equal(blocked.ok, false);
     assert.match(blocked.reason ?? "", /tidak cukup/);
+    let probedPath = "";
     const allowed = ensureCacheCapacity({
       cacheRoot,
       modelStorageRoot: root,
       minFreeBytes: 120 * 1024 ** 3,
       reservedTempBytes: 10 * 1024 ** 3,
-      probe: () => ({ freeBytes: 140 * 1024 ** 3, totalBytes: 200 * 1024 ** 3, path: root }),
+      probe: (directory) => {
+        probedPath = directory;
+        return { freeBytes: 140 * 1024 ** 3, totalBytes: 200 * 1024 ** 3, path: root };
+      },
     });
     assert.equal(allowed.ok, true);
+    assert.equal(probedPath, path.resolve(cacheRoot));
     const peak = recordDiskUsageSample({
       stateFile: path.join(root, "peak.json"),
-      modelStorageRoot: root,
+      cacheRoot,
       probe: () => ({ freeBytes: 140 * 1024 ** 3, totalBytes: 200 * 1024 ** 3, path: root }),
     });
     assert.equal(peak.peakUsedBytes, 60 * 1024 ** 3);
@@ -2778,6 +2784,8 @@ void test("PATH suite memprioritaskan Node proses dan menolak npm yang hilang", 
     const npmPath = path.join(binDir, npmName);
     writeFile(nodePath, "node fixture\n");
     writeFile(npmPath, "npm fixture\n");
+    chmodSync(nodePath, 0o700);
+    chmodSync(npmPath, 0o700);
     const systemDir = path.join(root, "system-bin");
     const secondSystemDir = path.join(root, "second-system-bin");
     const ok = resolveSuiteRuntimePath({

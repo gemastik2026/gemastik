@@ -1409,7 +1409,7 @@ void test("Adapter supervisor fail-closed dan launcher proses terpin dapat diuji
     assert.equal(cleanup.ok, false);
     assert.equal(cleanup.protectedIntact, false);
     const script = path.join(root, "launcher.sh");
-    writeFileSync(script, "#!/bin/sh\nexit 0\n");
+    writeFileSync(script, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
     const digest = createHash("sha256").update(readFileSync(script)).digest("hex");
     const verified = verifyPinnedExecutable({ launcherPath: script, launcherSha256: digest });
     assert.equal(verified.launcherSha256, digest);
