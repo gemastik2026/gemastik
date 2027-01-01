@@ -239,11 +239,15 @@ void test("suite menggunakan berkas pengendali tepercaya dan Docker rootless", (
     const controllerRoot = join(root, "controller");
     const files = [
       "scripts/ci/build-plan.ts",
+      "scripts/ci/build-cache-inputs.ts",
       "scripts/ci/build-image.ts",
       "scripts/ci/inspect-image.ts",
       "scripts/ci/trivy-policy.ts",
       "scripts/ci/strict.ts",
       "scripts/ci/run-ai-plane.ts",
+      "scripts/ephemeral-staging/cache.ts",
+      "scripts/ephemeral-staging/oci-build-cache.ts",
+      "scripts/ephemeral-staging/util.ts",
       "e2e/synthetic/run.ts",
       "systems/ai-plane/release/verify-runtime-models.py",
       "infra/ephemeral-staging/config/required-staging-checks.json",

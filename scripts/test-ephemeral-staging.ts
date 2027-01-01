@@ -2454,6 +2454,8 @@ void test("Suite tepercaya meneruskan env aman, DOCKER_HOST rootless, dan timeou
     const candidateDir = path.join(root, "candidate");
     const runRoot = path.join(root, "run");
     const output = path.join(root, "staging-evidence.json");
+    const buildCacheRoot = path.join(root, "cache");
+    mkdirSync(buildCacheRoot, { recursive: true });
     writeFile(
       path.join(controllerRoot, "infra", "ephemeral-staging", "scripts", "staging-suite.ts"),
       "// suite tepercaya\n",
@@ -2474,10 +2476,12 @@ void test("Suite tepercaya meneruskan env aman, DOCKER_HOST rootless, dan timeou
       gpuRuntimeName: "gemastik-gpu-100-2-def",
     };
     let seenEnv: Record<string, string> = {};
+    let seenArgs: readonly string[] = [];
     let seenTimeout: number | undefined;
     const result = runTrustedStagingSuite({
       runner: {
-        run(_command, _args, options) {
+        run(_command, args, options) {
+          seenArgs = args;
           seenEnv = options?.env ?? {};
           seenTimeout = options?.timeoutMs;
           writeFile(
@@ -2506,6 +2510,7 @@ void test("Suite tepercaya meneruskan env aman, DOCKER_HOST rootless, dan timeou
       outputFile: output,
       identity,
       dockerHost: "unix:///run/user/1000/docker.sock",
+      buildCacheRoot,
       extraEnv: {
         E2E_CONTROLLED_PAGE_URL: "http://controlled.synthetic.test/berita-100-2",
         STAGING_OLLAMA_TAGS_URL: "http://127.0.0.1:11434/api/tags",
@@ -2519,6 +2524,9 @@ void test("Suite tepercaya meneruskan env aman, DOCKER_HOST rootless, dan timeou
     });
     assert.equal(result.error, undefined);
     assert.equal(seenTimeout, 160 * 60 * 1000);
+    const cacheRootIndex = seenArgs.indexOf("--build-cache-root");
+    assert.ok(cacheRootIndex >= 0);
+    assert.equal(seenArgs[cacheRootIndex + 1], buildCacheRoot);
     assert.equal(seenEnv["PATH"]?.split(path.delimiter)[0], path.dirname(process.execPath));
     assert.equal(seenEnv["DOCKER_HOST"], "unix:///run/user/1000/docker.sock");
     assert.equal(

@@ -1183,6 +1183,7 @@ export interface TrustedStagingSuiteOptions {
     gpuRuntimeName: string;
   };
   dockerHost?: string | undefined;
+  buildCacheRoot?: string | undefined;
   timeoutMs?: number | undefined;
   extraEnv?: Record<string, string> | undefined;
   inspectionContext?: {
@@ -1336,25 +1337,52 @@ export function runTrustedStagingSuite(options: TrustedStagingSuiteOptions): Sup
       error: error instanceof Error ? error.message : String(error),
     };
   }
-  const result = options.runner.run(
-    process.execPath,
-    [
-      script,
-      "--run-root",
-      runRoot,
-      "--candidate-dir",
-      candidateDir,
-      "--controller-root",
-      controllerRoot,
-      "--output",
-      outputFile,
-    ],
-    {
-      cwd: candidateDir,
-      env,
-      timeoutMs: options.timeoutMs ?? TRUSTED_STAGING_SUITE_TIMEOUT_MS,
-    },
-  );
+  let buildCacheRoot: string | undefined;
+  if (options.buildCacheRoot !== undefined) {
+    if (!path.isAbsolute(options.buildCacheRoot) || /[\0\r\n]/.test(options.buildCacheRoot)) {
+      return {
+        checks: [{ name: "staging-suite", result: "failure" }],
+        error: "buildCacheRoot suite staging wajib path absolut",
+      };
+    }
+    try {
+      const resolved = realpathSync(path.resolve(options.buildCacheRoot));
+      const stat = lstatSync(resolved);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        return {
+          checks: [{ name: "staging-suite", result: "failure" }],
+          error: "buildCacheRoot suite staging harus direktori reguler",
+        };
+      }
+      buildCacheRoot = resolved;
+    } catch (error) {
+      return {
+        checks: [{ name: "staging-suite", result: "failure" }],
+        error: `buildCacheRoot suite staging tidak dapat diverifikasi: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
+  }
+  const suiteArgs = [
+    script,
+    "--run-root",
+    runRoot,
+    "--candidate-dir",
+    candidateDir,
+    "--controller-root",
+    controllerRoot,
+    "--output",
+    outputFile,
+  ];
+  if (options.identity.mode === "warm" && buildCacheRoot !== undefined) {
+    suiteArgs.push("--build-cache-root", buildCacheRoot);
+  }
+  const result = options.runner.run(process.execPath, suiteArgs, {
+    cwd: candidateDir,
+    env,
+    timeoutMs: options.timeoutMs ?? TRUSTED_STAGING_SUITE_TIMEOUT_MS,
+  });
   if (result.error || result.status !== 0) {
     const combinedOutput = [result.stdout, result.stderr].join("\n").trim();
     let diagnosticDetail = "";

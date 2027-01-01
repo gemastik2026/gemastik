@@ -34,14 +34,21 @@ import {
   requireSha,
   requireString,
 } from "./lib/contracts.ts";
+import { resolveBuildCacheInputs } from "../../../scripts/ci/build-cache-inputs.ts";
+import { openOciBuildCache } from "../../../scripts/ephemeral-staging/oci-build-cache.ts";
+import type { OciBuildCache } from "../../../scripts/ephemeral-staging/oci-build-cache.ts";
 
 const TRUSTED_CONTROLLER_FILES = [
   "scripts/ci/build-plan.ts",
+  "scripts/ci/build-cache-inputs.ts",
   "scripts/ci/build-image.ts",
   "scripts/ci/inspect-image.ts",
   "scripts/ci/trivy-policy.ts",
   "scripts/ci/strict.ts",
   "scripts/ci/run-ai-plane.ts",
+  "scripts/ephemeral-staging/cache.ts",
+  "scripts/ephemeral-staging/oci-build-cache.ts",
+  "scripts/ephemeral-staging/util.ts",
   "e2e/synthetic/run.ts",
   "systems/ai-plane/release/verify-runtime-models.py",
   "infra/ephemeral-staging/config/required-staging-checks.json",
@@ -1961,6 +1968,17 @@ async function main(): Promise<void> {
   );
   const runKey = `${runId}-${runAttempt}`;
   const mode = process.env["MODE"] === "cold" ? "cold" : "warm";
+  const buildCacheRootRaw = args.get("build-cache-root");
+  if (
+    args.has("build-cache-root") &&
+    (typeof buildCacheRootRaw !== "string" ||
+      !isAbsolute(buildCacheRootRaw) ||
+      /[\0\r\n]/.test(buildCacheRootRaw))
+  ) {
+    fail("--build-cache-root wajib path absolut yang valid");
+  }
+  const buildCacheRoot =
+    mode === "warm" && typeof buildCacheRootRaw === "string" ? resolve(buildCacheRootRaw) : null;
   const runtimeEnv = parseEnvFile(join(runRoot, "config", "runtime.env"));
   if (runtimeEnv["STAGING_OLLAMA_MODE"] !== "host") {
     fail("Mode Ollama staging wajib host-only");
@@ -2056,6 +2074,15 @@ async function main(): Promise<void> {
   }> = [];
   const trivyExclusions: Array<Record<string, string>> = [];
   const cacheDir = join(runRoot, "cache-overlay", "build");
+  const cacheEvidence: Array<Record<string, unknown>> = [];
+  const ociCache: OciBuildCache | null =
+    buildCacheRoot !== null ? openOciBuildCache({ cacheRoot: buildCacheRoot }) : null;
+  if (ociCache !== null) {
+    if (!isWithin(runRoot, cacheDir)) {
+      fail("Direktori ekspor cache build keluar dari ruang run");
+    }
+    mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+  }
   const targetTagByService = new Map<string, string>();
   const imageDigestByService = new Map<string, string>();
   const targetTagById = new Map<string, string>();
@@ -2092,11 +2119,75 @@ async function main(): Promise<void> {
       "--run-attempt",
       runAttempt,
     ];
+    const cacheInputs =
+      ociCache !== null
+        ? resolveBuildCacheInputs({
+            root: candidateDir,
+            dockerfile,
+            target: targetName,
+            platform,
+            args: isRecord(entry["args"])
+              ? entry["args"]
+              : typeof entry["args"] === "string" && entry["args"] !== ""
+                ? (() => {
+                    const parsed: unknown = parseJson(entry["args"], "build args target");
+                    if (!isRecord(parsed)) fail(`Argumen build target tidak valid: ${targetId}`);
+                    return parsed;
+                  })()
+                : {},
+          })
+        : null;
+    const cacheLeases: string[] = [];
+    const importedCache: Array<Record<string, unknown>> = [];
     if (mode !== "cold") {
-      buildArgs.push("--cache-to", "false");
+      if (ociCache === null) buildArgs.push("--cache-to", "false");
       buildArgs.push("--cache-dir", cacheDir);
     }
-    run(node, buildArgs, { cwd: candidateDir, env: baseEnv, label: `build ${targetId}` });
+    if (ociCache !== null && cacheInputs !== null) {
+      const importDirectory = join(
+        runRoot,
+        "cache-overlay",
+        "build",
+        "imports",
+        sanitizeSlug(slug),
+      );
+      try {
+        const materialized = ociCache.materialize({
+          scope: { kind: "shared" },
+          compatibilityKey: cacheInputs.key,
+          runId: runKey,
+          destinationDir: importDirectory,
+        });
+        if (materialized !== null) {
+          cacheLeases.push(materialized.leaseId);
+          importedCache.push({
+            scope: materialized.scope,
+            entryId: materialized.entryId,
+            manifestDigest: materialized.manifestDigest,
+          });
+          buildArgs.push("--cache-from-dir", materialized.directory);
+        }
+      } catch (error) {
+        cacheEvidence.push({
+          targetId,
+          compatibilityKey: cacheInputs.key,
+          importError: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    try {
+      run(node, buildArgs, { cwd: candidateDir, env: baseEnv, label: `build ${targetId}` });
+    } finally {
+      if (ociCache !== null) {
+        for (const leaseId of cacheLeases) {
+          try {
+            ociCache.releaseLease(leaseId);
+          } catch {
+            void 0;
+          }
+        }
+      }
+    }
     const imageIdResult = run("docker", ["image", "inspect", "--format", "{{.Id}}", tag], {
       cwd: candidateDir,
       env: baseEnv,
@@ -2104,6 +2195,71 @@ async function main(): Promise<void> {
     });
     const imageId = imageIdResult.stdout.trim();
     if (!/^sha256:[0-9a-f]{64}$/.test(imageId)) fail(`Image ID tidak valid untuk ${targetId}`);
+    if (ociCache !== null && cacheInputs !== null) {
+      try {
+        const metadataRaw: unknown = parseJson(
+          readFileSync(metadata, "utf8"),
+          `metadata build ${targetId}`,
+        );
+        if (!isRecord(metadataRaw) || metadataRaw["status"] !== "success") {
+          throw new Error("Metadata build tidak sukses");
+        }
+        const provenanceRaw = metadataRaw["provenance"];
+        const exportRaw = metadataRaw["cacheExport"];
+        if (!isRecord(provenanceRaw) || !isRecord(exportRaw)) {
+          throw new Error("Metadata build tidak memuat ekspor cache");
+        }
+        const provenanceTarget = provenanceRaw["target"];
+        if (
+          provenanceRaw["sha"] !== candidateSha ||
+          provenanceRaw["imageDigest"] !== imageId ||
+          provenanceRaw["runId"] !== runId ||
+          provenanceRaw["runAttempt"] !== runAttempt ||
+          !isRecord(provenanceTarget) ||
+          provenanceTarget["id"] !== `${dockerfile}#${targetName}` ||
+          provenanceTarget["platform"] !== platform
+        ) {
+          throw new Error("Provenance metadata build tidak cocok");
+        }
+        const exportDirectory = exportRaw["directory"];
+        if (
+          typeof exportDirectory !== "string" ||
+          !isWithin(join(runRoot, "cache-overlay", "build"), exportDirectory)
+        ) {
+          throw new Error("Direktori ekspor cache build keluar dari ruang karantina");
+        }
+        const published = ociCache.publish({
+          scope: { kind: "shared" },
+          compatibilityKey: cacheInputs.key,
+          exportDir: exportDirectory,
+          expected: {
+            runId,
+            runAttempt,
+            sha: candidateSha,
+            targetId: `${dockerfile}#${targetName}`,
+            platform,
+            imageDigest: imageId,
+          },
+          provenance: { cacheInput: cacheInputs },
+        });
+        cacheEvidence.push({
+          targetId,
+          compatibilityKey: cacheInputs.key,
+          imported: importedCache,
+          publishedEntryId: published.entry.id,
+          manifestDigest: published.entry.manifestDigest,
+          newBlobBytes: published.newBlobBytes,
+          reusedBlobBytes: published.reusedBlobBytes,
+        });
+      } catch (error) {
+        cacheEvidence.push({
+          targetId,
+          compatibilityKey: cacheInputs.key,
+          imported: importedCache,
+          publishError: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     const inspectArgs = [
       controllerFile("scripts/ci/strict.ts"),
       "node",
@@ -2371,6 +2527,7 @@ async function main(): Promise<void> {
     },
     models: modelDigests(mirrorRoot),
     ollama: hostOllamaEvidence,
+    ...(ociCache !== null ? { cache: cacheEvidence } : {}),
     checks,
     ...(trivyExclusions.length > 0
       ? {

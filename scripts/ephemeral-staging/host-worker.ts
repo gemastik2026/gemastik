@@ -1548,6 +1548,9 @@ export async function runHostWorker(options: HostWorkerOptions): Promise<HostWor
       candidateDir: paths.candidateStageDir,
       runRoot: provisioned.paths.runRoot,
       outputFile: paths.stagingSuiteResultFile,
+      ...(state.mode === "warm" && typeof config.cacheRoot === "string"
+        ? { buildCacheRoot: config.cacheRoot }
+        : {}),
       inspectionContext: {
         stateRoot: config.stateRoot,
         inventoryFile: provisioned.inventoryFile,
