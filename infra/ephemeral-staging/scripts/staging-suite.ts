@@ -2192,7 +2192,9 @@ async function main(): Promise<void> {
     const cacheLeases: string[] = [];
     const importedCache: Array<Record<string, unknown>> = [];
     if (mode !== "cold") {
-      if (ociCache === null) buildArgs.push("--cache-to", "false");
+      if (ociCache === null || importedCache.length > 0) {
+        buildArgs.push("--cache-to", "false");
+      }
       buildArgs.push("--cache-dir", cacheDir);
     }
     if (ociCache !== null && cacheInputs !== null) {
@@ -2247,7 +2249,14 @@ async function main(): Promise<void> {
     });
     const imageId = imageIdResult.stdout.trim();
     if (!/^sha256:[0-9a-f]{64}$/.test(imageId)) fail(`Image ID tidak valid untuk ${targetId}`);
-    if (ociCache !== null && cacheInputs !== null) {
+    if (ociCache !== null && cacheInputs !== null && importedCache.length > 0) {
+      cacheEvidence.push({
+        targetId,
+        compatibilityKey: cacheInputs.key,
+        imported: importedCache,
+        reused: true,
+      });
+    } else if (ociCache !== null && cacheInputs !== null) {
       try {
         const metadataRaw: unknown = parseJson(
           readFileSync(metadata, "utf8"),
