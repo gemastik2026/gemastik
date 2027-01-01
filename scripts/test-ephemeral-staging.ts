@@ -2720,15 +2720,7 @@ void test("build-image memilih banyak sumber cache lokal berdasarkan prioritas",
     assert.equal(sources[0]?.indexDigest, duplicateSource[0]?.indexDigest);
     assert.notEqual(sources[1]?.indexDigest, duplicateSource[0]?.indexDigest);
     const matrix = parseMatrix(
-      JSON.stringify({
-        dockerfile: "systems/platform/api/Dockerfile",
-        target: "final",
-        context: ".",
-        platform: "linux/amd64",
-        slug: "platform-api",
-        services: "platform-api",
-        args: JSON.stringify({}),
-      }),
+      '{"dockerfile":"systems/platform/api/Dockerfile","target":"final","context":".","platform":"linux/amd64","slug":"platform-api","services":"platform-api","args":"{}"}',
     );
     const built = dockerBuildArgs(
       {
