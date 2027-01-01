@@ -11,6 +11,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -38,7 +39,11 @@ import type { PreviewSeedDiskResult } from "./preview-seed.ts";
 import { defaultPreviewSourceProvider } from "./preview-source.ts";
 import type { PreviewSourceProvider } from "./preview-source.ts";
 import type { PreviewChannelBridge } from "./preview-channel-bridge.ts";
-import { loadPreviewEgressAllowlist, startPreviewEgressControl } from "./preview-egress.ts";
+import {
+  buildEgressGuestfwdCommand,
+  loadPreviewEgressAllowlist,
+  startPreviewEgressControl,
+} from "./preview-egress.ts";
 import type { PreviewEgressControl } from "./preview-egress.ts";
 import {
   atomicWriteJson,
@@ -524,6 +529,7 @@ export function buildPreviewQemuArgs(input: {
   const { config, spec } = input;
   const validation = validatePreviewVmSpec(spec);
   if (!validation.ok) fail(`Spesifikasi VM preview tidak valid: ${validation.errors.join("; ")}`);
+  const egressLogPath = safeJoin(spec.runtimeDir, "egress-proxy.log");
   const args: string[] = [
     "-name",
     spec.vmName,
@@ -551,7 +557,7 @@ export function buildPreviewQemuArgs(input: {
     "-device",
     "virtio-blk-pci,drive=gemastik-root,bootindex=0,serial=gemastik-root",
     "-netdev",
-    `user,id=preview-net,restrict=on,ipv4=on,ipv6=off,guestfwd=tcp:10.0.2.100:3128-cmd:${egressProxyCommand()}`,
+    `user,id=preview-net,restrict=on,ipv4=on,ipv6=off,guestfwd=tcp:10.0.2.100:3128-cmd:${egressProxyCommand(egressLogPath)}`,
     "-device",
     "virtio-net-pci,netdev=preview-net",
     "-device",
@@ -612,9 +618,13 @@ function egressAllowlistFile(config: PreviewHostLauncherConfig): string {
   return path.join(path.dirname(config.stateRoot), "config", "preview-egress-allowlist.json");
 }
 
-function egressProxyCommand(): string {
+function egressProxyCommand(logPath: string): string {
   const script = realpathSync(fileURLToPath(new URL("./preview-egress.ts", import.meta.url)));
-  return `${process.execPath} ${script}`;
+  return buildEgressGuestfwdCommand({
+    nodePath: process.execPath,
+    scriptPath: script,
+    logPath,
+  });
 }
 
 function readMarker(runtimeDir: string): PreviewRunMarker | null {
@@ -1154,6 +1164,8 @@ export function createIsolatedPreviewRuntimeAdapter(
           spec,
           seedManifestSha256: seed.manifestSha256,
         });
+        const egressLogPath = safeJoin(spec.runtimeDir, "egress-proxy.log");
+        writeFileSync(egressLogPath, "", { mode: 0o600 });
         const spawned = await processController.spawn({
           command: config.qemuBinary,
           args,
@@ -1163,6 +1175,7 @@ export function createIsolatedPreviewRuntimeAdapter(
             GEMASTIK_EGRESS_ALLOWLIST: allowlistFile,
             GEMASTIK_EGRESS_SEAL: egressSealFile(spec),
             GEMASTIK_EGRESS_PIDS: egressPidsDir(spec),
+            GEMASTIK_EGRESS_LOG: egressLogPath,
           },
         });
         if (!Number.isSafeInteger(spawned.pid) || spawned.pid <= 1) {

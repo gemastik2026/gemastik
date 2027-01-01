@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { BrokerError } from "./broker-request.ts";
+import { validatePreviewEgressAllowlist } from "./preview-egress.ts";
 import { buildJitReceiverVmSpec, verifyObservedReceiverVm } from "./isolation.ts";
 import type { JitReceiverVmSpec } from "./isolation.ts";
 import {
@@ -24,6 +25,7 @@ import {
   buildReceiverQemuArgs,
   createReceiverLauncherAdapter,
   createUnixJitChannel,
+  extractGithubActionsBlobHosts,
   validateReceiverLauncherConfig,
 } from "./receiver-launcher.ts";
 import type { ReceiverLauncherConfig, ReceiverLauncherDependencies } from "./receiver-launcher.ts";
@@ -100,7 +102,13 @@ function makeFixture(root: string, overrides: Record<string, unknown> = {}): Fix
   const egressAllowlistPath = path.join(root, "egress-allowlist.json");
   writeFixtureFile(
     egressAllowlistPath,
-    JSON.stringify({ schemaVersion: 1, allow: [{ host: "api.github.com", port: 443 }] }),
+    JSON.stringify({
+      schemaVersion: 1,
+      allow: [
+        { host: "api.github.com", port: 443 },
+        { host: "*.actions.githubusercontent.com", port: 443 },
+      ],
+    }),
     0o444,
   );
   const configRecord: Record<string, unknown> = {
@@ -114,6 +122,7 @@ function makeFixture(root: string, overrides: Record<string, unknown> = {}): Fix
     qemuImgSha256,
     kvmDevicePath: path.join(root, "kvm"),
     egressAllowlistPath,
+    egressMetaCachePath: path.join(root, "github-meta-cache.json"),
     resultRelaySocket: path.join(root, "result.sock"),
     jitSocketRoot: path.join(root, "jit-sockets"),
     cgroupRoot,
@@ -377,6 +386,21 @@ function makeHarness(options: HarnessOptions = {}): Harness {
       SECRET_HOST: "rahasia-host-tidak-boleh-bocor",
     },
     now: () => FIXED_TIME,
+    fetchGithubMeta: () =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: JSON.stringify({
+          domains: {
+            actions: [
+              "api.github.com",
+              "*.actions.githubusercontent.com",
+              "productionresultssa1.blob.core.windows.net",
+              "productionresultssa2.blob.core.windows.net",
+            ],
+          },
+        }),
+      }),
   };
   return { deps, spawnCalls, processes, events, channels, resource };
 }
@@ -434,6 +458,136 @@ void test("validasi konfigurasi launcher penerima menolak field dan nilai tidak 
       () => createReceiverLauncherAdapter({ ...base, schemaVersion: 2 }),
       /schemaVersion/,
     );
+  });
+});
+
+void test("Meta GitHub hanya mengambil FQDN Blob Actions yang valid", () => {
+  const hosts = extractGithubActionsBlobHosts(
+    JSON.stringify({
+      domains: {
+        actions: [
+          "api.github.com",
+          "*.actions.githubusercontent.com",
+          "productionresultssa2.blob.core.windows.net",
+          "productionresultssa1.blob.core.windows.net",
+          "productionresultssa1.blob.core.windows.net",
+          "evil.blob.core.windows.net.evil.example",
+          "127.0.0.1",
+          "*.blob.core.windows.net",
+        ],
+      },
+    }),
+  );
+  assert.deepEqual(hosts, [
+    "productionresultssa1.blob.core.windows.net",
+    "productionresultssa2.blob.core.windows.net",
+  ]);
+  assert.throws(() => extractGithubActionsBlobHosts("bukan-json"));
+  assert.throws(() =>
+    extractGithubActionsBlobHosts(JSON.stringify({ domains: { actions: ["github.com"] } })),
+  );
+  assert.throws(() => extractGithubActionsBlobHosts(JSON.stringify({ domains: {} })));
+});
+
+void test("launch gagal tertutup saat Meta GitHub gagal dan memakai cache basi/seg ar bila masih berlaku", async () => {
+  await withTempAsync("receiver-meta-cache-", async (root) => {
+    const fixture = makeFixture(root);
+    const failingHarness = makeHarness();
+    let calls = 0;
+    failingHarness.deps.fetchGithubMeta = () => {
+      calls += 1;
+      return Promise.reject(new Error("meta down"));
+    };
+    const failing = createReceiverLauncherAdapter(fixture.configRecord, failingHarness.deps);
+    await assert.rejects(() => failing.launch(makeInput(fixture.spec)), /Meta GitHub gagal/);
+    assert.equal(calls, 1);
+    assert.equal(failingHarness.spawnCalls.length, 0);
+    assert.equal(
+      existsSync(path.join(fixture.config.workRoot, fixture.spec.runKey, fixture.spec.vmName)),
+      false,
+    );
+
+    writeFileSync(
+      fixture.config.egressMetaCachePath,
+      JSON.stringify({
+        schemaVersion: 1,
+        fetchedAt: "2025-12-31T23:00:00.000Z",
+        expiresAt: "2026-01-01T01:00:00.000Z",
+        blobHosts: ["productionresultssa9.blob.core.windows.net"],
+      }),
+      { mode: 0o600 },
+    );
+    const cachedHarness = makeHarness();
+    let cachedCalls = 0;
+    cachedHarness.deps.fetchGithubMeta = () => {
+      cachedCalls += 1;
+      return Promise.reject(new Error("tidak boleh dipanggil"));
+    };
+    const cached = createReceiverLauncherAdapter(fixture.configRecord, cachedHarness.deps);
+    const cachedResult = await cached.launch(makeInput(fixture.spec));
+    assert.equal(cachedCalls, 0);
+    const snapshot = parseJsonRecord(
+      readFileSync(
+        path.join(
+          fixture.config.workRoot,
+          fixture.spec.runKey,
+          fixture.spec.vmName,
+          "egress-allowlist.json",
+        ),
+        "utf8",
+      ),
+    );
+    const allow = validatePreviewEgressAllowlist(snapshot, { allowActionsWildcard: true }).allow;
+    assert.ok(allow.some((entry) => entry.host === "productionresultssa9.blob.core.windows.net"));
+    const destroyed = await cached.destroy(cachedResult.handle, fixture.spec.runKey);
+    assert.deepEqual(destroyed, { ok: true, errors: [] });
+
+    writeFileSync(
+      fixture.config.egressMetaCachePath,
+      JSON.stringify({
+        schemaVersion: 1,
+        fetchedAt: "2025-12-31T23:00:00.000Z",
+        expiresAt: "2026-01-01T00:00:00.000Z",
+        blobHosts: ["productionresultssa9.blob.core.windows.net"],
+      }),
+      { mode: 0o600 },
+    );
+    const staleHarness = makeHarness();
+    let staleCalls = 0;
+    staleHarness.deps.fetchGithubMeta = () => {
+      staleCalls += 1;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: JSON.stringify({
+          domains: {
+            actions: ["productionresultssa7.blob.core.windows.net"],
+          },
+        }),
+      });
+    };
+    const stale = createReceiverLauncherAdapter(fixture.configRecord, staleHarness.deps);
+    const staleResult = await stale.launch(makeInput(fixture.spec));
+    assert.equal(staleCalls, 1);
+    const staleSnapshot = parseJsonRecord(
+      readFileSync(
+        path.join(
+          fixture.config.workRoot,
+          fixture.spec.runKey,
+          fixture.spec.vmName,
+          "egress-allowlist.json",
+        ),
+        "utf8",
+      ),
+    );
+    const staleAllow = validatePreviewEgressAllowlist(staleSnapshot, {
+      allowActionsWildcard: true,
+    }).allow;
+    assert.ok(
+      staleAllow.some((entry) => entry.host === "productionresultssa7.blob.core.windows.net"),
+    );
+    const staleDestroyed = await stale.destroy(staleResult.handle, fixture.spec.runKey);
+    assert.deepEqual(staleDestroyed, { ok: true, errors: [] });
   });
 });
 
@@ -689,10 +843,40 @@ void test("launch QEMU/KVM memakai overlay ephemeral, kanal tetap tanpa secret d
       qemuCommandText.includes("user,id=egress,net=10.77.0.0/24,host=10.77.0.1,restrict=on"),
     );
     assert.ok(qemuCommandText.includes("guestfwd=tcp:10.77.0.100:3128-cmd:"));
-    assert.ok(
-      qemuCall.options.env["GEMASTIK_EGRESS_ALLOWLIST"] === fixture.config.egressAllowlistPath,
+    assert.equal(
+      qemuCall.options.env["GEMASTIK_EGRESS_ALLOWLIST"],
+      path.join(runDir, "egress-allowlist.json"),
+    );
+    assert.equal(qemuCall.options.env["GEMASTIK_EGRESS_PROFILE"], "receiver");
+    assert.equal(qemuCall.options.env["GEMASTIK_EGRESS_DEBUG"], "1");
+    assert.equal(
+      qemuCall.options.env["GEMASTIK_EGRESS_LOG"],
+      path.join(runDir, "egress-proxy.log"),
     );
     assert.ok(qemuCall.options.env["GEMASTIK_EGRESS_SEAL"]?.endsWith("egress.sealed") === true);
+    const snapshot = parseJsonRecord(
+      readFileSync(path.join(runDir, "egress-allowlist.json"), "utf8"),
+    );
+    const allow = validatePreviewEgressAllowlist(snapshot, { allowActionsWildcard: true }).allow;
+    assert.ok(allow.some((entry) => entry.host === "api.github.com" && entry.port === 443));
+    assert.ok(
+      allow.some((entry) => entry.host === "*.actions.githubusercontent.com" && entry.port === 443),
+    );
+    assert.ok(
+      allow.some(
+        (entry) =>
+          entry.host === "productionresultssa1.blob.core.windows.net" && entry.port === 443,
+      ),
+    );
+    assert.ok(
+      allow.some(
+        (entry) =>
+          entry.host === "productionresultssa2.blob.core.windows.net" && entry.port === 443,
+      ),
+    );
+    assert.equal(existsSync(path.join(runDir, "egress-proxy.log")), true);
+    assert.match(qemuCommandText, /gemastik-egress-proxy/);
+    assert.ok(qemuCommandText.includes(path.join(runDir, "egress-proxy.log")));
     assert.ok(qemuCommandText.includes(fixture.config.resultRelaySocket));
     assert.ok(qemuCommandText.includes(jitSocketPath));
     assert.ok(qemuCommandText.includes(RECEIVER_JIT_PORT_NAME));

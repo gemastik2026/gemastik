@@ -1,11 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import {
+  appendFileSync,
+  closeSync,
   existsSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -27,6 +31,10 @@ export interface PreviewEgressAllowlist {
   allow: readonly PreviewEgressRule[];
 }
 
+export interface PreviewEgressAllowlistOptions {
+  allowActionsWildcard?: boolean;
+}
+
 export interface PreviewEgressControl {
   seal(): Promise<void>;
   close(): Promise<void>;
@@ -43,6 +51,85 @@ const MAX_PROXY_HEADER_BYTES = 64 * 1024;
 const CONNECT_TIMEOUT_MS = 15_000;
 const PROXY_TERM_GRACE_MS = 1_500;
 const PROXY_KILL_GRACE_MS = 3_000;
+const ACTION_WILDCARD_HOST = "*.actions.githubusercontent.com";
+const ACTIONS_SUFFIX = ".actions.githubusercontent.com";
+const MAX_PROXY_LOG_BYTES = 256 * 1024;
+const LOG_LOCK_STALE_MS = 5_000;
+const LOG_LOCK_WAIT_MS = 1_000;
+
+export function buildEgressGuestfwdCommand(options: {
+  nodePath: string;
+  scriptPath: string;
+  logPath: string;
+}): string {
+  const quote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
+  const shell = 'exec 2>>"$1"; shift; exec "$@"';
+  return [
+    "/bin/sh",
+    "-c",
+    quote(shell),
+    "gemastik-egress-proxy",
+    quote(options.logPath),
+    quote(options.nodePath),
+    quote(options.scriptPath),
+  ].join(" ");
+}
+
+function sleepSync(milliseconds: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+}
+
+function appendProxyLog(logFile: string | null, line: string): void {
+  if (logFile === null) return;
+  const payload = Buffer.from(`${new Date().toISOString()} ${line}\n`, "utf8");
+  if (payload.length > MAX_PROXY_LOG_BYTES) return;
+  const lockFile = `${logFile}.lock`;
+  let lockFd: number | null = null;
+  const deadline = Date.now() + LOG_LOCK_WAIT_MS;
+  while (lockFd === null) {
+    try {
+      lockFd = openSync(lockFile, "wx", 0o600);
+    } catch (error) {
+      const code =
+        typeof error === "object" && error !== null && "code" in error ? error.code : null;
+      if (code !== "EEXIST") return;
+      try {
+        const stat = statSync(lockFile);
+        if (Date.now() - stat.mtimeMs > LOG_LOCK_STALE_MS) {
+          unlinkSync(lockFile);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() >= deadline) return;
+      sleepSync(5);
+    }
+  }
+  try {
+    let size = 0;
+    try {
+      size = statSync(logFile).size;
+    } catch {
+      size = 0;
+    }
+    if (size + payload.length > MAX_PROXY_LOG_BYTES) return;
+    appendFileSync(logFile, payload, { mode: 0o600 });
+  } catch {
+    void 0;
+  } finally {
+    try {
+      closeSync(lockFd);
+    } catch {
+      void 0;
+    }
+    try {
+      unlinkSync(lockFile);
+    } catch {
+      void 0;
+    }
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -115,7 +202,10 @@ export function isPublicUnicastIp(address: string): boolean {
   return false;
 }
 
-export function validatePreviewEgressAllowlist(input: unknown): PreviewEgressAllowlist {
+export function validatePreviewEgressAllowlist(
+  input: unknown,
+  options: PreviewEgressAllowlistOptions = {},
+): PreviewEgressAllowlist {
   if (!isRecord(input)) fail("Allowlist egress preview wajib berupa objek");
   if (input["schemaVersion"] !== 1) fail("schemaVersion allowlist egress wajib 1");
   const allowedKeys = new Set(["schemaVersion", "allow"]);
@@ -136,11 +226,16 @@ export function validatePreviewEgressAllowlist(input: unknown): PreviewEgressAll
     const port = entry["port"];
     if (typeof hostRaw !== "string") fail("host allowlist egress tidak valid");
     const host = hostRaw.toLowerCase();
-    if (isIP(host) !== 0 || !isValidHostname(host)) {
-      fail(`host allowlist egress wajib FQDN persis: ${hostRaw}`);
-    }
     if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
       fail("port allowlist egress tidak valid");
+    }
+    if (host === ACTION_WILDCARD_HOST) {
+      if (options.allowActionsWildcard !== true) {
+        fail(`host allowlist egress wajib FQDN persis: ${hostRaw}`);
+      }
+      if (port !== 443) fail("port wildcard Actions egress wajib 443");
+    } else if (isIP(host) !== 0 || !isValidHostname(host)) {
+      fail(`host allowlist egress wajib FQDN persis: ${hostRaw}`);
     }
     const key = `${host}:${String(port)}`;
     if (seen.has(key)) fail(`Entri allowlist egress duplikat: ${key}`);
@@ -151,9 +246,13 @@ export function validatePreviewEgressAllowlist(input: unknown): PreviewEgressAll
   return { schemaVersion: 1, allow };
 }
 
-export function loadPreviewEgressAllowlist(file: string): PreviewEgressAllowlist {
+export function loadPreviewEgressAllowlist(
+  file: string,
+  options: PreviewEgressAllowlistOptions = {},
+): PreviewEgressAllowlist {
   return validatePreviewEgressAllowlist(
     JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as unknown,
+    options,
   );
 }
 
@@ -180,7 +279,17 @@ export async function resolveAllowedEgressTarget(input: {
   if (isIP(host) !== 0 || !isValidHostname(host)) {
     throw new Error("Host tujuan egress tidak valid");
   }
-  if (!input.allowlist.allow.some((rule) => rule.host === host && rule.port === input.port)) {
+  const allowed = input.allowlist.allow.some((rule) => {
+    if (rule.port !== input.port) return false;
+    if (rule.host === host) return true;
+    return (
+      rule.host === ACTION_WILDCARD_HOST &&
+      rule.port === 443 &&
+      host.endsWith(ACTIONS_SUFFIX) &&
+      host.length > ACTIONS_SUFFIX.length
+    );
+  });
+  if (!allowed) {
     throw new Error(`Tujuan egress tidak diizinkan: ${host}:${String(input.port)}`);
   }
   const resolver: EgressLookup =
@@ -605,11 +714,21 @@ async function connectAnyTarget(
   throw lastError;
 }
 
+function errorLogCode(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = error.code;
+    if (typeof code === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(code)) return code;
+  }
+  return "error";
+}
+
 async function main(): Promise<void> {
   const allowlistFile = process.env["GEMASTIK_EGRESS_ALLOWLIST"];
   const sealFile = process.env["GEMASTIK_EGRESS_SEAL"];
   const pidDir = process.env["GEMASTIK_EGRESS_PIDS"];
   const debug = process.env["GEMASTIK_EGRESS_DEBUG"] === "1";
+  const logFile = process.env["GEMASTIK_EGRESS_LOG"] || null;
+  const receiverProfile = process.env["GEMASTIK_EGRESS_PROFILE"] === "receiver";
   if (!allowlistFile || !sealFile || !pidDir) {
     denyResponse("proxy_misconfigured");
     process.exitCode = 1;
@@ -617,9 +736,15 @@ async function main(): Promise<void> {
   }
   let unregister: (() => void) | null = null;
   let target = "";
+  let committed = false;
+  const log = (line: string): void => {
+    if (debug) appendProxyLog(logFile, line);
+  };
   try {
     if (isEgressBlocked(sealFile)) throw new Error("Egress build sudah dicabut");
-    const allowlist = loadPreviewEgressAllowlist(allowlistFile);
+    const allowlist = loadPreviewEgressAllowlist(allowlistFile, {
+      allowActionsWildcard: receiverProfile,
+    });
     unregister = registerProxyProcess(pidDir, sealFile);
     process.once("exit", () => {
       unregister?.();
@@ -639,32 +764,25 @@ async function main(): Promise<void> {
       upstream.destroy();
       throw new Error("Egress build sudah dicabut");
     }
+    const stop = (): void => {
+      clearInterval(monitor);
+      process.stdin.unpipe(upstream);
+      process.stdin.destroy();
+      upstream.destroy();
+      if (!process.stdout.destroyed) process.stdout.end();
+    };
     const monitor = setInterval(() => {
       if (isEgressBlocked(sealFile)) {
-        upstream.destroy();
-        process.stdin.unpipe(upstream);
-        process.stdin.destroy();
+        log(`phase=seal target=${target}`);
+        stop();
         process.exitCode = 0;
       }
     }, 100);
-    const finish = (): void => {
-      clearInterval(monitor);
-      upstream.destroy();
-    };
-    process.stdout.on("error", finish);
-    process.stdin.on("error", finish);
+    process.stdout.on("error", stop);
+    process.stdin.on("error", stop);
     upstream.on("error", (upstreamError) => {
-      clearInterval(monitor);
-      if (debug) {
-        process.stderr.write(`[preview-egress] upstream ${target}: ${upstreamError.message}\n`);
-      }
-      if (!process.stdout.destroyed) {
-        try {
-          denyResponse("upstream_error");
-        } catch {
-          void 0;
-        }
-      }
+      log(`phase=upstream target=${target} code=${errorLogCode(upstreamError)}`);
+      stop();
       process.exitCode = 0;
     });
     if (parsed.method === "CONNECT") {
@@ -672,6 +790,7 @@ async function main(): Promise<void> {
     } else {
       upstream.write(`${parsed.rewriteHeader}\r\n\r\n`);
     }
+    committed = true;
     if (rest.length > 0) upstream.write(rest);
     process.stdin.pipe(upstream);
     upstream.pipe(process.stdout);
@@ -687,10 +806,14 @@ async function main(): Promise<void> {
   } catch (error) {
     unregister?.();
     const reason = error instanceof Error ? error.message : "egress_denied";
-    if (debug) {
-      process.stderr.write(`[preview-egress] deny ${target === "" ? "?" : target}: ${reason}\n`);
+    const phase = isEgressBlocked(sealFile) ? "seal" : "deny";
+    log(`phase=${phase} target=${target === "" ? "?" : target} code=${errorLogCode(error)}`);
+    if (committed) {
+      if (!process.stdin.destroyed) process.stdin.destroy();
+      if (!process.stdout.destroyed) process.stdout.end();
+    } else {
+      denyResponse(reason);
     }
-    denyResponse(reason);
     process.exitCode = 0;
   }
 }

@@ -959,6 +959,7 @@ export function previewConfigTemplates(
       qemuImgSha256: receiverDigests.qemuImgSha256,
       kvmDevicePath: "/dev/kvm",
       egressAllowlistPath: path.join(layout.config, "receiver-egress-allowlist.json"),
+      egressMetaCachePath: path.join(layout.cache, "receiver-github-meta.json"),
       resultRelaySocket: path.join(layout.state, "receiver", "result.sock"),
       jitSocketRoot: path.join(layout.runtimeRoot, "jit"),
       cgroupRoot: `/sys/fs/cgroup/user.slice/user-${String(uid)}.slice/user@${String(uid)}.service/app.slice`,
@@ -1048,16 +1049,23 @@ function writeConfigsIfMissing(
     ["receiver-egress-allowlist.json", "penerima"],
   ] as const) {
     const target = path.join(layout.config, name);
-    if (existsSync(target)) continue;
+    const receiver = name === "receiver-egress-allowlist.json";
+    if (existsSync(target) && !receiver) continue;
     const bundled = path.join(sourceRoot, "infra", "ephemeral-staging", "config", name);
     if (!existsSync(bundled)) {
       throw new Error(`Allowlist egress ${label} bawaan tidak ditemukan`);
     }
-    atomicWriteJson(target, loadPreviewEgressAllowlist(bundled), 0o600);
+    atomicWriteJson(
+      target,
+      loadPreviewEgressAllowlist(bundled, receiver ? { allowActionsWildcard: true } : {}),
+      0o600,
+    );
   }
   for (const [name, value] of Object.entries(previewConfigTemplates(layout, nodeBinary))) {
     const file = path.join(layout.config, name);
-    if (!existsSync(file)) atomicWriteJson(file, value, 0o600);
+    if (!existsSync(file) || name === "receiver-launcher.json") {
+      atomicWriteJson(file, value, 0o600);
+    }
   }
   const envFiles: Array<[string, string]> = [
     [

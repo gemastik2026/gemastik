@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import type { Server, Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -51,6 +60,85 @@ void test("allowlist egress hanya menerima FQDN persis dan port valid", () => {
   assert.throws(() => parseEgressAuthority("127.0.0.1:443"));
   assert.throws(() => parseEgressAuthority("[::1]:443"));
   assert.throws(() => parseEgressAuthority("registry.npmjs.org"));
+});
+
+void test("wildcard Actions hanya diterima untuk profil receiver dan port 443", async () => {
+  const receiverAllowed = validatePreviewEgressAllowlist(
+    { schemaVersion: 1, allow: [{ host: "*.actions.githubusercontent.com", port: 443 }] },
+    { allowActionsWildcard: true },
+  );
+  assert.equal(receiverAllowed.allow[0]?.host, "*.actions.githubusercontent.com");
+  assert.throws(() =>
+    validatePreviewEgressAllowlist({
+      schemaVersion: 1,
+      allow: [{ host: "*.actions.githubusercontent.com", port: 443 }],
+    }),
+  );
+  assert.throws(() =>
+    validatePreviewEgressAllowlist(
+      { schemaVersion: 1, allow: [{ host: "*.actions.githubusercontent.com", port: 80 }] },
+      { allowActionsWildcard: true },
+    ),
+  );
+  for (const host of [
+    "*.npmjs.org",
+    "*.githubusercontent.com",
+    "*.actions.githubusercontent.com.evil.example",
+  ]) {
+    assert.throws(() =>
+      validatePreviewEgressAllowlist(
+        { schemaVersion: 1, allow: [{ host, port: 443 }] },
+        { allowActionsWildcard: true },
+      ),
+    );
+  }
+  const wildcard = validatePreviewEgressAllowlist(
+    { schemaVersion: 1, allow: [{ host: "*.actions.githubusercontent.com", port: 443 }] },
+    { allowActionsWildcard: true },
+  );
+  for (const host of [
+    "run-actions-1-azure-eastus.actions.githubusercontent.com",
+    "run-actions-3-azure-eastus.actions.githubusercontent.com",
+    "pipelinesghubeus21.actions.githubusercontent.com",
+  ]) {
+    const resolved = await resolveAllowedEgressTarget({
+      host,
+      port: 443,
+      allowlist: wildcard,
+      lookup: () => Promise.resolve([{ address: "8.8.8.8", family: 4 }]),
+    });
+    assert.equal(resolved[0]?.address, "8.8.8.8");
+  }
+  for (const host of [
+    "actions.githubusercontent.com",
+    "evilactions.githubusercontent.com",
+    "run-actions.actions.githubusercontent.com.evil.example",
+  ]) {
+    await assert.rejects(
+      () =>
+        resolveAllowedEgressTarget({
+          host,
+          port: 443,
+          allowlist: wildcard,
+          lookup: () => Promise.resolve([{ address: "8.8.8.8", family: 4 }]),
+        }),
+      /tidak diizinkan/,
+    );
+  }
+  await assert.rejects(
+    () =>
+      resolveAllowedEgressTarget({
+        host: "run-actions-3-azure-eastus.actions.githubusercontent.com",
+        port: 443,
+        allowlist: wildcard,
+        lookup: () =>
+          Promise.resolve([
+            { address: "8.8.8.8", family: 4 },
+            { address: "10.0.0.1", family: 4 },
+          ]),
+      }),
+    /terlarang/,
+  );
 });
 
 void test("resolver egress menolak IP publik/nonpublik, host luar allowlist, dan metadata", async () => {
@@ -260,5 +348,61 @@ void test("proxy egress terdaftar, menolak IP literal, dan patuh pada seal", asy
   );
   assert.match(sealed.stdout, /403 Forbidden/);
   assert.match(sealed.stdout, /sudah dicabut/);
+
+  rmSync(`${sealFile}.requested`, { force: true });
+  const debugLog = path.join(root, "egress-proxy.log");
+  writeFileSync(debugLog, "", { mode: 0o600 });
+  const debugEnv = {
+    ...env,
+    GEMASTIK_EGRESS_DEBUG: "1",
+    GEMASTIK_EGRESS_LOG: debugLog,
+  };
+  const deniedDebug = await new Promise<{
+    code: number | null;
+    stdout: string;
+    stderr: string;
+  }>((resolve, reject) => {
+    const child = spawn(process.execPath, [script], {
+      env: debugEnv,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      resolve({ code, stdout, stderr });
+    });
+    child.stdin.end("CONNECT evil.example.com:443 HTTP/1.1\r\nHost: evil.example.com:443\r\n\r\n");
+  });
+  assert.equal(deniedDebug.stderr, "");
+  assert.match(deniedDebug.stdout, /^HTTP\/1\.1 403 Forbidden/);
+  assert.doesNotMatch(deniedDebug.stdout, /\[preview-egress\]/);
+  assert.match(readFileSync(debugLog, "utf8"), /phase=deny target=evil\.example\.com:443/);
+  if (process.platform !== "win32") {
+    assert.equal(statSync(debugLog).mode & 0o777, 0o600);
+  }
+
+  const nearLimit = Buffer.alloc(256 * 1024 - 4, "x");
+  writeFileSync(debugLog, nearLimit);
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(process.execPath, [script], {
+      env: debugEnv,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    child.once("error", reject);
+    child.once("exit", () => {
+      resolve();
+    });
+    child.stdin.end(
+      "CONNECT another.example.com:443 HTTP/1.1\r\nHost: another.example.com:443\r\n\r\n",
+    );
+  });
+  assert.equal(statSync(debugLog).size, nearLimit.length);
   rmSync(root, { recursive: true, force: true });
 });
