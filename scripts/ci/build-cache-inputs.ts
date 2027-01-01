@@ -10,6 +10,7 @@ import {
 
 const SCHEMA_VERSION = 1;
 const EXCLUDED_ARG_KEYS = new Set(["AI_PLANE_RELEASE_SHA"]);
+export const DEFAULT_BUILD_CACHE_BUILDER_VERSION = "buildkit-docker-container-v0.35.2";
 
 export interface BuildCacheInputs {
   schemaVersion: 1;
@@ -159,7 +160,7 @@ export function resolveBuildCacheInputs(
   const builderVersion =
     typeof options.builderVersion === "string" && options.builderVersion.trim().length > 0
       ? options.builderVersion.trim()
-      : "buildkit-local-v1";
+      : DEFAULT_BUILD_CACHE_BUILDER_VERSION;
   const modelLockSha256 = validateVllmPin({
     root,
     dockerfileSource,

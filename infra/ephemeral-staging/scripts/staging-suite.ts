@@ -34,7 +34,10 @@ import {
   requireSha,
   requireString,
 } from "./lib/contracts.ts";
-import { resolveBuildCacheInputs } from "../../../scripts/ci/build-cache-inputs.ts";
+import {
+  DEFAULT_BUILD_CACHE_BUILDER_VERSION,
+  resolveBuildCacheInputs,
+} from "../../../scripts/ci/build-cache-inputs.ts";
 import { openOciBuildCache } from "../../../scripts/ephemeral-staging/oci-build-cache.ts";
 import type { OciBuildCache } from "../../../scripts/ephemeral-staging/oci-build-cache.ts";
 
@@ -64,6 +67,8 @@ const STAGING_GPU_POLL_INTERVAL_MS = 5_000;
 const STAGING_OLLAMA_BASE_URL = "http://host.docker.internal:11434";
 const STAGING_OLLAMA_TAGS_URL = "http://127.0.0.1:11434/api/tags";
 const OLLAMA_MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const STAGING_BUILDKIT_IMAGE =
+  "moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c";
 let diagnosticRunRoot: string | null = null;
 
 interface ListRunOptions {
@@ -1593,6 +1598,45 @@ function run(command: string, args: readonly string[], options: ListRunOptions):
   return { stdout, durationMs };
 }
 
+export function withStagingCacheBuilder(
+  runRoot: string,
+  runKey: string,
+  env: NodeJS.ProcessEnv,
+  build: (builder: string) => void,
+): void {
+  const builder = `gemastik-builder-${runKey}`;
+  const config = join(runRoot, "tmp", `${builder}.toml`);
+  writeFileSync(config, "[system]\nmaxRegistryConcurrency = 1\n", { mode: 0o600, flag: "wx" });
+  const options = { cwd: runRoot, env, timeoutMs: 60_000 };
+  run(
+    "docker",
+    [
+      "buildx",
+      "create",
+      "--name",
+      builder,
+      "--node",
+      `${builder}0`,
+      "--driver",
+      "docker-container",
+      "--driver-opt",
+      `image=${STAGING_BUILDKIT_IMAGE}`,
+      "--buildkitd-config",
+      config,
+    ],
+    options,
+  );
+  try {
+    run("docker", ["buildx", "inspect", "--bootstrap", builder], {
+      ...options,
+      timeoutMs: 300_000,
+    });
+    build(builder);
+  } finally {
+    run("docker", ["buildx", "rm", builder], options);
+  }
+}
+
 function runAsync(
   command: string,
   args: readonly string[],
@@ -2087,7 +2131,7 @@ async function main(): Promise<void> {
   const imageDigestByService = new Map<string, string>();
   const targetTagById = new Map<string, string>();
   const imageTagFor = (slug: string): string => `gemastik-ci-${slug}:${runKey}-${candidateSha}`;
-  for (const entry of entries) {
+  const buildTarget = (entry: Record<string, unknown>, builder?: string): void => {
     const targetId = requireString(entry["id"], "target.id");
     const slug = requireString(entry["slug"], "target.slug");
     const dockerfile = requireString(entry["dockerfile"], "target.dockerfile");
@@ -2119,6 +2163,14 @@ async function main(): Promise<void> {
       "--run-attempt",
       runAttempt,
     ];
+    if (builder) {
+      buildArgs.push(
+        "--builder",
+        builder,
+        "--builder-version",
+        DEFAULT_BUILD_CACHE_BUILDER_VERSION,
+      );
+    }
     const cacheInputs =
       ociCache !== null
         ? resolveBuildCacheInputs({
@@ -2331,6 +2383,14 @@ async function main(): Promise<void> {
       targetTagByService.set(service, tag);
       imageDigestByService.set(service, imageId);
     }
+  };
+  const buildTargets = (builder?: string): void => {
+    for (const entry of entries) buildTarget(entry, builder);
+  };
+  if (ociCache !== null && entries.length > 0) {
+    withStagingCacheBuilder(runRoot, runKey, baseEnv, buildTargets);
+  } else {
+    buildTargets();
   }
   const mirrorRoot = prepareCandidateMirror({
     candidateDir,

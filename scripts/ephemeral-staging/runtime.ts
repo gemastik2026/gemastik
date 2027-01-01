@@ -608,6 +608,8 @@ export function plannedRunResources(
     paths.bindDir,
   ];
   const prefix = identity.runKey.toLowerCase();
+  const builder = `gemastik-builder-${prefix}`;
+  const buildkitContainer = `buildx_buildkit_${builder}0`;
   return [
     ...directoryPaths.map((directory) => ({
       kind: "directory" as const,
@@ -615,7 +617,9 @@ export function plannedRunResources(
       createdAt: now,
     })),
     { kind: "composeProject", id: `gemastik-${prefix}`, createdAt: now },
-    { kind: "builder", id: `gemastik-builder-${prefix}`, createdAt: now },
+    { kind: "builder", id: builder, createdAt: now },
+    { kind: "container", id: buildkitContainer, createdAt: now },
+    { kind: "volume", id: `${buildkitContainer}_state`, createdAt: now },
     { kind: "network", id: `gemastik-${prefix}-default`, createdAt: now },
     { kind: "network", id: `gemastik-${prefix}-shared`, createdAt: now },
     { kind: "volume", id: `gemastik-${prefix}-platform-postgres`, createdAt: now },
