@@ -185,7 +185,7 @@ test("Firecrawl: halaman terkendali diambil dan hasilnya masuk alur pengetahuan"
     const composer = citizenPage.getByLabel("Ketik pertanyaan Anda");
     await composer.waitFor({ timeout: 30_000 });
     await composer.fill(`Apa isi berita kendali sintetis dengan penanda ${token}?`);
-    await citizenPage.getByLabel("Kirim pesan").click();
+    await citizenPage.getByRole("button", { name: "Kirim pesan", exact: true }).click();
     const answer = citizenPage
       .locator('[data-testid="gov-agent-message"]')
       .filter({ hasText: token })

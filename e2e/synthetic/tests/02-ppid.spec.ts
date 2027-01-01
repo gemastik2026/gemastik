@@ -28,7 +28,7 @@ test("PPID: warga mengonfirmasi permohonan melalui chat, petugas memproses, warg
     const composer = citizenPage.getByLabel("Ketik pertanyaan Anda");
     await composer.waitFor({ timeout: 30_000 });
     await composer.fill("Saya ingin mengajukan permohonan informasi ke PPID");
-    await citizenPage.getByLabel("Kirim pesan").click();
+    await citizenPage.getByRole("button", { name: "Kirim pesan", exact: true }).click();
     const offer = citizenPage
       .locator('[data-testid="review-card"][data-kind="service_offer"]')
       .filter({ hasText: "Permohonan Informasi" })
@@ -149,7 +149,7 @@ test("PPID: warga mengonfirmasi permohonan melalui chat, petugas memproses, warg
       await chatTabBeforeStatus.click();
     }
     await composer.fill(`cek status tiket ${ticket}`);
-    await citizenPage.getByLabel("Kirim pesan").click();
+    await citizenPage.getByRole("button", { name: "Kirim pesan", exact: true }).click();
     const statusOffer = citizenPage
       .locator('[data-testid="review-card"][data-kind="service_offer"]')
       .filter({ hasText: "Status PPID" })
@@ -165,7 +165,7 @@ test("PPID: warga mengonfirmasi permohonan melalui chat, petugas memproses, warg
       await chatTab.click();
     }
     await composer.fill(`cek status tiket ${ticket}`);
-    await citizenPage.getByLabel("Kirim pesan").click();
+    await citizenPage.getByRole("button", { name: "Kirim pesan", exact: true }).click();
     const statusMessage = citizenPage
       .locator('[data-testid="gov-agent-message"]')
       .filter({ hasText: ticket })

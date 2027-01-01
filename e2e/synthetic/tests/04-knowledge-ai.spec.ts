@@ -75,16 +75,18 @@ test("Knowledge dan AI: PDF sintetis diekstrak, diindeks, ditemukan lewat chat d
       await summary.or(alert).first().waitFor({ timeout: 60_000 });
       await expect(summary).toContainText("1 file berhasil diunggah.", { timeout: 1_000 });
     } catch (error) {
+      const diagnostic = {
+        actionStatuses,
+        summary: await summary.allTextContents(),
+        alerts: await alert.allTextContents(),
+        fileErrors: await dialog.locator("p.text-destructive").allTextContents(),
+      };
       await test.info().attach("knowledge-upload", {
         contentType: "application/json",
-        body: JSON.stringify({
-          actionStatuses,
-          summary: await summary.allTextContents(),
-          alerts: await alert.allTextContents(),
-          fileErrors: await dialog.locator("p.text-destructive").allTextContents(),
-        }),
+        body: JSON.stringify(diagnostic),
       });
-      throw error;
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`${detail}\nDiagnostik unggah: ${JSON.stringify(diagnostic)}`);
     } finally {
       adminPage.off("response", recordAction);
     }
@@ -195,7 +197,7 @@ test("Knowledge dan AI: PDF sintetis diekstrak, diindeks, ditemukan lewat chat d
     const composer = citizenPage.getByLabel("Ketik pertanyaan Anda");
     await composer.waitFor({ timeout: 30_000 });
     await composer.fill(`Apa isi kebijakan sintetis dengan penanda ${token}?`);
-    await citizenPage.getByLabel("Kirim pesan").click();
+    await citizenPage.getByRole("button", { name: "Kirim pesan", exact: true }).click();
     const answer = citizenPage
       .locator('[data-testid="gov-agent-message"]')
       .filter({ hasText: token })
