@@ -1,4 +1,4 @@
-FROM vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 AS runtime
+FROM vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 AS dependencies
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -18,6 +18,8 @@ RUN --mount=type=bind,source=requirements.lock,target=/tmp/requirements.lock \
       PYTHONPATH="$app_path" python3 -c 'import importlib.util, sys; leaked = [name for name in ("pytest", "_pytest", "playwright") if importlib.util.find_spec(name) is not None]; sys.exit(f"Dependensi pengujian ditemukan untuk {sys.argv[1]}: {leaked}") if leaked else None' "$app_path" || exit 1; \
     done \
  && rm -f /tmp/mineru-requirements.lock
+
+FROM dependencies AS runtime
 
 RUN groupadd --system --gid 10001 ai-plane \
  && useradd --system --uid 10001 --gid ai-plane --home-dir /tmp --shell /usr/sbin/nologin ai-plane
