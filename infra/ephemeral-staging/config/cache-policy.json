@@ -9,6 +9,7 @@
     "trivy": 5
   },
   "evictionStartRatio": 0.8,
+  "ociPrivateQuotaGiB": 5,
   "minimumFreeModelDiskGiB": 120,
   "minimumFreeSystemDiskGiB": 20
 }

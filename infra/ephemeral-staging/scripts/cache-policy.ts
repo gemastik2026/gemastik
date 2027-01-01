@@ -22,6 +22,7 @@ interface CacheConfig {
   totalQuotaGiB: number;
   classes: Record<string, number>;
   evictionStartRatio: number;
+  ociPrivateQuotaGiB?: number;
   minimumFreeModelDiskGiB: number;
   minimumFreeSystemDiskGiB: number;
 }
@@ -81,6 +82,11 @@ export function validateCacheConfig(configInput: unknown): CacheConfig {
     fail("Jumlah kuota kelas harus sama dengan totalQuotaGiB");
   }
   const classes: Record<string, number> = Object.fromEntries(classEntries);
+  const ociPrivateQuotaRaw = config["ociPrivateQuotaGiB"];
+  const ociPrivateQuotaGiB =
+    ociPrivateQuotaRaw === undefined
+      ? undefined
+      : requirePositiveNumber(ociPrivateQuotaRaw, "ociPrivateQuotaGiB");
   const minimumFreeModelDiskGiB = requireNonNegativeInteger(
     config["minimumFreeModelDiskGiB"],
     "minimumFreeModelDiskGiB",
@@ -93,6 +99,7 @@ export function validateCacheConfig(configInput: unknown): CacheConfig {
     totalQuotaGiB,
     classes,
     evictionStartRatio: ratio,
+    ...(ociPrivateQuotaGiB !== undefined ? { ociPrivateQuotaGiB } : {}),
     minimumFreeModelDiskGiB,
     minimumFreeSystemDiskGiB,
   };

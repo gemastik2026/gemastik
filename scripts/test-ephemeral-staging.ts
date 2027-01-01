@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
   rmSync,
   symlinkSync,
@@ -119,6 +120,7 @@ import {
   linkStagingModelCache,
   linkStagingPlaywrightCache,
 } from "./ephemeral-staging/host-worker.ts";
+import { openOciBuildCache } from "./ephemeral-staging/oci-build-cache.ts";
 import { isRecord, sha256Text } from "./ephemeral-staging/util.ts";
 
 const SHA_A = "a".repeat(40);
@@ -149,6 +151,18 @@ async function withTempAsync<T>(
 function writeFile(file: string, content: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, content);
+}
+
+function allocatedDirectoryBytes(directory: string): number {
+  const stat = lstatSync(directory);
+  if (stat.isSymbolicLink()) return 0;
+  if (stat.isFile()) return stat.blocks > 0 ? stat.blocks * 512 : stat.size;
+  if (!stat.isDirectory()) return 0;
+  let total = 0;
+  for (const name of readdirSync(directory)) {
+    total += allocatedDirectoryBytes(path.join(directory, name));
+  }
+  return total;
 }
 
 void test("Cache mengambil, memverifikasi, dan memakai ulang artefak", () => {
@@ -413,6 +427,213 @@ void test("Kapasitas cache memeriksa ruang bebas 120 GiB dan dapat diblokir", ()
     assert.equal(peak.peakUsedBytes, 60 * 1024 ** 3);
     assert.equal(CACHE_QUOTA_BYTES, 200 * 1024 ** 3);
     assert.equal(CACHE_CLASS_QUOTAS.models + CACHE_CLASS_QUOTAS.oci, 160 * 1024 ** 3);
+  });
+});
+
+void test("Cache menghitung oci-build/v1 satu kali pada kelas OCI", () => {
+  withTemp("ephemeral-cache-oci-count-", (root) => {
+    const cacheRoot = path.join(root, "cache");
+    const oci = openOciBuildCache({ cacheRoot, now: () => new Date("2027-01-01T00:00:00Z") });
+    const blob = "layer-oci-bersama";
+    const makeExport = (name: string): string => {
+      const exportDir = path.join(root, name);
+      writeFile(path.join(exportDir, "oci-layout"), '{"imageLayoutVersion":"1.0.0"}');
+      writeFile(path.join(exportDir, "index.json"), JSON.stringify({ manifests: [] }));
+      writeFile(path.join(exportDir, "blobs", "sha256", sha256Text(blob)), blob);
+      return exportDir;
+    };
+    const expected = {
+      runId: "1",
+      runAttempt: "1",
+      sha: SHA_A,
+      targetId: "target",
+      platform: "linux/amd64",
+      imageDigest: IMAGE_DIGEST,
+    };
+    oci.publish({
+      scope: { kind: "shared" },
+      compatibilityKey: "key-1",
+      exportDir: makeExport("oci-export-1"),
+      expected,
+    });
+    oci.publish({
+      scope: { kind: "shared" },
+      compatibilityKey: "key-2",
+      exportDir: makeExport("oci-export-2"),
+      expected,
+    });
+    const source = path.join(root, "npm-source");
+    writeFile(path.join(source, "package.tgz"), "npm");
+    publishCacheEntry({
+      cacheRoot,
+      origin: "supervisor",
+      spec: { className: "npm", key: "npm:test" },
+      sourceDir: source,
+    });
+    const stats = scanCache(cacheRoot);
+    assert.equal(stats.oci.present, true);
+    assert.equal(stats.oci.entryCount, 2);
+    assert.equal(stats.byClass.oci, stats.oci.physicalBytes);
+    assert.equal(
+      stats.oci.physicalBytes,
+      allocatedDirectoryBytes(path.join(cacheRoot, "oci-build", "v1")),
+    );
+    assert.ok(stats.byClass.oci > 0);
+    assert.equal(stats.totalBytes, stats.byClass.oci + stats.byClass.npm);
+  });
+});
+
+void test("Eviction LRU mengintegrasikan cache build OCI dan melindungi lease", () => {
+  withTemp("ephemeral-cache-oci-lru-", (root) => {
+    const cacheRoot = path.join(root, "cache");
+    let current = new Date("2027-01-01T00:00:00Z");
+    const oci = openOciBuildCache({ cacheRoot, now: () => current });
+    const publish = (name: string, content: string, protectedBy?: string[]) => {
+      const exportDir = path.join(root, name);
+      writeFile(path.join(exportDir, "oci-layout"), '{"imageLayoutVersion":"1.0.0"}');
+      writeFile(path.join(exportDir, "index.json"), JSON.stringify({ manifests: [] }));
+      writeFile(path.join(exportDir, "blobs", "sha256", sha256Text(content)), content);
+      current = new Date(current.getTime() + 60_000);
+      return oci.publish({
+        scope: { kind: "shared" },
+        compatibilityKey: name,
+        exportDir,
+        expected: {
+          runId: "1",
+          runAttempt: "1",
+          sha: SHA_A,
+          targetId: "target",
+          platform: "linux/amd64",
+          imageDigest: IMAGE_DIGEST,
+        },
+        ...(protectedBy ? { protectedBy } : {}),
+      });
+    };
+    const oldEntry = publish("old", "old-content");
+    const leasedEntry = publish("leased", "leased-content");
+    const protectedEntry = publish("protected", "protected-content", ["ref:staging"]);
+    const newEntry = publish("new", "new-content");
+    const materialized = oci.materialize({
+      scope: { kind: "shared" },
+      compatibilityKey: "leased",
+      runId: "run-1",
+      destinationDir: path.join(root, "materialized"),
+    });
+    assert.ok(materialized);
+    const before = scanCache(cacheRoot);
+    const result = evictCache({ cacheRoot, classQuotas: { oci: 0 } });
+    const removedOciEntryIds = result.oci?.removedEntryIds ?? [];
+    assert.equal(
+      result.evicted.some((entry) => entry.className === "oci"),
+      true,
+    );
+    assert.equal(removedOciEntryIds.includes(oldEntry.entry.id), true);
+    assert.equal(removedOciEntryIds.includes(newEntry.entry.id), true);
+    assert.equal(removedOciEntryIds.includes(leasedEntry.entry.id), false);
+    assert.equal(removedOciEntryIds.includes(protectedEntry.entry.id), false);
+    assert.ok(
+      removedOciEntryIds.indexOf(oldEntry.entry.id) < removedOciEntryIds.indexOf(newEntry.entry.id),
+    );
+    const after = scanCache(cacheRoot);
+    assert.equal(after.oci.entryCount, 2);
+    assert.equal(result.byClassAfter.oci, after.byClass.oci);
+    assert.equal(result.totalBytesAfter, after.totalBytes);
+    assert.ok(before.byClass.oci > after.byClass.oci);
+  });
+});
+
+void test("LRU global membandingkan umur entri OCI dan legacy", () => {
+  withTemp("ephemeral-cache-oci-legacy-lru-", (root) => {
+    const cacheRoot = path.join(root, "cache");
+    const oci = openOciBuildCache({ cacheRoot, now: () => new Date("2027-01-01T00:00:00Z") });
+    const exportDir = path.join(root, "oci-old");
+    writeFile(path.join(exportDir, "oci-layout"), '{"imageLayoutVersion":"1.0.0"}');
+    writeFile(path.join(exportDir, "index.json"), JSON.stringify({ manifests: [] }));
+    writeFile(path.join(exportDir, "blobs", "sha256", sha256Text("oci-lama")), "oci-lama");
+    const published = oci.publish({
+      scope: { kind: "shared" },
+      compatibilityKey: "oci-old",
+      exportDir,
+      expected: {
+        runId: "1",
+        runAttempt: "1",
+        sha: SHA_A,
+        targetId: "target",
+        platform: "linux/amd64",
+        imageDigest: IMAGE_DIGEST,
+      },
+    });
+    const source = path.join(root, "legacy-source");
+    writeFile(path.join(source, "payload.bin"), "legacy-baru");
+    publishCacheEntry({
+      cacheRoot,
+      origin: "supervisor",
+      spec: { className: "npm", key: "legacy-new" },
+      sourceDir: source,
+      now: () => new Date("2027-01-02T00:00:00Z"),
+    });
+    const before = scanCache(cacheRoot);
+    const result = evictCache({
+      cacheRoot,
+      quotaBytes: before.totalBytes - 1,
+      evictionStartRatio: 1,
+    });
+    assert.equal(result.oci?.removedEntryIds.includes(published.entry.id), true);
+    assert.equal(
+      result.evicted.some((entry) => entry.className === "oci"),
+      true,
+    );
+    const after = scanCache(cacheRoot);
+    assert.equal(after.oci.entryCount, 0);
+    assert.equal(
+      after.entries.some((entry) => entry.key === "legacy-new"),
+      true,
+    );
+  });
+});
+
+void test("Admission kapasitas filesystem memicu eviction LRU aktual", () => {
+  withTemp("ephemeral-cache-fs-admission-", (root) => {
+    const cacheRoot = path.join(root, "cache");
+    const makeEntry = (key: string, content: string, at: string) => {
+      const source = path.join(root, `source-${key}`);
+      writeFile(path.join(source, "payload.bin"), content);
+      publishCacheEntry({
+        cacheRoot,
+        origin: "supervisor",
+        spec: { className: "npm", key },
+        sourceDir: source,
+        now: () => new Date(at),
+      });
+    };
+    makeEntry("old", "x".repeat(400), "2026-01-01T00:00:00Z");
+    makeEntry("new", "y".repeat(400), "2026-01-02T00:00:00Z");
+    const stats = scanCache(cacheRoot);
+    const oldEntry = stats.entries.find((entry) => entry.key === "old");
+    assert.ok(oldEntry);
+    const minFreeBytes = 1000;
+    const initialTotal = stats.totalBytes;
+    let probeCalls = 0;
+    const result = ensureCacheCapacity({
+      cacheRoot,
+      modelStorageRoot: root,
+      minFreeBytes,
+      probe: (directory) => {
+        probeCalls += 1;
+        const currentTotal = scanCache(cacheRoot).totalBytes;
+        return {
+          freeBytes: minFreeBytes - oldEntry.sizeBytes + (initialTotal - currentTotal),
+          totalBytes: 100_000,
+          path: directory,
+        };
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.ok(probeCalls >= 2);
+    assert.ok(result.eviction?.evicted.some((entry) => entry.key === "old"));
+    const remaining = scanCache(cacheRoot).entries.map((entry) => entry.key);
+    assert.equal(remaining.includes("old"), false);
+    assert.equal(remaining.includes("new"), true);
   });
 });
 
