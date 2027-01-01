@@ -1231,6 +1231,16 @@ export interface BuildCacheProvenance {
   imageDigest: string;
   cacheBackend: string;
   cacheRef?: string | undefined;
+  cacheInput?:
+    | {
+        key: string;
+        dockerfile: string;
+        target: string;
+        platform: string;
+        baseImage: string;
+        builderVersion: string;
+      }
+    | undefined;
 }
 
 export interface BuildCacheExport {

@@ -109,9 +109,11 @@ import {
   normalizeCacheBackend,
   parseArgs,
   parseMatrix,
+  selectCacheFromDirs,
   validateBuildArgs,
   validateCacheReference,
 } from "./ci/build-image.ts";
+import { resolveBuildCacheInputs } from "./ci/build-cache-inputs.ts";
 import {
   allocateStagingLoopbackPorts,
   linkStagingModelCache,
@@ -2688,4 +2690,134 @@ void test("Opsi backend cache build-image mempertahankan gha dan mendukung serve
       VALUE: ["ghp", "_", "abcdefghijklmnopqrstuvwxyz0123456789"].join(""),
     }).length > 0,
   );
+});
+
+void test("build-image memilih banyak sumber cache lokal berdasarkan prioritas", () => {
+  withTemp("ephemeral-build-cache-priority-", (root) => {
+    const shared = path.join(root, "shared");
+    const privateDir = path.join(root, "private");
+    const duplicateShared = path.join(root, "shared-copy");
+    for (const directory of [shared, privateDir, duplicateShared]) {
+      mkdirSync(directory, { recursive: true });
+    }
+    writeFile(path.join(shared, "index.json"), '{"manifests":["shared"]}');
+    writeFile(path.join(duplicateShared, "index.json"), '{"manifests":["shared"]}');
+    writeFile(path.join(privateDir, "index.json"), '{"manifests":["private"]}');
+    const sources = selectCacheFromDirs([shared, privateDir, duplicateShared, shared]);
+    assert.deepEqual(
+      sources.map((source) => source.directory),
+      [path.resolve(shared), path.resolve(privateDir)],
+    );
+    const duplicateSource = selectCacheFromDirs([duplicateShared]);
+    assert.equal(sources[0]?.indexDigest, duplicateSource[0]?.indexDigest);
+    assert.notEqual(sources[1]?.indexDigest, duplicateSource[0]?.indexDigest);
+    const matrix = parseMatrix(
+      JSON.stringify({
+        dockerfile: "systems/platform/api/Dockerfile",
+        target: "final",
+        context: ".",
+        platform: "linux/amd64",
+        slug: "platform-api",
+        services: "platform-api",
+        args: JSON.stringify({}),
+      }),
+    );
+    const built = dockerBuildArgs(
+      {
+        matrixJson: "{}",
+        tag: "gemastik-ci:test",
+        cacheBackend: "buildkit",
+        cacheDir: path.join(root, "quarantine"),
+        cacheFromDirs: [shared, privateDir],
+        builder: "gemastik-builder-test",
+        cacheTo: "false",
+      },
+      matrix,
+    );
+    const cacheFrom = built.args.filter((_arg, index) => built.args[index - 1] === "--cache-from");
+    assert.deepEqual(cacheFrom, [
+      `type=local,src=${path.resolve(shared)}`,
+      `type=local,src=${path.resolve(privateDir)}`,
+    ]);
+    assert.equal(built.args[2], "--builder");
+    assert.equal(built.args[3], "gemastik-builder-test");
+    const parsed = parseArgs([
+      "--matrix-json",
+      "{}",
+      "--tag",
+      "image:test",
+      "--cache-from-dir",
+      shared,
+      "--cache-from-dir",
+      privateDir,
+      "--builder",
+      "builder-a",
+    ]);
+    assert.deepEqual(parsed.cacheFromDirs, [path.resolve(shared), path.resolve(privateDir)]);
+    assert.equal(parsed.builder, "builder-a");
+    assert.throws(() =>
+      parseArgs(["--matrix-json", "{}", "--tag", "image:test", "--cache-from-dir", `${shared},x`]),
+    );
+    assert.throws(() =>
+      parseArgs(["--matrix-json", "{}", "--tag", "image:test", "--builder", "../x"]),
+    );
+  });
+});
+
+void test("kunci input cache build mengikuti platform, lock, dan builder tanpa SHA rilis", () => {
+  withTemp("ephemeral-build-cache-key-", (root) => {
+    const dockerfile = "systems/ai-plane/mineru/Dockerfile";
+    writeFile(
+      path.join(root, dockerfile),
+      [
+        "FROM vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 AS runtime",
+        "ARG AI_PLANE_RELEASE_SHA=unknown",
+        'LABEL revision="${AI_PLANE_RELEASE_SHA}"',
+      ].join("\n"),
+    );
+    writeFile(path.join(root, "systems/ai-plane/mineru/requirements.lock"), "a==1\n");
+    writeFile(path.join(root, "package-lock.json"), "{}");
+    writeFile(
+      path.join(root, "systems/ai-plane/models.lock.json"),
+      JSON.stringify({
+        dockerImages: {
+          "vllm/vllm-openai:v0.35.0":
+            "sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56",
+        },
+      }),
+    );
+    const baseOptions = {
+      root,
+      dockerfile,
+      target: "runtime",
+      platform: "linux/amd64",
+      args: { AI_PLANE_RELEASE_SHA: "a".repeat(40), FOO: "bar" },
+      builderVersion: "buildkit-a",
+    };
+    const base = resolveBuildCacheInputs(baseOptions);
+    const releaseChanged = resolveBuildCacheInputs({
+      ...baseOptions,
+      args: { AI_PLANE_RELEASE_SHA: "b".repeat(40), FOO: "bar" },
+    });
+    assert.equal(base.key, releaseChanged.key);
+    assert.equal(base.modelLockSha256?.length, 64);
+    assert.equal(base.lockFiles.length, 2);
+    const platformChanged = resolveBuildCacheInputs({ ...baseOptions, platform: "linux/arm64" });
+    assert.notEqual(platformChanged.key, base.key);
+    const builderChanged = resolveBuildCacheInputs({
+      ...baseOptions,
+      builderVersion: "buildkit-b",
+    });
+    assert.notEqual(builderChanged.key, base.key);
+    writeFile(path.join(root, "systems/ai-plane/mineru/requirements.lock"), "a==2\n");
+    const lockChanged = resolveBuildCacheInputs(baseOptions);
+    assert.notEqual(lockChanged.key, base.key);
+    writeFile(
+      path.join(root, "systems/ai-plane/models.lock.json"),
+      JSON.stringify({
+        dockerImages: { "vllm/vllm-openai:v0.35.0": `sha256:${"f".repeat(64)}` },
+      }),
+    );
+    assert.throws(() => resolveBuildCacheInputs(baseOptions), /tidak cocok/);
+  });
 });
