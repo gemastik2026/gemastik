@@ -844,7 +844,8 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
       return withCatalog((catalog) => {
         const before = catalog.leases.length;
         catalog.leases = catalog.leases.filter((lease) => lease.id !== leaseId);
-        cleanupPendingDrops(catalog);
+        const removed = cleanupPendingDrops(catalog);
+        if (removed > 0) deleteUnreferencedBlobs(storeRoot, catalog);
         return catalog.leases.length !== before;
       });
     },
