@@ -500,6 +500,11 @@ function createSealRequested(sealFile: string): void {
   }
 }
 
+export async function stopRegisteredEgressProxies(pidDir: string): Promise<void> {
+  if (!existsSync(pidDir)) return;
+  await terminateRegisteredProxies(pidDir);
+}
+
 export async function startPreviewEgressControl(input: {
   socketPath: string;
   sealFile: string;
