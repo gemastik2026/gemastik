@@ -275,6 +275,16 @@ function chooseOllamaResponse(body: JsonRecord, runId: string): JsonRecord {
   });
 
   if (!isUnknownArray(body["tools"])) {
+    for (const match of rawUserText.matchAll(
+      /\[Hasil tool \d+: ([^\]]+)\]\n([\s\S]*?)\n\[\/Hasil tool \d+\]/g,
+    )) {
+      const toolName = match[1] ?? "";
+      const output = match[2] ?? "";
+      if (isStatusToolName(toolName)) {
+        const answer = statusAnswer(output);
+        if (answer) return final(answer);
+      }
+    }
     const parsed = parseJsonLoose(rawUserText);
     if (isRecord(parsed)) {
       if (typeof parsed["nomor_tiket"] === "string") {
