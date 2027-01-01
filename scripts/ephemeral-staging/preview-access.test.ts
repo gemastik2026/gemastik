@@ -165,7 +165,12 @@ void test("proxy membuang header Cloudflare dan identitas palsu tanpa memerlukan
           "cf-access-authenticated-user-email": "palsu@example.com",
           "cf-connecting-ip": "203.0.113.9",
           "x-preview-authenticated-email": "palsu@example.com",
+          "x-forwarded-host": "evil.example:9999",
+          "x-forwarded-proto": "http",
+          "x-forwarded-port": "9999",
           "x-forwarded-user": "palsu",
+          origin: "https://pr-142.preview.localhost:13443",
+          "next-action": "action-123",
           cookie: "preview_session=abc",
         },
       });
@@ -175,7 +180,12 @@ void test("proxy membuang header Cloudflare dan identitas palsu tanpa memerlukan
       assert.equal(result.headers["cf-connecting-ip"], undefined);
       assert.equal(result.headers["x-preview-authenticated-email"], undefined);
       assert.equal(result.headers["x-forwarded-user"], undefined);
-      assert.equal(result.headers["host"], hostname);
+      assert.equal(result.headers["host"], `${hostname}:13443`);
+      assert.equal(result.headers["x-forwarded-host"], `${hostname}:13443`);
+      assert.equal(result.headers["x-forwarded-proto"], "https");
+      assert.equal(result.headers["x-forwarded-port"], "13443");
+      assert.equal(result.headers["origin"], "https://pr-142.preview.localhost:13443");
+      assert.equal(result.headers["next-action"], "action-123");
       assert.equal(result.headers["cookie"], "preview_session=abc");
       assert.equal(result.sessionId, queue.getActiveSession()?.id);
     }

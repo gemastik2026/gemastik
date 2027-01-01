@@ -71,6 +71,7 @@ function forbiddenRequestHeader(lower: string): boolean {
     lower === "x-forwarded-email" ||
     lower === "x-forwarded-host" ||
     lower === "x-forwarded-proto" ||
+    lower === "x-forwarded-port" ||
     lower === "x-forwarded-for" ||
     lower === "forwarded"
   );
@@ -88,9 +89,11 @@ function forwardedHeaders(
     if (forbiddenRequestHeader(lower)) continue;
     result[lower] = value;
   }
-  result["host"] = hostname;
-  result["x-forwarded-host"] = hostname;
+  const authority = `${hostname}:${String(contract.previewPort)}`;
+  result["host"] = authority;
+  result["x-forwarded-host"] = authority;
   result["x-forwarded-proto"] = "https";
+  result["x-forwarded-port"] = String(contract.previewPort);
   result["x-preview-host"] = contract.previewDomain;
   return result;
 }
