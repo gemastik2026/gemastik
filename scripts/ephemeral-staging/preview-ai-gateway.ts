@@ -20,6 +20,8 @@ export interface PreviewAiGatewayConfig {
   allowedModels: readonly string[];
   maxBodyBytes: number;
   requestTimeoutMs: number;
+  ollamaKeepAlive?: string | undefined;
+  closeTimeoutMs?: number | undefined;
 }
 
 export interface PreviewAiGateway {
@@ -173,6 +175,43 @@ function validateModel(
   return null;
 }
 
+function isZeroOrNegativeDuration(value: unknown): boolean {
+  if (typeof value === "number") return !Number.isFinite(value) || value <= 0;
+  if (typeof value !== "string") return true;
+  const normalized = value.trim().toLowerCase();
+  if (normalized.length === 0) return true;
+  if (normalized.startsWith("-")) return true;
+  return /^0+(?:\.0+)?(?:ns|us|µs|ms|s|m|h)?$/.test(normalized);
+}
+
+function rewriteOllamaRequestBody(
+  meta: AiRequestMeta,
+  body: Buffer,
+  keepAlive: string,
+): { body: Buffer } | { error: string } {
+  if (
+    meta.service !== "ollama" ||
+    meta.method !== "POST" ||
+    body.length === 0 ||
+    !["/api/chat", "/api/generate", "/api/embed", "/api/embeddings"].includes(meta.path)
+  ) {
+    return { body };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body.toString("utf8")) as unknown;
+  } catch {
+    return { error: "json_invalid" };
+  }
+  if (!isRecord(parsed)) return { error: "json_invalid" };
+  if (Object.hasOwn(parsed, "keep_alive") && isZeroOrNegativeDuration(parsed["keep_alive"])) {
+    return { error: "keep_alive_not_allowed" };
+  }
+  return {
+    body: Buffer.from(JSON.stringify({ ...parsed, keep_alive: keepAlive }), "utf8"),
+  };
+}
+
 function rewriteResponse(
   meta: AiRequestMeta,
   body: Buffer,
@@ -209,8 +248,21 @@ export async function startPreviewAiGateway(
   if (!Number.isSafeInteger(config.sessionId) || !Number.isSafeInteger(config.generation)) {
     fail("Identitas sesi gateway AI tidak valid");
   }
+  const ollamaKeepAlive = config.ollamaKeepAlive ?? "30s";
+  if (
+    typeof ollamaKeepAlive !== "string" ||
+    !/^[0-9]+(?:\.[0-9]+)?(?:ns|us|µs|ms|s|m|h)$/.test(ollamaKeepAlive) ||
+    isZeroOrNegativeDuration(ollamaKeepAlive)
+  ) {
+    fail("TTL keep_alive gateway AI harus durasi positif pendek");
+  }
+  const closeTimeoutMs = config.closeTimeoutMs ?? 5000;
+  if (!Number.isFinite(closeTimeoutMs) || closeTimeoutMs <= 0 || closeTimeoutMs > 30_000) {
+    fail("Batas waktu penutupan gateway AI tidak valid");
+  }
   const channel = await connectWithRetry(config.channelSocketPath, 30_000);
   const connections = new Map<number, ConnectionState>();
+  const activeForwards = new Set<Promise<void>>();
   const ownedTaskIds = new Set<string>();
   const ownedFileIds = new Set<string>();
   let pending = Buffer.alloc(0);
@@ -263,6 +315,12 @@ export async function startPreviewAiGateway(
       closeConnection(state, modelError);
       return;
     }
+    const rewrittenRequest = rewriteOllamaRequestBody(meta, body, ollamaKeepAlive);
+    if ("error" in rewrittenRequest) {
+      closeConnection(state, rewrittenRequest.error);
+      return;
+    }
+    const forwardBody = rewrittenRequest.body;
     if (meta.service === "mineru") {
       const taskMatch = meta.path.match(/^\/v1\/tasks\/([A-Za-z0-9_-]+)/);
       const fileMatch = meta.path.match(/^\/v1\/files\/([A-Za-z0-9_-]+)\/content$/);
@@ -300,7 +358,11 @@ export async function startPreviewAiGateway(
         signal: controller.signal,
         redirect: "manual",
       };
-      if (body.length > 0) init.body = body;
+      if (forwardBody.length > 0) {
+        const forwardBytes = new Uint8Array(forwardBody.byteLength);
+        forwardBytes.set(forwardBody);
+        init.body = forwardBytes;
+      }
       const response = await fetch(target, init);
       if (state.closed) {
         await response.body?.cancel().catch(() => undefined);
@@ -377,6 +439,7 @@ export async function startPreviewAiGateway(
   };
 
   const handleFrame = (type: number, id: number, payload: Buffer): void => {
+    if (closed) return;
     if (type === AI_FRAME_OPEN) {
       if (connections.has(id)) return;
       let parsed: unknown;
@@ -420,7 +483,11 @@ export async function startPreviewAiGateway(
       }
       state.body.push(payload);
     } else if (type === AI_FRAME_END) {
-      void forward(state);
+      const task = forward(state);
+      activeForwards.add(task);
+      void task.finally(() => {
+        activeForwards.delete(task);
+      });
     } else if (type === AI_FRAME_CLOSE) {
       state.closed = true;
       state.upstream?.abort();
@@ -456,11 +523,37 @@ export async function startPreviewAiGateway(
   });
   return {
     async close() {
+      if (closed) {
+        await Promise.allSettled([...activeForwards]);
+        return;
+      }
       closed = true;
-      for (const state of connections.values()) state.upstream?.abort();
+      const pendingForwards = [...activeForwards];
+      for (const state of connections.values()) {
+        state.closed = true;
+        state.upstream?.abort();
+      }
       connections.clear();
       channel.destroy();
-      await Promise.resolve();
+      if (pendingForwards.length > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const outcome = await Promise.race([
+            Promise.allSettled(pendingForwards).then(() => "done" as const),
+            new Promise<"timeout">((resolve) => {
+              timer = setTimeout(() => {
+                resolve("timeout");
+              }, closeTimeoutMs);
+              timer.unref();
+            }),
+          ]);
+          if (outcome === "timeout") {
+            throw new Error("Penutupan gateway AI melebihi batas drain");
+          }
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
+      }
     },
   };
 }

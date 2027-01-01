@@ -991,23 +991,33 @@ export function createIsolatedPreviewRuntimeAdapter(
     return { ok: true, verifiedEmpty: true, residue: [], protectedIntact: true };
   }
 
-  async function closeBridges(key: string): Promise<void> {
+  async function closeBridges(key: string): Promise<string[]> {
+    const errors: string[] = [];
     const active = bridges.get(key);
     if (active) {
       bridges.delete(key);
-      await active.platform.close().catch(() => undefined);
-      await active.ppid.close().catch(() => undefined);
+      await active.platform.close().catch((error: unknown) => {
+        errors.push(`bridge-platform:${errorText(error)}`);
+      });
+      await active.ppid.close().catch((error: unknown) => {
+        errors.push(`bridge-ppid:${errorText(error)}`);
+      });
     }
     const gateway = aiGateways.get(key);
     if (gateway) {
       aiGateways.delete(key);
-      await gateway.close().catch(() => undefined);
+      await gateway.close().catch((error: unknown) => {
+        errors.push(`gateway-ai:${errorText(error)}`);
+      });
     }
     const egress = egressControls.get(key);
     if (egress) {
       egressControls.delete(key);
-      await egress.close().catch(() => undefined);
+      await egress.close().catch((error: unknown) => {
+        errors.push(`egress-control:${errorText(error)}`);
+      });
     }
+    return errors;
   }
 
   async function cleanupFailedStart(
@@ -1015,8 +1025,7 @@ export function createIsolatedPreviewRuntimeAdapter(
     pid: number | null,
     bridgeKey: string,
   ): Promise<string[]> {
-    await closeBridges(bridgeKey);
-    const residue: string[] = [];
+    const residue: string[] = [...(await closeBridges(bridgeKey))];
     if (pid !== null) {
       const stopped = await processController.stop(pid, config.processStopGraceMs);
       if (!stopped || processController.isAlive(pid)) {
@@ -1353,26 +1362,37 @@ export function createIsolatedPreviewRuntimeAdapter(
           protectedIntact: true,
         };
       }
-      await closeBridges(`${String(input.session.id)}:${String(input.session.generation)}`);
+      const bridgeResidue = await closeBridges(
+        `${String(input.session.id)}:${String(input.session.generation)}`,
+      );
       const socketResidueBefore = removeChannelSockets(spec);
       if (marker.pid <= 1) {
         rmSync(spec.runtimeDir, { recursive: true, force: true });
+        const residue = [
+          ...bridgeResidue,
+          ...socketResidueBefore,
+          ...(existsSync(spec.runtimeDir) ? [`directory:${spec.runtimeDir}`] : []),
+        ];
         return {
-          ok: socketResidueBefore.length === 0 && !existsSync(spec.runtimeDir),
-          verifiedEmpty: socketResidueBefore.length === 0 && !existsSync(spec.runtimeDir),
-          residue: [
-            ...socketResidueBefore,
-            ...(existsSync(spec.runtimeDir) ? [`directory:${spec.runtimeDir}`] : []),
-          ],
+          ok: residue.length === 0,
+          verifiedEmpty: residue.length === 0,
+          residue,
           protectedIntact: true,
         };
       }
-      return stopProcessAndCleanup({
+      const stopped = await stopProcessAndCleanup({
         runtimeDir: spec.runtimeDir,
         overlayPath: marker.overlayPath,
         pid: marker.pid,
         spec,
       });
+      if (bridgeResidue.length === 0) return stopped;
+      return {
+        ...stopped,
+        ok: false,
+        verifiedEmpty: false,
+        residue: [...bridgeResidue, ...stopped.residue],
+      };
     },
 
     async inspect({ contract }): Promise<{
