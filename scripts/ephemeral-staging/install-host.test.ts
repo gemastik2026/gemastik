@@ -364,11 +364,12 @@ void test("installer menolak kontrak preview rusak sebelum mengganti current", (
       publisherId: 15368,
       publisherLogin: "github-actions[bot]",
     };
-    writeFileSync(
-      contractFile,
-      `${JSON.stringify({ ...parsed, requiredChecks: [...checksRaw, unknownCheck] }, null, 2)}\n`,
-      "utf8",
+    const unknownContract = JSON.stringify(
+      { ...parsed, requiredChecks: [...checksRaw, unknownCheck] },
+      null,
+      2,
     );
+    writeFileSync(contractFile, unknownContract + "\n", "utf8");
     const unknownContent = readFileSync(contractFile, "utf8");
     assert.throws(
       () =>
