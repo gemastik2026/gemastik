@@ -1,13 +1,10 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, PPID_MCP_BASE, env } from "./lib/acceptance-env.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2`;
 const chromium = await loadChromium();
 
 type CheckEntry = { name: string; ok: boolean; detail: unknown; at: string };
@@ -160,7 +157,6 @@ const db = new pg.Client({
 await db.connect();
 
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const ticket = await createTicket();
   const { conversation, cookie } = await createConversation();
   await activateStatusSkill(conversation.conversationId, db);
@@ -222,10 +218,6 @@ try {
         record(`${viewport.name}: tiket resmi tampil di aplikasi Status`, text.includes(ticket), {
           ticket,
         });
-        await page.screenshot({
-          path: `${EVIDENCE}/read-app-status-${viewport.name}.png`,
-          fullPage: true,
-        });
       } finally {
         await context.close();
       }
@@ -249,13 +241,11 @@ try {
     { before: operationsBefore, after: operationsAfter },
   );
 
-  writeFileSync(
-    `${EVIDENCE}/browser-read-app.json`,
-    sanitizeEvidence(
-      JSON.stringify({ ticket, conversationId: conversation.conversationId, checks }, null, 2) +
-        "\n",
-    ),
+  const sanitized = sanitizeEvidence(
+    JSON.stringify({ ticket, conversationId: conversation.conversationId, checks }, null, 2),
   );
+  if (typeof sanitized !== "string") throw new Error("sanitized evidence must be text");
+  console.log(sanitized);
 } finally {
   await db.end();
 }

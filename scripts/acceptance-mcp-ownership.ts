@@ -1,6 +1,5 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
@@ -64,7 +63,6 @@ type FixtureRuntime = {
 type BrowserEvidence = {
   label?: string;
   path?: string;
-  file?: string;
   title?: string;
   error?: string;
 };
@@ -218,8 +216,6 @@ function extractConnection(value: JsonRecord): Identified {
 }
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-ownership-2026-12-14`;
-mkdirSync(EVIDENCE, { recursive: true });
 
 const FIXTURE_START_TIMEOUT_MS = 15_000;
 const FIXTURE_START_ATTEMPTS = 4;
@@ -1262,9 +1258,7 @@ try {
         const page = await context.newPage();
         await page.goto(`${APP_ORIGIN}${path}`, { waitUntil: "networkidle", timeout: 60_000 });
         await page.waitForTimeout(800);
-        const file = `${EVIDENCE}/workspace-${label}.png`;
-        await page.screenshot({ path: file, fullPage: true });
-        browserEvidence.push({ label, path, file, title: await page.title() });
+        browserEvidence.push({ label, path, title: await page.title() });
         await context.close();
       }
     } finally {
@@ -1307,34 +1301,32 @@ try {
     ).rows,
     counters: await counters(),
   };
-  writeFileSync(
-    `${EVIDENCE}/acceptance-mcp-ownership.json`,
-    sanitizeEvidence(`${stringifyJson(summary, null, 2)}\n`),
+  const sanitizedSummary = sanitizeEvidence(`${stringifyJson(summary, null, 2)}\n`);
+  if (typeof sanitizedSummary !== "string") throw new Error("sanitized summary must be text");
+  console.log(sanitizedSummary.trimEnd());
+  const sanitizedMatrix = sanitizeEvidence(
+    [
+      "# Matriks penerimaan kepemilikan MCP",
+      "",
+      `Dijalankan: ${summary.startedAt} — ${summary.finishedAt}`,
+      "",
+      "| ID | Skenario | Hasil |",
+      "| --- | --- | --- |",
+      ...checks.map((check) => `| ${check.id} | ${check.name} | ${check.ok ? "Lulus" : "Gagal"} |`),
+      "",
+      `Ringkasan: ${String(summary.passed)}/${String(summary.total)} lulus.`,
+      "",
+      "Halaman browser diperiksa: " +
+        (browserEvidence.length
+          ? browserEvidence
+              .map((entry) => `\`${entry.label ?? entry.path ?? "unknown"}\``)
+              .join(", ")
+          : "tidak tersedia"),
+      "",
+    ].join("\n"),
   );
-  writeFileSync(
-    `${EVIDENCE}/acceptance-mcp-ownership.md`,
-    sanitizeEvidence(
-      [
-        "# Matriks penerimaan kepemilikan MCP",
-        "",
-        `Dijalankan: ${summary.startedAt} — ${summary.finishedAt}`,
-        "",
-        "| ID | Skenario | Hasil |",
-        "| --- | --- | --- |",
-        ...checks.map(
-          (check) => `| ${check.id} | ${check.name} | ${check.ok ? "Lulus" : "Gagal"} |`,
-        ),
-        "",
-        `Ringkasan: ${String(summary.passed)}/${String(summary.total)} lulus.`,
-        "",
-        "Bukti tangkapan layar: " +
-          (browserEvidence.length
-            ? browserEvidence.map((entry) => `\`${String(entry.file ?? entry.label)}\``).join(", ")
-            : "tidak tersedia"),
-        "",
-      ].join("\n"),
-    ),
-  );
+  if (typeof sanitizedMatrix !== "string") throw new Error("sanitized matrix must be text");
+  console.log(sanitizedMatrix);
   console.log(`SUMMARY ${String(summary.passed)}/${String(summary.total)}`);
 } finally {
   try {

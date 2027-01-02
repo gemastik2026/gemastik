@@ -1,4 +1,6 @@
 import hashlib
+import os
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -6,7 +8,8 @@ import pytest
 from app.contracts import DocumentMediaType, DocumentMetadata
 from app.documents import DocumentError, inspect_document
 
-FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "generated"
+DEFAULT_FIXTURES = Path(tempfile.gettempdir()) / "ai-plane-generated"
+FIXTURES = Path(os.environ.get("AI_PLANE_GENERATED_FIXTURES", str(DEFAULT_FIXTURES)))
 
 MEDIA_TYPES: dict[str, DocumentMediaType] = {
     "native.pdf": "application/pdf",

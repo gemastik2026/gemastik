@@ -15,6 +15,7 @@ export default defineConfig({
     },
   },
   test: {
+    cache: false,
     environment: "node",
     include: ["tests/integration/**/*.test.ts"],
     testTimeout: 30_000,

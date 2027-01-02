@@ -1,11 +1,8 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2`;
 const chromium = await loadChromium();
 
 type CheckEntry = { name: string; ok: boolean; detail: unknown; at: string };
@@ -105,11 +102,12 @@ async function createConversation(ticketNumber: string): Promise<{
       skill.digest,
     ],
   );
+  const emptyJsonb = "'{}'::jsonb";
   await db.query(
     `insert into public.agent_operations (
        conversation_id, operation, state, payload, result, service_name,
        skill_id, skill_revision_id, activation_version
-     ) values ($1, 'ppid.create_information_request', 'submitted', '{}'::jsonb, $2::jsonb,
+     ) values ($1, 'ppid.create_information_request', 'submitted', ${emptyJsonb}, $2::jsonb,
        'Permohonan Informasi', $3, $3, 1)`,
     [conversation.conversationId, JSON.stringify({ status: "submitted", ticketNumber }), skill.id],
   );
@@ -163,7 +161,6 @@ async function seedOffer(conversationId: string): Promise<SkillRow> {
 
 const startedAt = new Date().toISOString();
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const ticket = "039/PPID/XII/2026";
   const data = await createConversation(ticket);
   await seedOffer(data.conversation.conversationId);
@@ -239,10 +236,6 @@ try {
       await page.keyboard.press("Enter");
       await frame.locator(".card").filter({ hasText: ticket }).first().waitFor({ timeout: 20_000 });
       record("Perpindahan ke status membaca tiket pengajuan yang sama", true, { ticket });
-      await page.screenshot({
-        path: `${EVIDENCE}/11-status-handoff.png`,
-        fullPage: true,
-      });
     } finally {
       await context.close();
     }
@@ -261,10 +254,9 @@ try {
       failed: checks.filter((check) => !check.ok).length,
     },
   };
-  writeFileSync(
-    `${EVIDENCE}/11-status-handoff.json`,
-    sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`),
-  );
+  const sanitized = sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`);
+  if (typeof sanitized !== "string") throw new Error("sanitized evidence must be text");
+  console.log(sanitized.trimEnd());
   console.log(
     `SUMMARY ${String(evidence.summary.passed)} passed, ${String(evidence.summary.failed)} failed`,
   );

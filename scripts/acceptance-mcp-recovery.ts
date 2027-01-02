@@ -1,11 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { API_BASE, APP_ORIGIN, env } from "./lib/acceptance-env.ts";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
-
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-ownership-2026-12-14`;
-mkdirSync(EVIDENCE, { recursive: true });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -169,7 +165,9 @@ record(
   },
 );
 result.finishedAt = new Date().toISOString();
-writeFileSync(`${EVIDENCE}/recovery-exercise.json`, `${stringifyJson(result, null, 2)}\n`);
+const sanitized = sanitizeEvidence(`${stringifyJson(result, null, 2)}\n`);
+if (typeof sanitized !== "string") throw new Error("sanitized recovery result must be text");
+console.log(sanitized.trimEnd());
 console.log(
   `RECOVERY ${String(result.checks.filter((check) => check.ok).length)}/${String(result.checks.length)}`,
 );

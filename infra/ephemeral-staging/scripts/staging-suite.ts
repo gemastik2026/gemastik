@@ -10,6 +10,7 @@ import {
   fstatSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -19,9 +20,16 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  E2E_REQUIRED_CASES,
+  RUN_RESULT_MARKER,
+  markerPayloads,
+} from "../../../e2e/synthetic/report.ts";
+import { verifyPlaywrightTestPatch } from "../../../scripts/ci/patch-playwright-test.ts";
 import {
   fail,
   HEAVY_TRIVY_SKIPPED_TARGETS,
@@ -49,10 +57,12 @@ const TRUSTED_CONTROLLER_FILES = [
   "scripts/ci/trivy-policy.ts",
   "scripts/ci/strict.ts",
   "scripts/ci/run-ai-plane.ts",
+  "scripts/ci/patch-playwright-test.ts",
   "scripts/ephemeral-staging/cache.ts",
   "scripts/ephemeral-staging/oci-build-cache.ts",
   "scripts/ephemeral-staging/util.ts",
   "e2e/synthetic/run.ts",
+  "e2e/synthetic/report.ts",
   "systems/ai-plane/release/verify-runtime-models.py",
   "infra/ephemeral-staging/config/required-staging-checks.json",
 ];
@@ -76,11 +86,17 @@ interface ListRunOptions {
   env: NodeJS.ProcessEnv;
   label?: string | undefined;
   timeoutMs?: number | undefined;
+  allowFailure?: boolean | undefined;
+  signal?: AbortSignal | undefined;
 }
 
 interface ListRunResult {
   stdout: string;
   durationMs: number;
+}
+
+interface AsyncRunResult extends ListRunResult {
+  status: number | null;
 }
 
 interface ModelDigest {
@@ -124,6 +140,15 @@ interface E2eCheck {
   durationMs: number;
 }
 
+export interface BuildE2eEnvironmentOptions {
+  baseEnv: NodeJS.ProcessEnv;
+  runtimeEnv: Record<string, string>;
+  runRoot: string;
+  runKey: string;
+  workDir: string;
+  imageTags: Record<string, string>;
+}
+
 interface SuiteContext {
   controllerRoot: string;
   candidateDir: string;
@@ -134,11 +159,6 @@ interface SuiteContext {
   runId: string;
   runAttempt: string;
   runKey: string;
-}
-
-interface E2eMapping {
-  check: string;
-  pattern: RegExp;
 }
 
 function isUnknownArray(value: unknown): value is unknown[] {
@@ -690,19 +710,10 @@ function controlledPageOverrideYaml(options: { runKey: string; image: string }):
   ].join("\n");
 }
 
-export interface BuildE2eEnvironmentOptions {
-  baseEnv: NodeJS.ProcessEnv;
-  runtimeEnv: Record<string, string>;
-  runRoot: string;
-  runKey: string;
-  imageTags: Record<string, string>;
-}
-
 export function buildE2eEnvironment(options: BuildE2eEnvironmentOptions): NodeJS.ProcessEnv {
-  const { baseEnv, runtimeEnv, runRoot, runKey, imageTags } = options;
-  const reportDir = join(runRoot, "evidence", "e2e");
-  const stateFile = join(reportDir, "state.json");
-  mkdirSync(reportDir, { recursive: true, mode: 0o700 });
+  const { baseEnv, runtimeEnv, runKey, workDir, imageTags } = options;
+  const stateFile = join(workDir, "state.json");
+  mkdirSync(workDir, { recursive: true, mode: 0o700 });
   const imageEnvEntries: Array<[string, string]> = [];
   for (const [service, tag] of Object.entries(imageTags)) {
     const key = `E2E_IMAGE_${service.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
@@ -725,10 +736,14 @@ export function buildE2eEnvironment(options: BuildE2eEnvironmentOptions): NodeJS
     baseEnv["E2E_INSTITUTION_ADMIN_EMAIL"]?.trim() || `institusi-admin-${runKey}@staging.invalid`;
   const institutionName =
     baseEnv["E2E_INSTITUTION_ADMIN_NAME"]?.trim() || `Admin Instansi Sintetis ${runKey}`;
+  const inheritedBaseEnv: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (!key.startsWith("E2E_")) inheritedBaseEnv[key] = value;
+  }
   const env: NodeJS.ProcessEnv = {
-    ...baseEnv,
+    ...inheritedBaseEnv,
     E2E_SYNTHETIC_RUN_ID: runKey,
-    E2E_REPORT_DIR: reportDir,
+    E2E_WORK_DIR: workDir,
     E2E_SYNTHETIC_BUILD: "0",
     E2E_SYNTHETIC_EXTERNAL: "1",
     E2E_PLATFORM_WEB_URL: loopbackServiceUrl(runtimeEnv, "PLATFORM_WEB_PORT"),
@@ -1641,7 +1656,7 @@ function runAsync(
   command: string,
   args: readonly string[],
   options: ListRunOptions,
-): Promise<ListRunResult> {
+): Promise<AsyncRunResult> {
   return new Promise((resolveRun, rejectRun) => {
     const started = Date.now();
     const child = spawn(command, args, {
@@ -1650,12 +1665,20 @@ function runAsync(
       stdio: ["ignore", "pipe", "pipe"],
       shell: false,
     });
+    const abortChild = (): void => {
+      if (!settled && !child.killed) child.kill("SIGTERM");
+    };
+    if (options.signal) {
+      if (options.signal.aborted) abortChild();
+      else options.signal.addEventListener("abort", abortChild, { once: true });
+    }
     const stdoutChunks: string[] = [];
     const stderrChunks: string[] = [];
     let settled = false;
     const finish = (error: Error | undefined, status: number | null): void => {
       if (settled) return;
       settled = true;
+      options.signal?.removeEventListener("abort", abortChild);
       const stdout = stdoutChunks.join("");
       const stderr = stderrChunks.join("");
       if (stdout) process.stdout.write(redactOutput(stdout, options.env));
@@ -1664,7 +1687,7 @@ function runAsync(
         rejectRun(error);
         return;
       }
-      if (status !== 0) {
+      if (status !== 0 && options.allowFailure !== true) {
         const detail = redactOutput(
           [stdout.trim(), stderr.trim()].filter(Boolean).join("\n"),
           options.env,
@@ -1678,7 +1701,7 @@ function runAsync(
         );
         return;
       }
-      resolveRun({ stdout, durationMs: Date.now() - started });
+      resolveRun({ stdout, durationMs: Date.now() - started, status });
     };
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -1748,38 +1771,22 @@ function modelDigests(candidateDir: string): ModelDigest[] {
   return models;
 }
 
-function e2eCheckMapping(): E2eMapping[] {
-  return [
-    { check: "platform-admin-mcp-discovery-publish", pattern: /^platform:/i },
-    { check: "ppid-chat-request-officer-status", pattern: /^PPID:/i },
-    {
-      check: "dukcapil-form-submit-status-attachment",
-      pattern: /^Dukcapil dan DPMPTSP/i,
-    },
-    {
-      check: "dpmptsp-form-submit-status-attachment",
-      pattern: /^Dukcapil dan DPMPTSP/i,
-    },
-    { check: "knowledge-pdf-mineru-lightrag-chat-gpu", pattern: /^Knowledge dan AI:/i },
-    { check: "firecrawl-controlled-page-knowledge", pattern: /^Firecrawl:/i },
-    { check: "access-denied-cross-tenant-no-production-mutation", pattern: /^akses:/i },
-  ];
+export function parseE2eResultOutput(stdout: string): unknown {
+  const payloads = markerPayloads(stdout, RUN_RESULT_MARKER);
+  if (payloads.length === 0) fail("Hasil E2E sintetis tidak ditemukan");
+  if (payloads.length > 1) fail("Hasil E2E sintetis ganda");
+  return parseJson(payloads[0] ?? "", "hasil E2E sintetis");
 }
 
 export function verifyE2eReport(
-  reportFile: string,
+  reportInput: unknown,
   requiredChecks: readonly string[],
   candidateSha: string,
   runKeyInput: unknown,
 ): E2eCheck[] {
-  let content: string;
-  try {
-    content = readFileSync(reportFile, "utf8");
-  } catch {
-    fail("Laporan Playwright E2E tidak ditemukan");
-  }
-  const report = parseJson(content, "laporan Playwright");
-  if (!isRecord(report) || report["status"] !== "passed") fail("Status E2E tidak lulus");
+  if (!isRecord(reportInput)) fail("Data laporan Playwright E2E tidak valid");
+  const report = reportInput;
+  if (report["status"] !== "passed") fail("Status E2E tidak lulus");
   const runKey = requireString(runKeyInput, "run_key");
   if (
     report["mode"] !== "external" ||
@@ -1791,16 +1798,25 @@ export function verifyE2eReport(
     fail("Bukti E2E layanan nyata tidak cocok dengan kandidat dan run key");
   }
   if (!isUnknownArray(report["tests"])) fail("Daftar test E2E tidak tersedia");
-  const tests = report["tests"].filter(isRecord).map((entry) => ({
-    title: requireString(entry["title"], "test.title"),
-    status: requireString(entry["status"], "test.status"),
-    durationMs: typeof entry["durationMs"] === "number" ? entry["durationMs"] : 0,
-  }));
+  if (report["tests"].length === 0) fail("Daftar test E2E kosong");
+  const tests: Array<{ title: string; status: string; durationMs: number }> = [];
+  const seenTitles = new Set<string>();
+  for (const entry of report["tests"]) {
+    if (!isRecord(entry)) fail("Daftar test E2E tidak tersedia");
+    const title = requireString(entry["title"], "test.title");
+    if (seenTitles.has(title)) fail(`Test E2E ganda: ${title}`);
+    seenTitles.add(title);
+    tests.push({
+      title,
+      status: requireString(entry["status"], "test.status"),
+      durationMs: typeof entry["durationMs"] === "number" ? entry["durationMs"] : 0,
+    });
+  }
   for (const test of tests) {
     if (test.status !== "passed") fail(`Test E2E tidak lulus: ${test.title} (${test.status})`);
   }
   const checks: E2eCheck[] = [];
-  for (const mapping of e2eCheckMapping()) {
+  for (const mapping of E2E_REQUIRED_CASES) {
     const matches = tests.filter((test) => mapping.pattern.test(test.title));
     if (matches.length === 0) fail(`Test E2E wajib tidak ditemukan: ${mapping.check}`);
     if (!requiredChecks.includes(mapping.check)) continue;
@@ -1811,7 +1827,7 @@ export function verifyE2eReport(
     });
   }
   const cleanup = report["cleanup"];
-  if (isRecord(cleanup) && cleanup["verified"] !== true) fail("Cleanup E2E tidak terverifikasi");
+  if (!isRecord(cleanup) || cleanup["verified"] !== true) fail("Cleanup E2E tidak terverifikasi");
   return checks;
 }
 
@@ -2071,6 +2087,7 @@ async function main(): Promise<void> {
   });
   const layout = validateTrustedControllerLayout(controllerRoot);
   assertSuiteScriptInsideController(controllerRoot, fileURLToPath(import.meta.url));
+  verifyPlaywrightTestPatch({ root: controllerRoot });
   const controllerFile = (relativePath: string): string => {
     const file = layout.files[relativePath];
     if (!file) fail(`Berkas pengendali tidak tersedia: ${relativePath}`);
@@ -2436,13 +2453,6 @@ async function main(): Promise<void> {
     runtimeEnv,
     serviceImages,
   });
-  const e2eEnv = buildE2eEnvironment({
-    baseEnv,
-    runtimeEnv,
-    runRoot,
-    runKey,
-    imageTags: serviceImages,
-  });
   function verifyRunningImages(): void {
     const project = `gemastik-${runKey}`;
     const fallbackProjects = [project, `${project}-platform`, `${project}-ai`];
@@ -2486,8 +2496,12 @@ async function main(): Promise<void> {
   }
   verifyCandidateHead(candidateDir, "HEAD checkout kandidat sebelum verifikasi image");
   verifyRunningImages();
+  const configuredOllamaTags =
+    baseEnv["STAGING_OLLAMA_TAGS_URL"]?.trim() || runtimeEnv["STAGING_OLLAMA_TAGS_URL"]?.trim();
   const ollamaTags = new URL(
-    requireString(e2eEnv["STAGING_OLLAMA_TAGS_URL"], "STAGING_OLLAMA_TAGS_URL"),
+    configuredOllamaTags && configuredOllamaTags.length > 0
+      ? configuredOllamaTags
+      : STAGING_OLLAMA_TAGS_URL,
   );
   if (
     ollamaTags.protocol !== "http:" ||
@@ -2521,12 +2535,54 @@ async function main(): Promise<void> {
     ],
     { cwd: mirrorRoot, env: baseEnv, label: "verifikasi model runtime" },
   );
-  e2eEnv["E2E_CONTROLLED_PAGE_URL"] = controlledPageUrl(runKey);
-  await runAsync(node, [join(mirrorRoot, "e2e", "synthetic", "run.ts")], {
-    cwd: mirrorRoot,
-    env: e2eEnv,
-    label: "E2E sintetis",
-  });
+  const e2eWorkDir = mkdtempSync(join(tmpdir(), `gemastik-staging-e2e-${runKey}-`));
+  let e2eResult: unknown = null;
+  let e2eExitStatus: number | null = null;
+  let e2eFailure: Error | null = null;
+  let e2eCleanupError: Error | null = null;
+  const e2eAbort = new AbortController();
+  const abortE2e = (): void => {
+    e2eAbort.abort();
+  };
+  const e2eSignalHandlers: Array<{ signal: NodeJS.Signals; handler: () => void }> = [];
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, abortE2e);
+    e2eSignalHandlers.push({ signal, handler: abortE2e });
+  }
+  try {
+    const e2eEnv = buildE2eEnvironment({
+      baseEnv,
+      runtimeEnv,
+      runRoot,
+      runKey,
+      workDir: e2eWorkDir,
+      imageTags: serviceImages,
+    });
+    e2eEnv["E2E_CONTROLLED_PAGE_URL"] = controlledPageUrl(runKey);
+    const e2eRun = await runAsync(node, [join(mirrorRoot, "e2e", "synthetic", "run.ts")], {
+      cwd: mirrorRoot,
+      env: e2eEnv,
+      label: "E2E sintetis",
+      allowFailure: true,
+      signal: e2eAbort.signal,
+    });
+    e2eExitStatus = e2eRun.status;
+    e2eResult = parseE2eResultOutput(e2eRun.stdout);
+  } catch (error) {
+    e2eFailure = error instanceof Error ? error : new Error("E2E sintetis gagal");
+  } finally {
+    for (const entry of e2eSignalHandlers) process.off(entry.signal, entry.handler);
+    try {
+      rmSync(e2eWorkDir, { recursive: true, force: true });
+    } catch (error) {
+      e2eCleanupError =
+        error instanceof Error ? error : new Error("Cleanup direktori kerja E2E gagal");
+    }
+  }
+  if (e2eFailure !== null) throw e2eFailure;
+  if (e2eCleanupError !== null) {
+    fail(`Cleanup direktori kerja E2E gagal: ${e2eCleanupError.message}`);
+  }
   verifyCandidateHead(candidateDir, "HEAD checkout kandidat setelah E2E");
   verifyRunningImages();
   const checkConfig = parseJson(
@@ -2542,12 +2598,10 @@ async function main(): Promise<void> {
   const requiredChecks = checkConfig["requiredChecks"].map((entry) =>
     requireString(entry, "requiredCheck"),
   );
-  const checks = verifyE2eReport(
-    join(evidenceDir, "e2e", "report.json"),
-    requiredChecks,
-    candidateSha,
-    runKey,
-  );
+  const checks = verifyE2eReport(e2eResult, requiredChecks, candidateSha, runKey);
+  if (e2eExitStatus !== 0) {
+    fail(`E2E sintetis gagal dengan kode ${String(e2eExitStatus)}`);
+  }
   run(
     node,
     [

@@ -41,8 +41,15 @@ export function verifyHarnessIsolation(root = repoRoot()): string[] {
     const lines = readFileSync(dockerignoreFile, "utf8")
       .split(/\r?\n/)
       .map((line) => line.trim());
-    if (!lines.includes("e2e")) {
-      errors.push(".dockerignore wajib mengecualikan direktori e2e");
+    for (const directory of ["e2e", "plans", "evidence"] as const) {
+      if (!lines.some((line) => line.replace(/^\/+|\/+$/g, "") === directory)) {
+        errors.push(`.dockerignore wajib mengecualikan direktori ${directory}`);
+      }
+      const escaped = directory.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const exceptionPattern = new RegExp(`(?:^|/)${escaped}(?:/|$)`);
+      if (lines.some((line) => line.startsWith("!") && exceptionPattern.test(line.slice(1)))) {
+        errors.push(`.dockerignore tidak boleh mengecualikan ulang direktori ${directory}`);
+      }
     }
   }
   const files: string[] = [];
@@ -52,8 +59,11 @@ export function verifyHarnessIsolation(root = repoRoot()): string[] {
     if (/^(?:Dockerfile(?:\..+)?|.+\.Dockerfile)$/.test(basename)) {
       const content = readFileSync(path.join(root, relative), "utf8");
       for (const line of content.split(/\r?\n/)) {
-        if (/^\s*COPY\s+/i.test(line) && /(?:^|[\s"'/])e2e(?:\/|[\s"']|$)/i.test(line)) {
-          errors.push(`${relative} menyalin direktori harness e2e ke image`);
+        if (
+          /^\s*COPY\s+/i.test(line) &&
+          /(?:^|[\s"'/])(?:e2e|plans|evidence)(?:\/|[\s"']|$)/i.test(line)
+        ) {
+          errors.push(`${relative} menyalin rencana, bukti, atau harness e2e ke image`);
         }
         if (
           /^\s*COPY\s+/i.test(line) &&

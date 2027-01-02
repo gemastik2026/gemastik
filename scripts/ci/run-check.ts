@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, appendFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -44,14 +44,6 @@ interface RunOptions {
   cwd?: string | undefined;
   env?: Record<string, string | undefined> | undefined;
   files?: number | undefined;
-}
-
-interface RunSummary {
-  label: string;
-  durationMs: number;
-  status: "passed" | "failed";
-  tests: number | null;
-  files: number | null;
 }
 
 function outputText(value: unknown): string {
@@ -154,7 +146,6 @@ function main(): void {
   const selection = loadSelection(options.selectionFile);
   const packages = packageMap();
   const workspaceNames = selection.workspaces;
-  const summaries: RunSummary[] = [];
   const failures: string[] = [];
   const run = (
     label: string,
@@ -179,16 +170,10 @@ function main(): void {
       matches.length > 0
         ? matches.reduce((total, match) => total + Number(match[1] ?? 0), 0)
         : null;
-    const summary: RunSummary = {
-      label,
-      durationMs,
-      status: result.status === 0 ? "passed" : "failed",
-      tests,
-      files: optionsForRun.files ?? null,
-    };
-    summaries.push(summary);
+    const status = result.status === 0 ? "passed" : "failed";
+    const files = optionsForRun.files ?? null;
     console.log(
-      `[ci] ${label}: ${summary.status}, ${String(durationMs)} ms${summary.tests === null ? "" : `, ${String(summary.tests)} tes`}${summary.files === null ? "" : `, ${String(summary.files)} file`}`,
+      `[ci] ${label}: ${status}, ${String(durationMs)} ms${tests === null ? "" : `, ${String(tests)} tes`}${files === null ? "" : `, ${String(files)} file`}`,
     );
     if (result.status !== 0) {
       failures.push(`${label} gagal dengan kode ${statusText(result.status)}`);
@@ -244,6 +229,7 @@ function main(): void {
             "test:ci-dependencies",
             "test:ci-inventory",
             "test:ci-impact",
+            "test:ci-history",
             "test:static-analysis",
             "test:eslint-config",
             "test:nest-modules",
@@ -381,21 +367,6 @@ function main(): void {
     }
     default:
       throw new Error(`Pemeriksaan tidak dikenal: ${options.check}`);
-  }
-  const summaryFile = process.env["GITHUB_STEP_SUMMARY"];
-  if (summaryFile) {
-    const lines = [
-      `## Pemeriksaan ${options.check}`,
-      "",
-      "| Unit | Status | Waktu | File | Tes |",
-      "| --- | --- | ---: | ---: | ---: |",
-      ...summaries.map(
-        (summary) =>
-          `| ${summary.label} | ${summary.status} | ${String(summary.durationMs)} ms | ${summary.files === null ? "-" : String(summary.files)} | ${summary.tests === null ? "-" : String(summary.tests)} |`,
-      ),
-      "",
-    ];
-    appendFileSync(summaryFile, lines.join("\n"));
   }
   if (failures.length > 0) {
     for (const failure of failures) console.error(failure);

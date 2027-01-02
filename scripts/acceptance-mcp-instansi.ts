@@ -2,7 +2,7 @@ import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
 import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import pg from "pg";
 import {
@@ -1040,19 +1040,6 @@ check(
   visualConsentTurn.view["state"] === "awaiting_review",
   visualConversation.conversationId,
 );
-const visualEvidence = {
-  conversationId: visualConversation.conversationId,
-  cookie: visual.cookie(),
-  operationId: visualSeed.operationId,
-  version: prop(visualConsentTurn.view, "version"),
-  consent: {
-    conversationId: visualConsentConversation.conversationId,
-    cookie: visualConsent.cookie(),
-    operationId: visualConsentSeed.operationId,
-    version: 0,
-  },
-};
-evidence.visual = visualEvidence;
 evidence.scenarios.push({
   name: "ppid-review-open",
   conversationId: visualConversation.conversationId,
@@ -1081,17 +1068,7 @@ const summary = {
   failed: evidence.checks.filter((item) => !item.passed).length,
 };
 evidence.summary = summary;
-mkdirSync(`${ROOT}test-results`, { recursive: true });
-writeFileSync(
-  `${ROOT}test-results/acceptance-mcp-instansi.json`,
-  sanitizeText(`${stringifyJson(evidence, null, 2)}\n`),
-);
-writeFileSync(
-  `${ROOT}test-results/acceptance-mcp-instansi.visual.json`,
-  sanitizeText(`${stringifyJson(visualEvidence, null, 2)}\n`),
-);
-console.log(
-  `\nSUMMARY ${String(summary.passed)} passed, ${String(summary.failed)} failed. Evidence written to test-results/acceptance-mcp-instansi.json`,
-);
+console.log(sanitizeText(`${stringifyJson(evidence, null, 2)}\n`).trimEnd());
+console.log(`\nSUMMARY ${String(summary.passed)} passed, ${String(summary.failed)} failed`);
 await db.end();
 process.exit(summary.failed > 0 ? 1 : 0);

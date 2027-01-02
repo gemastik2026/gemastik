@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import pg from "pg";
 import { z } from "zod";
-import { PLATFORM_DB } from "./lib/acceptance-env.ts";
+import { PLATFORM_DB, ROOT_URL } from "./lib/acceptance-env.ts";
+import { resolveEvidencePath, sanitizeEvidence } from "./lib/evidence.ts";
 import { canonicalMcpEndpoint } from "./lib/mcp-endpoint-identity.ts";
 
 function arg(name: string, fallback: string): string;
@@ -34,10 +35,8 @@ function messageOf(error: unknown): string {
 const mappingPath = arg("--mapping");
 if (!mappingPath) throw new Error("--mapping <file> is required");
 const apply = process.argv.includes("--apply");
-const outputPath = arg(
-  "--out",
-  "test-results/evidence/mcp-ownership-2026-12-14/ownership-migration-report.json",
-);
+const outArg = arg("--out");
+const outputPath = outArg === null ? null : resolveEvidencePath(ROOT_URL, outArg, "--out");
 const mappingSchema = z
   .array(
     z
@@ -348,7 +347,12 @@ for (const entry of mapping) {
 }
 
 await db.end();
-mkdirSync(dirname(outputPath), { recursive: true });
-writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`);
-console.log(JSON.stringify(report, null, 2));
+const sanitized = sanitizeEvidence(`${JSON.stringify(report, null, 2)}\n`);
+if (typeof sanitized !== "string") throw new Error("sanitized migration report must be text");
+if (outputPath !== null) {
+  mkdirSync(dirname(outputPath), { recursive: true });
+  writeFileSync(outputPath, sanitized);
+}
+console.log(sanitized.trimEnd());
+if (outputPath !== null) console.log(`MIGRATION REPORT -> ${outputPath}`);
 if (report.conflicts.length > 0) process.exitCode = 1;

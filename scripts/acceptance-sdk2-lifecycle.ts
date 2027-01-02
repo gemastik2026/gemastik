@@ -1,11 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import { env, PPID_MCP_BASE } from "./lib/acceptance-env.ts";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2`;
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -308,7 +306,6 @@ async function pilotRecovery(target: Target): Promise<string | undefined> {
 
 const startedAt = new Date().toISOString();
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const targets: [Target, Target, Target] = [
     target("PPID", PPID_MCP_BASE, env["PPID_MCP_ACCESS_TOKEN"]),
     target(
@@ -341,15 +338,15 @@ try {
       failed: checks.filter((check) => !check.ok).length,
     },
   };
-  writeFileSync(`${EVIDENCE}/07-sdk2-lifecycle.json`, JSON.stringify(evidence, null, 2) + "\n");
+  const sanitized = sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`);
+  if (typeof sanitized !== "string") throw new Error("sanitized evidence must be text");
+  console.log(sanitized.trimEnd());
   console.log(
     `SUMMARY ${String(evidence.summary.passed)} passed, ${String(evidence.summary.failed)} failed`,
   );
 } catch (error) {
-  mkdirSync(EVIDENCE, { recursive: true });
-  writeFileSync(
-    `${EVIDENCE}/07-sdk2-lifecycle.json`,
-    JSON.stringify({ startedAt, checks, error: String(error) }, null, 2) + "\n",
-  );
+  const failureJson = JSON.stringify({ startedAt, checks, error: String(error) }, null, 2);
+  const failure = sanitizeEvidence(`${failureJson}\n`);
+  if (typeof failure === "string") console.error(failure.trimEnd());
   throw error;
 }

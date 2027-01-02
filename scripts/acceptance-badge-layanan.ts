@@ -1,13 +1,10 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import type { Locator, Page, Response as PlaywrightResponse } from "playwright";
-import { API_BASE, APP_ORIGIN, PLATFORM_DB, ROOT_URL } from "./lib/acceptance-env.ts";
+import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 
-const ROOT = ROOT_URL;
-const EVIDENCE = `${ROOT}test-results/evidence/badge-layanan-terpilih`;
 const chromium = await loadChromium();
 
 interface Check {
@@ -578,7 +575,6 @@ async function openChatTab(page: Page): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  mkdirSync(EVIDENCE, { recursive: true });
   const real = await createConversation();
   artifacts.conversationId = real.conversation.conversationId;
 
@@ -622,7 +618,6 @@ async function main(): Promise<void> {
     });
 
     await openFormTab(page);
-    await page.screenshot({ path: `${EVIDENCE}/desktop-1280-active-form.png`, fullPage: true });
     record("Formulir Permohonan Informasi dapat dibuka", true);
 
     await page.reload({ waitUntil: "networkidle", timeout: 60_000 });
@@ -750,7 +745,6 @@ async function main(): Promise<void> {
       activeFormDrafts: afterEndCounts.active_form_drafts,
       assistantConfirmed: confirmedEnd,
     });
-    await page.screenshot({ path: `${EVIDENCE}/desktop-1280-after-end.png`, fullPage: true });
 
     await page.reload({ waitUntil: "networkidle", timeout: 60_000 });
     await page.waitForTimeout(1_200);
@@ -1038,11 +1032,6 @@ async function main(): Promise<void> {
         );
       }
 
-      const screenshotName =
-        viewport.width === 1280
-          ? "desktop-1280-long-badge.png"
-          : `mobile-${String(viewport.width)}-long-badge.png`;
-      await page.screenshot({ path: `${EVIDENCE}/${screenshotName}`, fullPage: true });
       record(`Tata letak badge nama panjang pada ${String(viewport.width)}px`, true, {
         badge: metrics.badgeText,
         badgeRect: metrics.badgeRect,
@@ -1062,18 +1051,14 @@ async function main(): Promise<void> {
   artifacts.finishedAt = new Date().toISOString();
   artifacts.summary = `${String(checks.filter((check) => check.ok).length)}/${String(checks.length)}`;
   artifacts.passed = true;
-  writeFileSync(
-    `${EVIDENCE}/browser-acceptance.json`,
-    sanitizeText(`${JSON.stringify(sanitizeEvidence(artifacts), null, 2)}\n`),
-  );
-  writeFileSync(
-    `${EVIDENCE}/browser-acceptance.txt`,
+  console.log(sanitizeText(`${JSON.stringify(sanitizeEvidence(artifacts), null, 2)}\n`).trimEnd());
+  console.log(
     sanitizeText(
       [
         "Badge layanan terpilih dan pengakhiran melalui chat",
         `Started: ${startedAt}`,
-        `Conversation: ${artifacts.conversationId}`,
-        `Layout conversation: ${artifacts.layoutConversationId}`,
+        `Conversation: ${artifacts.conversationId ?? "-"}`,
+        `Layout conversation: ${artifacts.layoutConversationId ?? "-"}`,
         "",
         ...checks.map(
           (check) =>
@@ -1096,14 +1081,7 @@ try {
   artifacts.passed = false;
   artifacts.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   artifacts.checks = checks;
-  try {
-    writeFileSync(
-      `${EVIDENCE}/browser-acceptance-failure.json`,
-      sanitizeText(`${JSON.stringify(artifacts, null, 2)}\n`),
-    );
-  } catch {
-    void 0;
-  }
+  console.error(sanitizeText(`${JSON.stringify(artifacts, null, 2)}\n`).trimEnd());
   console.error(error);
   process.exitCode = 1;
 } finally {

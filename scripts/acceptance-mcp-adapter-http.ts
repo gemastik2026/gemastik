@@ -1,5 +1,5 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import type { QueryResultRow } from "pg";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -18,7 +18,6 @@ const env: Record<string, string> = Object.fromEntries(
 
 const API = API_BASE;
 const ORIGIN = APP_ORIGIN;
-const EVIDENCE = `${ROOT}test-results/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -152,7 +151,6 @@ const db = new pg.Client({
 });
 await db.connect();
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const created = await fetch(`${API}/gov-agent/conversations`, {
     method: "POST",
     headers: { Origin: ORIGIN },
@@ -300,17 +298,13 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${String(checks.filter((check) => check.ok).length)}/${String(checks.length)}`;
-  writeFileSync(
-    `${EVIDENCE}/adapter-http-acceptance.json`,
-    sanitizeText(JSON.stringify(artifacts, null, 2)),
-  );
-  writeFileSync(
-    `${EVIDENCE}/adapter-http-acceptance.txt`,
+  console.log(sanitizeText(JSON.stringify(artifacts, null, 2)));
+  console.log(
     sanitizeText(
       [
         "Gov-Agent MCP adapter HTTP acceptance",
-        `Conversation: ${artifacts.conversationId}`,
-        `Draft: ${artifacts.draftId}`,
+        `Conversation: ${artifacts.conversationId ?? "-"}`,
+        `Draft: ${artifacts.draftId ?? "-"}`,
         "",
         ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
         "",

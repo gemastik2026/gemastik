@@ -2,7 +2,9 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { resolveEvidencePath, sanitizeEvidence } from "./lib/evidence.ts";
 
 const args = new Map<string, string | undefined>();
 for (let index = 2; index < process.argv.length; index += 2) {
@@ -12,8 +14,16 @@ for (let index = 2; index < process.argv.length; index += 2) {
   args.set(key.slice(2), process.argv[index + 1]);
 }
 
-const BASE = resolve(args.get("run-dir") ?? "test-results/evidence/knowledge/pilot-2026-12-13");
-const OUT = resolve(args.get("out") ?? "test-results/evidence/knowledge/pilot-2026-12-13/rebuilt");
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const runDirArg = args.get("run-dir");
+if (!runDirArg) throw new Error("--run-dir <path di dalam evidence/> wajib diberikan");
+const BASE = resolveEvidencePath(ROOT, runDirArg, "--run-dir");
+const outArg = args.get("out");
+const OUT = outArg === undefined ? null : resolveEvidencePath(ROOT, outArg, "--out");
+const BUILD = args.get("build") === "true";
+if (BUILD && OUT === null) {
+  throw new Error("--build true membutuhkan --out <path di dalam evidence/>");
+}
 const MODES = ["legacy", "federated", "federated_multihop"];
 const FORCE = args.get("force") === "true";
 
@@ -297,7 +307,7 @@ for (const file of [
   }
 }
 
-if (args.get("build") === "true") {
+if (BUILD && OUT !== null) {
   if (existsSync(OUT) && !FORCE) {
     throw new Error(`Refusing to overwrite ${OUT}; pass --force true`);
   }
@@ -340,6 +350,7 @@ const report = {
   problems,
   ok: problems.length === 0,
 };
-writeFileSync(resolve(BASE, "series-identity.json"), JSON.stringify(report, null, 2));
-console.log(JSON.stringify(report, null, 2));
+const reportText = sanitizeEvidence(JSON.stringify(report, null, 2));
+if (typeof reportText !== "string") throw new Error("sanitized report must be text");
+console.log(reportText);
 if (problems.length > 0) process.exitCode = 1;

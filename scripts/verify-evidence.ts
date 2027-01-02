@@ -8,7 +8,7 @@ const targets =
   roots.length > 0
     ? roots.map((item) => resolve(item))
     : [
-        resolve("test-results/evidence/knowledge"),
+        resolve("evidence/knowledge"),
         resolve("scripts/fixtures/knowledge"),
         resolve("systems/ai-plane/tests/fixtures/lightrag-golden-evaluation.jsonl"),
       ];

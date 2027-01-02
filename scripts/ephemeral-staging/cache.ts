@@ -1262,7 +1262,7 @@ export interface BuildCacheMetadata {
 const FORBIDDEN_CACHE_PATH =
   /(?:^|\/)(?:\.env(?:\..+)?|id_rsa|id_ed25519|.*\.(?:pem|key|p12|pfx))$/i;
 const FORBIDDEN_CACHE_DIRECTORY =
-  /(?:^|\/)(?:tests?|fixtures?|__fixtures__|mocks?|playwright-report|test-results)(?:\/|$)/i;
+  /(?:^|\/)(?:tests?|fixtures?|__fixtures__|mocks?|evidence|plans|e2e|playwright-report|test-results|\.playwright(?:-cli)?)(?:\/|$)/i;
 
 export function validateBuildCacheContentPolicy(files: CacheFileEntry[]): string[] {
   const errors: string[] = [];

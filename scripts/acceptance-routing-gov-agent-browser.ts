@@ -1,17 +1,10 @@
-import { mkdirSync, writeFileSync } from "node:fs";
 import type { Page } from "playwright";
-import { API_BASE, APP_ORIGIN, ROOT_URL, env } from "./lib/acceptance-env.ts";
+import { API_BASE, APP_ORIGIN, env } from "./lib/acceptance-env.ts";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 
 const chromium = await loadChromium();
-
-const output =
-  process.argv[2] ??
-  `${ROOT_URL}test-results/evidence/routing-gov-agent/browser-${new Date()
-    .toISOString()
-    .replace(/[:.]/g, "-")}/browser.json`;
-mkdirSync(output.replace(/[\\/][^\\/]+$/, ""), { recursive: true });
 
 interface Check {
   name: string;
@@ -84,31 +77,25 @@ try {
       stateEqual: stateAfter === stateBefore,
     },
   );
-  await page.screenshot({
-    path: `${output.replace(/[\\/][^\\/]+$/, "")}/r01-reload.png`,
-    fullPage: true,
-  });
 } finally {
   await browser.close();
 }
 
 const failed = checks.filter((check) => !check.ok).length;
-writeFileSync(
-  output,
-  stringifyJson(
-    {
-      appOrigin: APP_ORIGIN,
-      apiBase: API_BASE,
-      model: env["OLLAMA_MODEL"],
-      checks,
-      passed: checks.length - failed,
-      failed,
-    },
-    null,
-    2,
-  ) + "\n",
+const resultJson = stringifyJson(
+  {
+    appOrigin: APP_ORIGIN,
+    apiBase: API_BASE,
+    model: env["OLLAMA_MODEL"],
+    checks,
+    passed: checks.length - failed,
+    failed,
+  },
+  null,
+  2,
 );
-console.log(
-  `BROWSER ROUTING ${String(checks.length - failed)}/${String(checks.length)} passed -> ${output}`,
-);
+const sanitized = sanitizeEvidence(`${resultJson}\n`);
+if (typeof sanitized !== "string") throw new Error("sanitized routing result must be text");
+console.log(sanitized.trimEnd());
+console.log(`BROWSER ROUTING ${String(checks.length - failed)}/${String(checks.length)} passed`);
 if (failed > 0) process.exitCode = 1;

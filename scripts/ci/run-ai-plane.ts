@@ -1,10 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, existsSync, rmSync, appendFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { extractTestEntries } from "./test-inventory.ts";
+import { sanitizeDiagnosticLine } from "./vitest-stream.ts";
 
 const root = process.cwd();
 const aiRoot = path.join(root, "systems", "ai-plane");
@@ -57,17 +59,35 @@ function commandAvailable(command: string): boolean {
   return !result.error && result.status === 0;
 }
 
+function writeSanitizedStream(
+  target: NodeJS.WriteStream,
+  text: string,
+  env: NodeJS.ProcessEnv,
+): void {
+  if (text.length === 0) return;
+  const sanitized = text
+    .split(/\r?\n/)
+    .map((line) => sanitizeDiagnosticLine(line, env))
+    .join("\n");
+  if (sanitized.length > 0) target.write(sanitized);
+}
+
 function run(label: string, command: string, args: string[], options: RunOptions = {}): RunResult {
   const started = Date.now();
+  const childEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    PYTHONDONTWRITEBYTECODE: "1",
+    ...(options.env ?? {}),
+  };
   const result = spawnSync(command, args, {
     cwd: options.cwd ?? root,
     encoding: "utf8",
     maxBuffer: 128 * 1024 * 1024,
-    env: { ...process.env, ...(options.env ?? {}) },
+    env: childEnv,
   });
   const durationMs = Date.now() - started;
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
+  writeSanitizedStream(process.stdout, outputText(result.stdout), childEnv);
+  writeSanitizedStream(process.stderr, outputText(result.stderr), childEnv);
   const output = `${outputText(result.stdout)}\n${outputText(result.stderr)}`;
   const status = !result.error && result.status === 0 ? "passed" : "failed";
   summaries.push({
@@ -126,32 +146,43 @@ function verifyPytest(
 }
 
 function runSuite(label: string, files: string[], env: Record<string, string> = {}): void {
-  const args = [
-    "-m",
-    "pytest",
-    "-p",
-    "pytest_asyncio.plugin",
-    "--strict-config",
-    "--strict-markers",
-    "--color=no",
-    "-W",
-    "error",
-  ];
-  const testEnv: Record<string, string> = {
-    ...env,
-    PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1",
-    PYTEST_ADDOPTS: "",
-    PYTEST_PLUGINS: "",
-    PYTHONOPTIMIZE: "0",
-    PYTHONWARNINGS: "error",
-  };
-  const collect = run("koleksi " + label, PYTHON, [...args, "--collect-only", "-q", ...files], {
-    cwd: aiRoot,
-    env: testEnv,
-  });
-  if (!collect.ok) return;
-  const result = run(label, PYTHON, [...args, "-vv", ...files], { cwd: aiRoot, env: testEnv });
-  verifyPytest(label, files, collect, result);
+  const tempRoot = mkdtempSync(path.join(tmpdir(), "ai-plane-pytest-"));
+  try {
+    const baseTemp = path.join(tempRoot, "basetemp");
+    const args = [
+      "-m",
+      "pytest",
+      "-p",
+      "pytest_asyncio.plugin",
+      "-p",
+      "no:cacheprovider",
+      "--basetemp",
+      baseTemp,
+      "--strict-config",
+      "--strict-markers",
+      "--color=no",
+      "-W",
+      "error",
+    ];
+    const testEnv: Record<string, string> = {
+      ...env,
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1",
+      PYTEST_ADDOPTS: "",
+      PYTEST_PLUGINS: "",
+      PYTHONOPTIMIZE: "0",
+      PYTHONWARNINGS: "error",
+      PYTHONDONTWRITEBYTECODE: "1",
+    };
+    const collect = run("koleksi " + label, PYTHON, [...args, "--collect-only", "-q", ...files], {
+      cwd: aiRoot,
+      env: testEnv,
+    });
+    if (!collect.ok) return;
+    const result = run(label, PYTHON, [...args, "-vv", ...files], { cwd: aiRoot, env: testEnv });
+    verifyPytest(label, files, collect, result);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
 }
 
 const databaseTests = [
@@ -200,13 +231,14 @@ async function main(): Promise<void> {
   let postgresImage: string | null = imageIndex >= 0 ? (args[imageIndex + 1] ?? null) : null;
   let builtPostgres = false;
   let container: string | null = null;
-  const generatedFixtures = path.join(aiRoot, "tests", "fixtures", "generated");
+  let generatedFixtures: string | null = null;
   try {
     if (!commandAvailable(PYTHON)) {
       failures.push(`Python tidak ditemukan: ${PYTHON}`);
       return;
     }
     if (!integrationOnly) {
+      generatedFixtures = mkdtempSync(path.join(tmpdir(), "ai-plane-generated-"));
       const quality = path.join(root, "scripts/ci/python-quality.ts");
       run("ruff format --check", process.execPath, [quality, "ruff", "format", "--check"]);
       run("ruff check", process.execPath, [quality, "ruff", "check", "--ignore-noqa"]);
@@ -220,9 +252,12 @@ async function main(): Promise<void> {
         ["tests/fixtures/build_knowledge_parse_fixtures.py"],
         {
           cwd: aiRoot,
+          env: { AI_PLANE_GENERATED_FIXTURES: generatedFixtures },
         },
       );
-      runSuite("pytest non-live", offlineTests());
+      runSuite("pytest non-live", offlineTests(), {
+        AI_PLANE_GENERATED_FIXTURES: generatedFixtures,
+      });
       if (commandAvailable("bats")) {
         run("Bats skrip release", "bats", [
           "systems/ai-plane/tests/release/test_release_scripts.bats",
@@ -298,23 +333,8 @@ async function main(): Promise<void> {
     if (builtPostgres && postgresImage) {
       spawnSync("docker", ["rmi", "-f", postgresImage], { encoding: "utf8" });
     }
-    if (existsSync(generatedFixtures)) {
+    if (generatedFixtures !== null && existsSync(generatedFixtures)) {
       rmSync(generatedFixtures, { recursive: true, force: true });
-    }
-    const summaryFile = process.env["GITHUB_STEP_SUMMARY"];
-    if (summaryFile) {
-      const lines = [
-        "## Pemeriksaan AI Plane",
-        "",
-        "| Unit | Status | Waktu | Tes |",
-        "| --- | --- | ---: | ---: |",
-        ...summaries.map(
-          (summary) =>
-            `| ${summary.label} | ${summary.status} | ${String(summary.durationMs)} ms | ${summary.tests === null ? "-" : String(summary.tests)} |`,
-        ),
-        "",
-      ];
-      appendFileSync(summaryFile, lines.join("\n"));
     }
     if (failures.length > 0) {
       for (const failure of failures) console.error(failure);

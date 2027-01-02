@@ -11,6 +11,7 @@ import {
   waitFor,
 } from "../helpers/harness.ts";
 import { knowledgeToken, syntheticPdf } from "../fixtures.ts";
+import { sanitizeReportText } from "../report.ts";
 
 async function fetchMockEventTypes(url: string): Promise<Record<string, number>> {
   const response = await fetch(`${url}/__events`, { signal: AbortSignal.timeout(5_000) });
@@ -81,12 +82,11 @@ test("Knowledge dan AI: PDF sintetis diekstrak, diindeks, ditemukan lewat chat d
         alerts: await alert.allTextContents(),
         fileErrors: await dialog.locator("p.text-destructive").allTextContents(),
       };
-      await test.info().attach("knowledge-upload", {
-        contentType: "application/json",
-        body: JSON.stringify(diagnostic),
+      const detail = sanitizeReportText(error instanceof Error ? error.message : String(error), {
+        maxLength: 500,
       });
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`${detail}\nDiagnostik unggah: ${JSON.stringify(diagnostic)}`);
+      const diagnosticText = sanitizeReportText(JSON.stringify(diagnostic), { maxLength: 1000 });
+      throw new Error(`${detail}\nDiagnostik unggah: ${diagnosticText}`);
     } finally {
       adminPage.off("response", recordAction);
     }

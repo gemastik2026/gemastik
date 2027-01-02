@@ -1,9 +1,9 @@
-import { writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import type { Browser, BrowserContext, Cookie, Page } from "playwright";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 
 export interface BrowserCookieCheck {
   ok: boolean;
@@ -778,19 +778,14 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   let platformUrl: string | null = null;
   let ppidUrl: string | null = null;
-  let reportPath: string | null = null;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--platform-url") platformUrl = args[++index] ?? null;
     else if (arg === "--ppid-url") ppidUrl = args[++index] ?? null;
-    else if (arg === "--report") reportPath = args[++index] ?? null;
     else throw new Error(`Argumen tidak dikenal: ${String(arg)}`);
   }
   if (platformUrl === null || ppidUrl === null) {
     throw new Error("--platform-url dan --ppid-url wajib diberikan");
-  }
-  if (reportPath !== null && !path.isAbsolute(reportPath)) {
-    throw new Error("--report wajib path absolut");
   }
   const platformOrigin = canonicalOrigin(platformUrl, "platform");
   const ppidOrigin = canonicalOrigin(ppidUrl, "ppid");
@@ -896,9 +891,9 @@ async function main(): Promise<void> {
       tlsVerification: "system-trust",
       accessPath: "ssh-loopback-unix-socket",
     };
-    const text = `${JSON.stringify(report, null, 2)}\n`;
-    if (reportPath !== null) writeFileSync(reportPath, text, "utf8");
-    process.stdout.write(text);
+    const sanitized = sanitizeEvidence(`${JSON.stringify(report, null, 2)}\n`);
+    if (typeof sanitized !== "string") throw new Error("sanitized report must be text");
+    process.stdout.write(sanitized);
     if (!passed) process.exitCode = 1;
   } finally {
     if (browser !== null) await browser.close();

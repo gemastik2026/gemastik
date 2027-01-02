@@ -2,7 +2,9 @@
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { resolveEvidencePath } from "./lib/evidence.ts";
 import {
   evaluateCase,
   summarizeEvaluations,
@@ -26,9 +28,10 @@ const LABELS = resolve(
   args.get("labels") ?? "scripts/fixtures/knowledge/benchmark-knowledge-pilot.evaluation.json",
 );
 const FIXTURES = resolve(args.get("fixtures") ?? "scripts/fixtures/knowledge/pilot-fixtures.json");
-const OUT_DIR = resolve(
-  args.get("out") ?? "test-results/evidence/knowledge/pilot-2026-12-13/reevaluation",
-);
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const outArg = args.get("out");
+if (!outArg) throw new Error("--out <path di dalam evidence/> wajib diberikan");
+const OUT_DIR = resolveEvidencePath(ROOT, outArg, "--out");
 const FORCE = args.get("force") === "true";
 
 const evaluationSchema = z
@@ -198,7 +201,9 @@ function writeSeries(series: ReturnType<typeof evaluateSeries>) {
   return { summaryPath, recordsPath };
 }
 
-const baseDir = resolve(args.get("run-dir") ?? "test-results/evidence/knowledge/pilot-2026-12-13");
+const runDirArg = args.get("run-dir");
+if (!runDirArg) throw new Error("--run-dir <path di dalam evidence/> wajib diberikan");
+const baseDir = resolveEvidencePath(ROOT, runDirArg, "--run-dir");
 
 const requested = args.get("series");
 const all = args.get("all") === "true";

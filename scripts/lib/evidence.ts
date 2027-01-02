@@ -1,3 +1,5 @@
+import { isAbsolute, relative, resolve, sep } from "node:path";
+
 const MAX_DEPTH = 12;
 const MAX_ITEMS = 500;
 const MAX_STRING = 20_000;
@@ -42,4 +44,20 @@ export function sanitizeEvidence(value: string): string;
 export function sanitizeEvidence(value: unknown): unknown;
 export function sanitizeEvidence(value: unknown): unknown {
   return sanitizeValue(structuredClone(value), 0);
+}
+
+export function resolveEvidencePath(root: string, candidate: string, label = "path"): string {
+  if (!candidate) throw new Error(`${label} wajib diisi`);
+  const evidenceRoot = resolve(root, "evidence");
+  const target = resolve(root, candidate);
+  const relativePath = relative(evidenceRoot, target);
+  if (
+    !relativePath ||
+    relativePath === ".." ||
+    relativePath.startsWith(`..${sep}`) ||
+    isAbsolute(relativePath)
+  ) {
+    throw new Error(`${label} harus berada di dalam ${evidenceRoot}`);
+  }
+  return target;
 }

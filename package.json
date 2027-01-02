@@ -75,7 +75,7 @@
     "verify:ppid-mcp-cutover": "node scripts/verify-ppid-mcp-cutover.ts",
     "verify:dockerfiles": "node scripts/verify-dockerfiles.ts",
     "verify:compose": "node scripts/verify-compose.ts",
-    "verify": "npm run verify:layout && npm run verify:docs && npm run verify:ppid-mcp-cutover && npm run verify:dockerfiles && npm run quality && npm run verify:ai-locks && npm run verify:static-coverage && npm run verify:any && npm run knip && npm run knip:strict && npm run audit:dependencies && npm test && npm run verify:compose && npm run test:ci-impact && npm run test:ci-inventory && npm run test:static-analysis && npm run test:trivy-policy && npm run test:eslint-config && npm run test:nest-modules",
+    "verify": "npm run verify:layout && npm run verify:docs && npm run verify:ppid-mcp-cutover && npm run verify:dockerfiles && npm run quality && npm run verify:ai-locks && npm run verify:static-coverage && npm run verify:any && npm run knip && npm run knip:strict && npm run audit:dependencies && npm test && npm run verify:compose && npm run test:ci-impact && npm run test:ci-history && npm run test:ci-inventory && npm run test:static-analysis && npm run test:trivy-policy && npm run test:eslint-config && npm run test:nest-modules",
     "verify:comments": "node scripts/verify-comments.ts",
     "test:comments": "node scripts/test-comments.ts",
     "test:strict-lint": "node scripts/test-strict-lint.ts",
@@ -107,6 +107,7 @@
     "test:ci-warnings": "node --test scripts/test-ci-warnings.ts",
     "test:ci-dependencies": "node --test scripts/test-ci-dependencies.ts",
     "test:ci-impact": "node --test scripts/test-ci-impact.ts",
+    "test:ci-history": "node --test scripts/test-ci-history.ts",
     "test:ci-policy": "node scripts/test-quality-policy.ts",
     "test:static-analysis": "node --test scripts/test-static-analysis.ts",
     "test:trivy-policy": "node --test scripts/test-trivy-policy.ts",
@@ -116,7 +117,7 @@
     "test:nest-modules": "node --test scripts/test-nest-modules.ts",
     "infra:decommission": "node scripts/ephemeral-staging/decommission.ts",
     "infra:install": "node scripts/ephemeral-staging/install-host.ts",
-    "postinstall": "node scripts/ci/patch-vendor-types.ts"
+    "postinstall": "node scripts/ci/patch-vendor-types.ts && node scripts/ci/patch-playwright-test.ts"
   },
   "engines": {
     "node": ">=22.24.0 <23",
@@ -163,6 +164,7 @@
     "typeorm": "1.1.4",
     "typescript": "6.0.3",
     "typescript-eslint": "8.64.0",
+    "vitest": "4.1.12",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },

@@ -122,20 +122,6 @@ function persistStagingDiagnostics(options: {
       });
       atomicWriteFile(safeJoin(destination, name), sanitized, { mode: 0o600 });
     }
-    const e2eFiles = [
-      ["report.json", "e2e-report.json"],
-      ["playwright.json", "e2e-playwright.json"],
-      ["state.json", "e2e-state.json"],
-    ] as const;
-    for (const [sourceName, destName] of e2eFiles) {
-      const file = path.join(options.sourceRunRoot, "evidence", "e2e", sourceName);
-      if (!existsSync(file)) continue;
-      const sanitized = sanitizeDiagnosticText(readFileSync(file, "utf8"), {
-        secrets: options.secrets,
-        maxLength: 256 * 1024,
-      });
-      atomicWriteFile(safeJoin(destination, destName), sanitized, { mode: 0o600 });
-    }
   } catch {
     void 0;
   }
@@ -1199,7 +1185,6 @@ export function augmentStagingRuntimeEnvironment(prepared: StartedRun): void {
   setDefault("E2E_DUKCAPIL_MCP_URL", dukcapilMcpUrl);
   setDefault("E2E_DPMPTSP_API_URL", dpmptspApiUrl);
   setDefault("E2E_DPMPTSP_MCP_URL", dpmptspMcpUrl);
-  setDefault("E2E_STATE_FILE", path.join(prepared.paths.runtimeDir, "e2e-state.json"));
   setDefault("E2E_DB_HOST", "127.0.0.1");
   setDefault("E2E_DB_PORT", get("PLATFORM_DB_PORT", "15432"));
   setDefault("E2E_DB_USER", get("POSTGRES_USER"));

@@ -1,17 +1,14 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { randomInt, randomUUID } from "node:crypto";
 import pg from "pg";
 import type { BrowserContext, Frame, FrameLocator, Page } from "playwright";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const chromium = await loadChromium();
 
 const API = API_BASE;
 const ORIGIN = APP_ORIGIN;
-const EVIDENCE = `${ROOT}test-results/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 
 type CheckEntry = { name: string; ok: boolean; detail: unknown; at: string };
 type Artifacts = {
@@ -201,7 +198,6 @@ async function fillValidForm(
 }
 
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
     const desktop = await createConversation();
@@ -241,7 +237,6 @@ try {
       activeField,
       draftId: await waitForDraftId(page),
     });
-    await page.screenshot({ path: `${EVIDENCE}/desktop-validation.png` });
 
     await frame.getByLabel(/Nama lengkap/).fill("Budi Santoso");
     await frame.getByLabel(/Nama lengkap/).blur();
@@ -259,7 +254,6 @@ try {
     try {
       await receipt.waitFor({ timeout: 90_000 });
     } catch (error) {
-      await page.screenshot({ path: `${EVIDENCE}/desktop-submit-failed.png` });
       const alerts = await page.locator(".form-panel__alert").allInnerTexts();
       const frameText = await appFrame(page)
         .locator("body")
@@ -273,7 +267,6 @@ try {
     artifacts.ticket = ticket;
     expect(/^[0-9]{3}\/PPID\/[A-Z]+\/[0-9]{4}$/.test(ticket), `unexpected ticket ${ticket}`);
     record("Modal Pengiriman berhasil menampilkan tiket resmi", true, { ticket });
-    await page.screenshot({ path: `${EVIDENCE}/desktop-receipt.png` });
 
     await receipt.getByRole("button", { name: "Salin nomor tiket" }).click();
     await receipt.getByText("Nomor tiket disalin").waitFor({ timeout: 10_000 });
@@ -316,7 +309,6 @@ try {
     const afterReload = await page.getByText(ticket, { exact: false }).count();
     expect(afterReload >= 1, "ticket receipt disappeared after reload");
     record("Reload tetap memperlihatkan pesan konfirmasi", true, { afterReload });
-    await page.screenshot({ path: `${EVIDENCE}/desktop-after-reload.png` });
 
     record("Tidak ada page error pada alur desktop", errors.length === 0, { errors });
     artifacts.desktopErrors = errors;
@@ -354,7 +346,6 @@ try {
     record("Tampilan ponsel menampilkan tab Formulir tanpa luapan horizontal", !overflow, {
       overflow,
     });
-    await mobilePage.screenshot({ path: `${EVIDENCE}/mobile-form.png` });
     await mobileContext.close();
   } finally {
     await browser.close();
@@ -362,25 +353,23 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${String(checks.filter((check) => check.ok).length)}/${String(checks.length)}`;
-  writeFileSync(
-    `${EVIDENCE}/browser-acceptance.json`,
-    sanitizeEvidence(JSON.stringify(artifacts, null, 2)),
+  const sanitizedArtifacts = sanitizeEvidence(JSON.stringify(artifacts, null, 2));
+  if (typeof sanitizedArtifacts !== "string") throw new Error("sanitized artifacts must be text");
+  console.log(sanitizedArtifacts);
+  const sanitizedText = sanitizeEvidence(
+    [
+      "PPID form browser acceptance",
+      `Conversation: ${artifacts.conversationId ?? "-"}`,
+      `Draft: ${artifacts.initialDraftId ?? "-"}`,
+      `Ticket: ${artifacts.ticket ?? "-"}`,
+      "",
+      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+      "",
+      `SUMMARY ${artifacts.summary}`,
+    ].join("\n"),
   );
-  writeFileSync(
-    `${EVIDENCE}/browser-acceptance.txt`,
-    sanitizeEvidence(
-      [
-        "PPID form browser acceptance",
-        `Conversation: ${artifacts.conversationId ?? "-"}`,
-        `Draft: ${artifacts.initialDraftId ?? "-"}`,
-        `Ticket: ${artifacts.ticket ?? "-"}`,
-        "",
-        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-        "",
-        `SUMMARY ${artifacts.summary}`,
-      ].join("\n"),
-    ),
-  );
+  if (typeof sanitizedText !== "string") throw new Error("sanitized text must be text");
+  console.log(sanitizedText);
   console.log(`SUMMARY ${artifacts.summary}`);
 } finally {
   await db.end();

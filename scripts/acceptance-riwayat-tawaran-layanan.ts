@@ -1,9 +1,8 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
-import { API_BASE, APP_ORIGIN, PLATFORM_DB, ROOT_URL } from "./lib/acceptance-env.ts";
+import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 
 type JsonObject = Record<string, unknown>;
@@ -197,8 +196,6 @@ function parseViewBody(value: unknown): ViewBody {
 }
 
 const chromium = await loadChromium();
-const EVIDENCE = `${ROOT_URL}test-results/evidence/riwayat-tawaran-layanan`;
-
 const startedAt = new Date().toISOString();
 const checks: CheckEntry[] = [];
 const artifacts: Artifacts = { startedAt, checks, scenarios: {} };
@@ -303,10 +300,12 @@ async function seedUserMessage(
   content: string,
   ordinal = 0,
 ): Promise<void> {
+  const emptyUuidArray = "'{}'::uuid[]";
+  const citizenMetadata = '\'{"source":"citizen"}\'::jsonb';
   await db.query(
     `insert into public.agent_messages
        (id, conversation_id, ordinal, role, content, status, citations, attachment_ids, metadata)
-     values ($1, $2, $3, 'user', $4, 'committed', '[]'::jsonb, '{}'::uuid[], '{"source":"citizen"}'::jsonb)`,
+     values ($1, $2, $3, 'user', $4, 'committed', '[]'::jsonb, ${emptyUuidArray}, ${citizenMetadata})`,
     [randomUUID(), conversationId, ordinal, content],
   );
 }
@@ -600,8 +599,6 @@ async function userMessageIndex(page: Page, text: string): Promise<number> {
 const browser = await chromium.launch({ headless: true });
 
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
-
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -645,7 +642,6 @@ try {
       pendingTimeAudit.detailOpen && timeFree(pendingTimeAudit),
       pendingTimeAudit,
     );
-    await page.screenshot({ path: `${EVIDENCE}/desktop-1280-before-decision.png`, fullPage: true });
 
     const cardIndexBefore = await cardOrderIndex(page, offer.id);
     const userIndexBefore = await userMessageIndex(page, "Saya ingin mengajukan");
@@ -674,10 +670,6 @@ try {
         (await card.getByRole("button", { name: /Aktifkan|Beralih ke|Tolak/ }).count()) === 0,
       { decisionStatus, state: acceptedRow?.state },
     );
-    await page.screenshot({
-      path: `${EVIDENCE}/desktop-1280-after-approval.png`,
-      fullPage: true,
-    });
 
     const followUp = "Terima kasih, saya sedang menyiapkan berkas.";
     await sendText(page, followUp);
@@ -724,10 +716,6 @@ try {
         cardsInApi: cardsInApi.length,
       },
     );
-    await page.screenshot({
-      path: `${EVIDENCE}/desktop-1280-after-refresh.png`,
-      fullPage: true,
-    });
     await context.close();
   }
 
@@ -812,10 +800,6 @@ try {
       element.scrollIntoView({ block: "start" });
     });
     await page.waitForTimeout(150);
-    await page.screenshot({
-      path: `${EVIDENCE}/mobile-320-before-decision.png`,
-      fullPage: true,
-    });
     await waitForTurn(page, () => card.getByRole("button", { name: "Tolak" }).click());
     await page
       .locator(`[data-testid="review-card"][data-offer-id="${offer.id}"][data-state="rejected"]`)
@@ -837,10 +821,6 @@ try {
         timeAudit: rejectedTimeAudit,
       },
     );
-    await page.screenshot({
-      path: `${EVIDENCE}/mobile-320-after-reject.png`,
-      fullPage: true,
-    });
     await context.close();
   }
 
@@ -891,10 +871,6 @@ try {
         (await page.getByTestId("active-service").innerText()).includes("Permohonan Informasi"),
       { active: session?.active_skill_name, version: session?.activation_version },
     );
-    await page.screenshot({
-      path: `${EVIDENCE}/desktop-1280-reject-switch.png`,
-      fullPage: true,
-    });
     await context.close();
   }
 
@@ -942,10 +918,6 @@ try {
         timeFree(pendingReloadAudit),
       { cardCount, cardAfterReload, followAfterReload, timeAudit: pendingReloadAudit },
     );
-    await page.screenshot({
-      path: `${EVIDENCE}/desktop-1280-pending-follow-up-refresh.png`,
-      fullPage: true,
-    });
     await context.close();
   }
 
@@ -1055,10 +1027,6 @@ try {
           .getByRole("button", { name: /Lihat detail/ })
           .count()) === 1,
     );
-    await page.screenshot({
-      path: `${EVIDENCE}/desktop-1280-final-states.png`,
-      fullPage: true,
-    });
     await context.close();
   }
 
@@ -1132,10 +1100,6 @@ try {
         session.active_skill_id === permohonan.id,
       { postsA, finalA, finalB, acceptedCount, activationVersion: session?.activation_version },
     );
-    await pageA.screenshot({
-      path: `${EVIDENCE}/desktop-1280-two-tabs-synced.png`,
-      fullPage: true,
-    });
     await contextA.close();
     await contextB.close();
   }
@@ -1267,10 +1231,6 @@ try {
         timeAudit: expiredAudit,
       },
     );
-    await page.screenshot({
-      path: `${EVIDENCE}/desktop-1280-simulated-expiry.png`,
-      fullPage: true,
-    });
     await context.close();
   }
 
@@ -1299,12 +1259,10 @@ try {
   artifacts.finishedAt = new Date().toISOString();
   artifacts.passed = true;
   artifacts.pageErrors = artifacts.pageErrors ?? [];
-  writeFileSync(
-    `${EVIDENCE}/browser-acceptance.json`,
+  console.log(
     sanitizeText(`${JSON.stringify(JSON.parse(sanitize(JSON.stringify(artifacts))), null, 2)}\n`),
   );
-  writeFileSync(
-    `${EVIDENCE}/browser-acceptance.txt`,
+  console.log(
     sanitizeText(
       [
         "Riwayat kartu tawaran layanan Gov-Agent",
@@ -1331,10 +1289,7 @@ try {
   artifacts.error = sanitize(
     error instanceof Error ? (error.stack ?? error.message) : String(error),
   );
-  writeFileSync(
-    `${EVIDENCE}/browser-acceptance-failure.json`,
-    sanitizeText(`${JSON.stringify(JSON.parse(sanitize(JSON.stringify(artifacts))), null, 2)}\n`),
-  );
+  console.error(sanitizeText(sanitize(JSON.stringify(artifacts))));
   console.error(error);
   process.exitCode = 1;
 } finally {

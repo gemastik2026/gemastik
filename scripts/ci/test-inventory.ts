@@ -162,6 +162,8 @@ export interface VitestReport {
   files: VitestFile[];
   tests: VitestTest[];
   summary: VitestSummary;
+  reason?: string | undefined;
+  unhandledErrors?: string[] | undefined;
 }
 
 export interface VitestValidationResult {
@@ -1076,7 +1078,12 @@ export function parseVitestReport(input: unknown, root = process.cwd()): VitestR
     });
   }
   const count = (status: string): number => tests.filter((test) => test.status === status).length;
-  return {
+  const rawErrors = raw["unhandledErrors"];
+  const unhandledErrors = isUnknownArray(rawErrors)
+    ? rawErrors.filter((item): item is string => typeof item === "string")
+    : [];
+  const reason = typeof raw["reason"] === "string" ? raw["reason"] : undefined;
+  const report: VitestReport = {
     success: raw["success"] === true,
     files,
     tests,
@@ -1090,6 +1097,9 @@ export function parseVitestReport(input: unknown, root = process.cwd()): VitestR
       ).length,
     },
   };
+  if (reason !== undefined) report.reason = reason;
+  if (unhandledErrors.length > 0) report.unhandledErrors = unhandledErrors;
+  return report;
 }
 
 function dynamicTitleParts(value: string): string[] {
@@ -1202,6 +1212,12 @@ export function validateVitestReport(
     : [...new Set(entries.map((entry) => entry.file))];
   const violations: string[] = [];
   if (!report.success) violations.push("Laporan Vitest menandai kegagalan");
+  if (report.reason !== undefined && report.reason !== "passed") {
+    violations.push(`Lari Vitest berakhir dengan alasan: ${report.reason}`);
+  }
+  for (const error of report.unhandledErrors ?? []) {
+    violations.push(`Galat tak tertangani Vitest: ${error}`);
+  }
   if (expectedFiles.length === 0) {
     violations.push("Suite wajib kosong: tidak ada file tes pada cakupan");
   }
@@ -1328,7 +1344,7 @@ export function validateVitestReportFile(
   return validateVitestReport(parseVitestReport(content, root), expectedInput, root);
 }
 
-async function main(): Promise<void> {
+function main(): void {
   const [base, candidate] = process.argv.slice(2);
   if (!base || !candidate) {
     console.error("Pemakaian: node scripts/ci/test-inventory.ts <base-sha> <candidate-sha>");
@@ -1337,17 +1353,14 @@ async function main(): Promise<void> {
   const report = compareTestInventory(process.cwd(), base, candidate);
   const summary = formatTestChanges(report);
   process.stdout.write(summary);
-  const summaryFile = process.env["GITHUB_STEP_SUMMARY"];
-  if (summaryFile) {
-    const fs = await import("node:fs");
-    fs.appendFileSync(summaryFile, summary);
-  }
   if (report.hardViolations.length > 0) process.exitCode = 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((error: unknown) => {
+  try {
+    main();
+  } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
-  });
+  }
 }

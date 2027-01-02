@@ -45,6 +45,21 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
+      - name: Periksa riwayat PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::BASE_SHA bukan SHA commit lengkap: $BASE_SHA" >&2
+            exit 2
+          fi
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::HEAD_SHA bukan SHA commit lengkap: $HEAD_SHA" >&2
+            exit 2
+          fi
+          node scripts/ci/check-pr-history.ts "$BASE_SHA" "$HEAD_SHA" --github-summary
       - name: Hitung dampak dengan pemilih yang dipatok
         id: impact
         env:

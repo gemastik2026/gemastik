@@ -2,12 +2,13 @@
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, statSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, mkdirSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const closedChildren = new WeakSet<ChildProcess>();
@@ -530,11 +531,9 @@ try {
       failed: checks.filter((check) => !check.ok).length,
     },
   };
-  mkdirSync(path.join(root, "test-results"), { recursive: true });
-  writeFileSync(
-    path.join(root, "test-results", "instansi-cross-plane.json"),
-    `${JSON.stringify(summary, null, 2)}\n`,
-  );
+  const sanitizedSummary = sanitizeEvidence(`${JSON.stringify(summary, null, 2)}\n`);
+  if (typeof sanitizedSummary !== "string") throw new Error("sanitized summary must be text");
+  console.log(sanitizedSummary.trimEnd());
   console.log(
     `SUMMARY ${String(summary.summary.passed)} passed, ${String(summary.summary.failed)} failed`,
   );

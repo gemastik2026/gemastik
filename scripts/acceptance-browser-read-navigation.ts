@@ -1,14 +1,11 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Browser, BrowserContext, FrameLocator, Page } from "playwright";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, PPID_MCP_BASE, env } from "./lib/acceptance-env.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2`;
 const chromium = await loadChromium();
 
 type CheckEntry = { name: string; ok: boolean; detail: unknown; at: string };
@@ -216,7 +213,6 @@ await platformDb.connect();
 const startedAt = new Date().toISOString();
 let statusConversationId: string | null = null;
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const tickets = await seedTickets();
   const ticket = tickets[0];
   if (!ticket) throw new Error("ticket missing");
@@ -279,10 +275,6 @@ try {
           pagerBefore,
           pagerAfter: await frame.locator(".pager").innerText(),
         });
-        await statusChat.page.screenshot({
-          path: `${EVIDENCE}/09-status-page2-${viewport.name}.png`,
-          fullPage: true,
-        });
 
         await statusChat.page.reload({ waitUntil: "networkidle", timeout: 60_000 });
         await statusChat.page.waitForTimeout(1_000);
@@ -336,10 +328,9 @@ try {
       failed: checks.filter((check) => !check.ok).length,
     },
   };
-  writeFileSync(
-    `${EVIDENCE}/09-read-navigation.json`,
-    sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`),
-  );
+  const sanitized = sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`);
+  if (typeof sanitized !== "string") throw new Error("sanitized evidence must be text");
+  console.log(sanitized.trimEnd());
   console.log(
     `SUMMARY ${String(evidence.summary.passed)} passed, ${String(evidence.summary.failed)} failed`,
   );

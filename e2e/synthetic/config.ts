@@ -14,8 +14,8 @@ export interface HarnessConfig {
   dpmptspMcpUrl: string;
   mockAiUrl: string;
   controlledPageUrl: string;
+  workDir: string;
   stateFile: string;
-  reportDir: string;
   database: {
     host: string;
     port: number;
@@ -78,8 +78,8 @@ export function loadConfig(): HarnessConfig {
     dpmptspMcpUrl: required("E2E_DPMPTSP_MCP_URL").replace(/\/+$/, ""),
     mockAiUrl: optional("E2E_MOCK_AI_URL", ""),
     controlledPageUrl: required("E2E_CONTROLLED_PAGE_URL"),
+    workDir: required("E2E_WORK_DIR"),
     stateFile: required("E2E_STATE_FILE"),
-    reportDir: required("E2E_REPORT_DIR"),
     database: {
       host: optional("E2E_DB_HOST", "127.0.0.1"),
       port: integer("E2E_DB_PORT"),

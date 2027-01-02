@@ -1,14 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDataSource } from "../src/database/data-source";
 import { ensureFirstAdmin } from "../src/bootstrap/bootstrap-admin";
 
-const DATABASE_FILE = join(__dirname, ".database-url");
-const UPLOAD_ROOT = join(tmpdir(), "ppid-api-tests");
+const DATABASE_FILE_NAME = ".database-url";
 
 type DockerResult = {
   status: number;
@@ -19,8 +18,7 @@ type DockerResult = {
 
 type SetupResources = {
   container: string | null;
-  databaseFileCreated: boolean;
-  uploadRootCreated: boolean;
+  stateDir: string | null;
 };
 
 function errorMessage(error: unknown): string {
@@ -193,18 +191,10 @@ function cleanupResources(resources: SetupResources): void {
       reportCleanupFailure(cleanupDockerError(container, result));
     }
   }
-  if (resources.databaseFileCreated) {
+  if (resources.stateDir) {
     try {
-      rmSync(DATABASE_FILE, { force: true });
-      resources.databaseFileCreated = false;
-    } catch (error) {
-      reportCleanupFailure(error);
-    }
-  }
-  if (resources.uploadRootCreated) {
-    try {
-      rmSync(UPLOAD_ROOT, { recursive: true, force: true });
-      resources.uploadRootCreated = false;
+      rmSync(resources.stateDir, { recursive: true, force: true });
+      resources.stateDir = null;
     } catch (error) {
       reportCleanupFailure(error);
     }
@@ -214,8 +204,7 @@ function cleanupResources(resources: SetupResources): void {
 export default async function setup(): Promise<() => void> {
   const resources: SetupResources = {
     container: null,
-    databaseFileCreated: false,
-    uploadRootCreated: false,
+    stateDir: null,
   };
 
   try {
@@ -260,14 +249,12 @@ export default async function setup(): Promise<() => void> {
       await waitForPostgres(container);
     }
 
+    const stateDir = mkdtempSync(join(tmpdir(), "ppid-api-test-state-"));
+    resources.stateDir = stateDir;
+    const databaseFile = join(stateDir, DATABASE_FILE_NAME);
     process.env["DATABASE_URL"] = databaseUrl;
-    resources.databaseFileCreated = true;
-    writeFileSync(DATABASE_FILE, databaseUrl, { encoding: "utf8" });
-    resources.uploadRootCreated = true;
-    mkdirSync(UPLOAD_ROOT, { recursive: true });
-    if (existsSync(join(UPLOAD_ROOT, "applications"))) {
-      rmSync(join(UPLOAD_ROOT, "applications"), { recursive: true, force: true });
-    }
+    process.env["PPID_TEST_DATABASE_FILE"] = databaseFile;
+    writeFileSync(databaseFile, databaseUrl, { encoding: "utf8", mode: 0o600 });
 
     const dataSource = await initializeDataSourceWithRetry().catch((error: unknown) => {
       throw setupError("Unable to connect to", resources.container, error);

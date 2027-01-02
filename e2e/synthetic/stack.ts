@@ -258,12 +258,6 @@ function composeArgs(envFile: string, overrideFile: string, projectName: string)
 }
 
 export async function startLocalStack(options: LocalStackOptions): Promise<LocalStack> {
-  const root = repoRoot();
-  const tempDir = mkdtempSync(path.join(os.tmpdir(), "gemastik-e2e-synthetic-"));
-  const envFile = path.join(tempDir, "synthetic.env");
-  const overrideFile = path.join(tempDir, "compose.override.yml");
-  const stateFile = path.join(tempDir, "state.json");
-  const reportDir = path.join(root, "test-results", "e2e-synthetic", options.runId);
   const projectName = `e2e-synthetic-${options.runId}`;
   const network = `${projectName}-net`;
   const volumePrefix = `${projectName}-vol`;
@@ -316,6 +310,11 @@ export async function startLocalStack(options: LocalStackOptions): Promise<Local
     );
     docker(["compose", "-f", "compose.yml", "--env-file", ".env.example", "build"], process.env);
   }
+
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "gemastik-e2e-synthetic-"));
+  const envFile = path.join(tempDir, "synthetic.env");
+  const overrideFile = path.join(tempDir, "compose.override.yml");
+  const stateFile = path.join(tempDir, "state.json");
 
   const platformAdminPassword = `Adm-${hex(18)}!`;
   const ppidAdminPassword = `Ppid-${hex(18)}!`;
@@ -453,8 +452,6 @@ export async function startLocalStack(options: LocalStackOptions): Promise<Local
     "dpmptsp-api": dpmptspApiPort,
     "dpmptsp-mcp-server": dpmptspMcpPort,
   };
-  writeEnvFile(envFile, env);
-  writeOverride(overrideFile, { images, network, volumes, ports });
   const compose = composeArgs(envFile, overrideFile, projectName);
   const fullEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
 
@@ -514,6 +511,8 @@ export async function startLocalStack(options: LocalStackOptions): Promise<Local
   };
 
   try {
+    writeEnvFile(envFile, env);
+    writeOverride(overrideFile, { images, network, volumes, ports });
     const config = docker([...compose, "config", "--quiet"], fullEnv, true);
     if (config.status !== 0) {
       throw new Error(`Konfigurasi Compose sintetis tidak valid: ${config.stderr.slice(-2000)}`);
@@ -563,7 +562,6 @@ export async function startLocalStack(options: LocalStackOptions): Promise<Local
     E2E_MOCK_AI_URL: options.mockAiUrl,
     E2E_CONTROLLED_PAGE_URL: `http://controlled.synthetic.test/berita-${options.runId}`,
     E2E_STATE_FILE: stateFile,
-    E2E_REPORT_DIR: reportDir,
     E2E_DB_HOST: "127.0.0.1",
     E2E_DB_PORT: String(dbPort),
     E2E_DB_USER: postgresUser,

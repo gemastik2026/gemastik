@@ -17,12 +17,19 @@ import {
   buildComposeImageOverrideYaml,
   buildInspectionEnvironment,
   buildE2eEnvironment,
+  parseE2eResultOutput,
   prepareTrustedMirrorDependencies,
   validateStagingComposeConfig,
   validateSuiteExecutionContext,
   validateTrustedControllerLayout,
   verifyE2eReport,
 } from "../scripts/staging-suite.ts";
+import {
+  RUN_RESULT_MARKER,
+  assertRequiredE2eCases,
+  parsePlaywrightReporterPayload,
+  sanitizeReportText,
+} from "../../../e2e/synthetic/report.ts";
 import { verifyRunEvidence } from "../scripts/verify-run-evidence.ts";
 import {
   CORRELATION,
@@ -71,12 +78,6 @@ function e2eReport(overrides: Partial<E2eReport> = {}): E2eReport {
     tests: e2eTests,
     ...overrides,
   };
-}
-
-function writeReport(dir: string, report: E2eReport): string {
-  const file = join(dir, "report.json");
-  writeFileSync(file, JSON.stringify(report));
-  return file;
 }
 
 function suiteEnv(overrides: Record<string, string> = {}): Record<string, string> {
@@ -245,10 +246,12 @@ void test("suite menggunakan berkas pengendali tepercaya dan Docker rootless", (
       "scripts/ci/trivy-policy.ts",
       "scripts/ci/strict.ts",
       "scripts/ci/run-ai-plane.ts",
+      "scripts/ci/patch-playwright-test.ts",
       "scripts/ephemeral-staging/cache.ts",
       "scripts/ephemeral-staging/oci-build-cache.ts",
       "scripts/ephemeral-staging/util.ts",
       "e2e/synthetic/run.ts",
+      "e2e/synthetic/report.ts",
       "systems/ai-plane/release/verify-runtime-models.py",
       "infra/ephemeral-staging/config/required-staging-checks.json",
       "infra/ephemeral-staging/scripts/staging-suite.ts",
@@ -310,46 +313,67 @@ void test("suite menggunakan berkas pengendali tepercaya dan Docker rootless", (
   }
 });
 
+void test("protokol hasil reporter E2E menolak nol tes, ganda, dan rahasia tersanitasi", () => {
+  const payload = {
+    harness: "playwright-reporter",
+    status: "passed",
+    tests: [{ title: "platform: admin MCP discovery", status: "passed", durationMs: 10 }],
+    errors: [],
+  };
+  const parsed = parsePlaywrightReporterPayload([JSON.stringify(payload)]);
+  assert.equal(parsed.tests.length, 1);
+  assert.throws(() => parsePlaywrightReporterPayload([]), /tidak ditemukan/);
+  assert.throws(
+    () => parsePlaywrightReporterPayload([JSON.stringify(payload), JSON.stringify(payload)]),
+    /ganda/,
+  );
+  assert.throws(
+    () => parsePlaywrightReporterPayload([JSON.stringify({ ...payload, tests: [] })]),
+    /nol tes/,
+  );
+  assert.throws(() => {
+    assertRequiredE2eCases(parsed.tests);
+  }, /wajib tidak ditemukan/);
+  const output = `ringkasan\n${RUN_RESULT_MARKER}${JSON.stringify(e2eReport())}\n`;
+  const result = parseE2eResultOutput(output);
+  assert.ok(typeof result === "object" && result !== null);
+  assert.doesNotThrow(() => {
+    assertRequiredE2eCases(e2eTests);
+  });
+  assert.throws(() => parseE2eResultOutput("tanpa marker\n"), /tidak ditemukan/);
+  assert.throws(() => parseE2eResultOutput(output + RUN_RESULT_MARKER + "{}\n"), /ganda/);
+  const sanitized = sanitizeReportText(
+    "password=rahasia-sekali Authorization: Bearer abc.def token=xyz",
+    { maxLength: 200 },
+  );
+  assert.equal(sanitized.includes("rahasia-sekali"), false);
+  assert.equal(sanitized.includes("abc.def"), false);
+  assert.equal(sanitized.includes("xyz"), false);
+});
+
 void test("verifyE2eReport mengikat identitas external E2E ke run_id-run_attempt", () => {
-  const dir = tempDir("gemastik-e2e-");
-  try {
-    const requiredChecks = requiredChecksConfig().requiredChecks;
-    const valid = verifyE2eReport(writeReport(dir, e2eReport()), requiredChecks, SHA_B, "100-2");
-    assert.deepEqual(
-      valid.map((entry) => entry.name),
-      [
-        "platform-admin-mcp-discovery-publish",
-        "ppid-chat-request-officer-status",
-        "dukcapil-form-submit-status-attachment",
-        "dpmptsp-form-submit-status-attachment",
-        "knowledge-pdf-mineru-lightrag-chat-gpu",
-        "firecrawl-controlled-page-knowledge",
-        "access-denied-cross-tenant-no-production-mutation",
-      ],
-    );
-    assert.throws(
-      () =>
-        verifyE2eReport(
-          writeReport(dir, e2eReport({ runId: "100-1" })),
-          requiredChecks,
-          SHA_B,
-          "100-2",
-        ),
-      /Bukti E2E layanan nyata tidak cocok dengan kandidat dan run key/,
-    );
-    assert.throws(
-      () =>
-        verifyE2eReport(
-          writeReport(dir, e2eReport({ runId: "100" })),
-          requiredChecks,
-          SHA_B,
-          "100-2",
-        ),
-      /Bukti E2E layanan nyata tidak cocok dengan kandidat dan run key/,
-    );
-  } finally {
-    cleanupDir(dir);
-  }
+  const requiredChecks = requiredChecksConfig().requiredChecks;
+  const valid = verifyE2eReport(e2eReport(), requiredChecks, SHA_B, "100-2");
+  assert.deepEqual(
+    valid.map((entry) => entry.name),
+    [
+      "platform-admin-mcp-discovery-publish",
+      "ppid-chat-request-officer-status",
+      "dukcapil-form-submit-status-attachment",
+      "dpmptsp-form-submit-status-attachment",
+      "knowledge-pdf-mineru-lightrag-chat-gpu",
+      "firecrawl-controlled-page-knowledge",
+      "access-denied-cross-tenant-no-production-mutation",
+    ],
+  );
+  assert.throws(
+    () => verifyE2eReport(e2eReport({ runId: "100-1" }), requiredChecks, SHA_B, "100-2"),
+    /Bukti E2E layanan nyata tidak cocok dengan kandidat dan run key/,
+  );
+  assert.throws(
+    () => verifyE2eReport(e2eReport({ runId: "100" }), requiredChecks, SHA_B, "100-2"),
+    /Bukti E2E layanan nyata tidak cocok dengan kandidat dan run key/,
+  );
 });
 
 void test("override image mengikat service hasil build tanpa build ulang", () => {
@@ -369,8 +393,9 @@ void test("override image mengikat service hasil build tanpa build ulang", () =>
   );
 });
 
-void test("environment E2E eksternal diturunkan dari runtime.env dan path per run", () => {
+void test("environment E2E eksternal diturunkan dari runtime.env dan direktori kerja sementara", () => {
   const runRoot = tempDir("gemastik-suite-e2e-");
+  const workDir = tempDir("gemastik-suite-e2e-work-");
   try {
     const runtimeEnv: Record<string, string> = {
       PLATFORM_WEB_PORT: "13000",
@@ -403,14 +428,17 @@ void test("environment E2E eksternal diturunkan dari runtime.env dan path per ru
       DPMPTSP_INTEGRATION_TOKEN: "integrasi-dpmptsp",
       DPMPTSP_MCP_ACCESS_TOKEN: "mcp-dpmptsp",
     };
+    const legacyReportDir = join(runRoot, "legacy-report");
     const env = buildE2eEnvironment({
       baseEnv: {
         E2E_CONTROLLED_PAGE_URL: "http://controlled.synthetic.test/berita-100-2",
         E2E_MOCK_AI_URL: "http://127.0.0.1:9999",
+        E2E_REPORT_DIR: legacyReportDir,
       },
       runtimeEnv,
       runRoot,
       runKey: "100-2",
+      workDir,
       imageTags: { "ppid-mcp-server": "gemastik-ci-ppid-mcp:100-2-abc" },
     });
     assert.equal(env["E2E_SYNTHETIC_EXTERNAL"], "1");
@@ -424,12 +452,16 @@ void test("environment E2E eksternal diturunkan dari runtime.env dan path per ru
     assert.equal(env["E2E_DPMPTSP_INTEGRATION_TOKEN"], "integrasi-dpmptsp");
     assert.equal(env["E2E_IMAGE_PPID_MCP_SERVER"], "gemastik-ci-ppid-mcp:100-2-abc");
     assert.equal(env["STAGING_OLLAMA_TAGS_URL"], "http://127.0.0.1:11434/api/tags");
-    assert.ok(env["E2E_STATE_FILE"]?.startsWith(runRoot));
-    assert.ok(env["E2E_REPORT_DIR"]?.startsWith(runRoot));
+    assert.equal(env["E2E_WORK_DIR"], workDir);
+    assert.equal(env["E2E_STATE_FILE"], join(workDir, "state.json"));
+    assert.equal(env["E2E_REPORT_DIR"], undefined);
     assert.equal(env["E2E_MOCK_AI_URL"], undefined);
+    assert.equal(existsSync(join(runRoot, "evidence", "e2e")), false);
+    assert.equal(existsSync(legacyReportDir), false);
     assert.ok((env["E2E_INSTITUTION_ADMIN_PASSWORD"] ?? "").length > 0);
   } finally {
     cleanupDir(runRoot);
+    cleanupDir(workDir);
   }
 });
 
@@ -771,32 +803,42 @@ void test("target build dan seluruh pemeriksaan staging tetap wajib", () => {
     assert.throws(
       () =>
         verifyE2eReport(
-          writeReport(
-            dir,
-            e2eReport({ tests: e2eTests.filter((entry) => !entry.title.startsWith("Firecrawl:")) }),
-          ),
+          e2eReport({ tests: e2eTests.filter((entry) => !entry.title.startsWith("Firecrawl:")) }),
           requiredChecks,
           SHA_B,
           "100-2",
         ),
       /Test E2E wajib tidak ditemukan: firecrawl-controlled-page-knowledge/,
     );
+    for (const failureStatus of ["failed", "timedOut", "interrupted"]) {
+      assert.throws(
+        () =>
+          verifyE2eReport(
+            e2eReport({
+              tests: e2eTests.map((entry, index) =>
+                index === 0 ? { ...entry, status: failureStatus } : entry,
+              ),
+            }),
+            requiredChecks,
+            SHA_B,
+            "100-2",
+          ),
+        /Test E2E tidak lulus/,
+      );
+    }
+    assert.throws(
+      () => verifyE2eReport(e2eReport({ tests: [] }), requiredChecks, SHA_B, "100-2"),
+      /Daftar test E2E kosong/,
+    );
     assert.throws(
       () =>
         verifyE2eReport(
-          writeReport(
-            dir,
-            e2eReport({
-              tests: e2eTests.map((entry, index) =>
-                index === 0 ? { ...entry, status: "failed" } : entry,
-              ),
-            }),
-          ),
+          e2eReport({ cleanup: { verified: false } }),
           requiredChecks,
           SHA_B,
           "100-2",
         ),
-      /Test E2E tidak lulus/,
+      /Cleanup E2E tidak terverifikasi/,
     );
     const expected = {
       candidateSha: SHA_B,

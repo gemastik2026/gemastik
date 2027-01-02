@@ -1,12 +1,9 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, env } from "./lib/acceptance-env.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2`;
 const chromium = await loadChromium();
 
 type JsonRecord = Record<string, unknown>;
@@ -259,7 +256,6 @@ let connectionId: string | null = null;
 let conversationId: string | null = null;
 const startedAt = new Date().toISOString();
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   await login();
   await removeExisting();
   const connection = await createConnection();
@@ -357,7 +353,6 @@ try {
       const frame = page.frameLocator("iframe.mcp-app__frame");
       await frame.locator("#status-query").waitFor({ timeout: 30_000 });
       record("Aplikasi baca koneksi baru tampil di panel MCP App", true);
-      await page.screenshot({ path: `${EVIDENCE}/08-new-connection.png`, fullPage: true });
     } finally {
       await context.close();
     }
@@ -365,11 +360,9 @@ try {
     await browser.close();
   }
 } catch (error) {
-  mkdirSync(EVIDENCE, { recursive: true });
-  writeFileSync(
-    `${EVIDENCE}/08-new-connection.json`,
-    sanitizeEvidence(stringifyJson({ startedAt, checks, error: String(error) }, null, 2) + "\n"),
-  );
+  const failureJson = stringifyJson({ startedAt, checks, error: String(error) }, null, 2);
+  const failure = sanitizeEvidence(`${failureJson}\n`);
+  if (typeof failure === "string") console.error(failure.trimEnd());
   throw error;
 } finally {
   try {
@@ -403,10 +396,9 @@ const evidence = {
     failed: checks.filter((check) => !check.ok).length,
   },
 };
-writeFileSync(
-  `${EVIDENCE}/08-new-connection.json`,
-  sanitizeEvidence(stringifyJson(evidence, null, 2) + "\n"),
-);
+const sanitized = sanitizeEvidence(`${stringifyJson(evidence, null, 2)}\n`);
+if (typeof sanitized !== "string") throw new Error("sanitized evidence must be text");
+console.log(sanitized.trimEnd());
 console.log(
   `SUMMARY ${String(evidence.summary.passed)} passed, ${String(evidence.summary.failed)} failed`,
 );
