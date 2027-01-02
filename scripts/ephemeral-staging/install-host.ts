@@ -1112,25 +1112,6 @@ function ensurePrivateDirectories(layout: HostLayout): void {
   }
 }
 
-function isLegacyTrustedQualityCheck(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  return (
-    value["kind"] === "commit_status" &&
-    value["name"] === "trusted-quality-policy" &&
-    value["context"] === "trusted-quality-policy" &&
-    value["creatorId"] === 41898282 &&
-    value["creatorLogin"] === "github-actions[bot]" &&
-    value["workflowPath"] === ".github/workflows/trusted-quality.yml" &&
-    value["targetRunPathPattern"] === "/actions/runs/"
-  );
-}
-
-interface PreparedPreviewContractUpdate {
-  file: string;
-  original: string;
-  next: unknown;
-}
-
 function contractError(error: unknown): string {
   return error instanceof Error ? error.message : "kesalahan tidak diketahui";
 }
@@ -1152,11 +1133,9 @@ function previewContractForValidation(layout: HostLayout, contract: unknown): un
   return { ...contract, proxy: normalizedProxy };
 }
 
-function prepareInstalledPreviewContractUpdate(
-  layout: HostLayout,
-): PreparedPreviewContractUpdate | null {
+function validateInstalledPreviewContract(layout: HostLayout): void {
   const file = path.join(layout.config, "preview-contract.json");
-  if (!existsSync(file)) return null;
+  if (!existsSync(file)) return;
   let original: string;
   try {
     original = readFileSync(file, "utf8");
@@ -1172,38 +1151,11 @@ function prepareInstalledPreviewContractUpdate(
   if (!isRecord(parsed)) {
     throw new Error("Kontrak preview terpasang wajib berupa objek");
   }
-  const requiredChecks = parsed["requiredChecks"];
-  if (!isUnknownArray(requiredChecks)) {
-    throw new Error("Kontrak preview terpasang requiredChecks wajib berupa larik");
-  }
-  const remaining = requiredChecks.filter((entry) => !isLegacyTrustedQualityCheck(entry));
-  if (remaining.length === requiredChecks.length) {
-    try {
-      validatePreviewContract(previewContractForValidation(layout, parsed));
-    } catch (error) {
-      throw new Error(`Kontrak preview terpasang tidak valid: ${contractError(error)}`);
-    }
-    return null;
-  }
-  const next = { ...parsed, requiredChecks: remaining };
   try {
-    validatePreviewContract(previewContractForValidation(layout, next));
+    validatePreviewContract(previewContractForValidation(layout, parsed));
   } catch (error) {
-    throw new Error(
-      `Kontrak preview terpasang tidak valid setelah pembersihan legacy: ${contractError(error)}`,
-    );
+    throw new Error(`Kontrak preview terpasang tidak valid: ${contractError(error)}`);
   }
-  return { file, original, next };
-}
-
-function writePreparedPreviewContract(update: PreparedPreviewContractUpdate): void {
-  atomicWriteJson(update.file, update.next, 0o600);
-  chmodSync(update.file, 0o600);
-}
-
-function restorePreparedPreviewContract(update: PreparedPreviewContractUpdate): void {
-  atomicWriteFile(update.file, update.original, { mode: 0o600 });
-  chmodSync(update.file, 0o600);
 }
 
 function writeConfigsIfMissing(
@@ -1404,9 +1356,6 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
   );
   rmSync(stagingDir, { recursive: true, force: true });
   mkdirSync(stagingDir, { recursive: true, mode: 0o700 });
-  let releaseInstalled = false;
-  let contractUpdate: PreparedPreviewContractUpdate | null = null;
-  let contractWritten: PreparedPreviewContractUpdate | null = null;
   try {
     const libDir = path.join(stagingDir, "lib");
     mkdirSync(libDir, { recursive: true, mode: 0o700 });
@@ -1438,29 +1387,13 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
       },
       0o600,
     );
-    contractUpdate = prepareInstalledPreviewContractUpdate(layout);
+    validateInstalledPreviewContract(layout);
     renameSync(stagingDir, releaseDir);
-    releaseInstalled = true;
-    if (contractUpdate !== null) {
-      contractWritten = contractUpdate;
-      writePreparedPreviewContract(contractUpdate);
-    }
   } catch (error) {
     rmSync(stagingDir, { recursive: true, force: true });
-    if (contractWritten !== null) {
-      restorePreparedPreviewContract(contractWritten);
-    }
-    if (releaseInstalled) rmSync(releaseDir, { recursive: true, force: true });
     throw error;
   }
-  try {
-    activateCurrentLink(layout, releaseDir);
-  } catch (error) {
-    if (contractWritten !== null) {
-      restorePreparedPreviewContract(contractWritten);
-    }
-    throw error;
-  }
+  activateCurrentLink(layout, releaseDir);
   writeConfigsIfMissing(layout, nodeBinary, version, installationId, sourceRoot);
   writeFixedCommands(layout, nodeBinary);
   installSystemdUnits(sourceRoot, layout);

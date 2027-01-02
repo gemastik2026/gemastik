@@ -1,7 +1,4 @@
 rules:
-  dangerous-triggers:
-    ignore:
-      - trusted-quality.yml:3
   self-repository:
     ignore:
       - full-validation.yml:158

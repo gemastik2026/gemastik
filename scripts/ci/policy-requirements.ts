@@ -1120,26 +1120,6 @@ export function verifyWorkflowSafety(workflows: Record<string, string>): string[
       errors.push(`Workflow ${file} wajib memvalidasi checkout trusted M tanpa kode kandidat`);
     }
   }
-  const trusted = workflows[".github/workflows/trusted-quality.yml"];
-  if (trusted) {
-    if (
-      !trusted.includes("TRUSTED_SHA: ${{ github.sha }}") ||
-      !trusted.includes("ref: ${{ github.sha }}")
-    ) {
-      errors.push("Trusted quality wajib menjalankan verifier dari main");
-    }
-    if (trusted.split('.base.ref == "staging"').length - 1 < 2) {
-      errors.push("Trusted quality wajib memvalidasi base PR staging melalui API");
-    }
-    if (!trusted.includes(".base.sha == $base") || !trusted.includes(".head.sha == $candidate")) {
-      errors.push("Trusted quality wajib memvalidasi pasangan SHA PR");
-    }
-    const reread = trusted.indexOf('fresh_json="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"');
-    const status = trusted.indexOf('--method POST "repos/$REPOSITORY/statuses/$CANDIDATE"');
-    if (reread < 0 || status < 0 || reread > status) {
-      errors.push("Trusted quality wajib membaca ulang pasangan SHA sebelum mengirim status");
-    }
-  }
   for (const [file, content] of Object.entries(workflows)) {
     if (
       /^\.github\/workflows\/full-validation\.yml$/.test(file) &&

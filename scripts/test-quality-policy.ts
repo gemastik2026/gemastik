@@ -52,7 +52,6 @@ const repositoryWorkflows = (extra: Record<string, string> = {}): Record<string,
     ".github/workflows/pr.yml",
     ".github/workflows/fast.yml",
     ".github/workflows/security.yml",
-    ".github/workflows/trusted-quality.yml",
   ]) {
     result[file] = source(file);
   }
@@ -178,23 +177,6 @@ assert.ok(
     [securityWorkflow]: source(securityWorkflow).replace(
       "ref: ${{ env.CANDIDATE_REVISION }}",
       "ref: ${{ inputs.candidate_sha }}",
-    ),
-  }).length,
-);
-const trustedWorkflow = ".github/workflows/trusted-quality.yml";
-assert.deepEqual(verifyWorkflowSafety({ [trustedWorkflow]: source(trustedWorkflow) }), []);
-assert.ok(
-  verifyWorkflowSafety({
-    [trustedWorkflow]: source(trustedWorkflow)
-      .split('.base.ref == "staging"')
-      .join('.base.ref == "main"'),
-  }).length,
-);
-assert.ok(
-  verifyWorkflowSafety({
-    [trustedWorkflow]: source(trustedWorkflow).replace(
-      'fresh_json="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"',
-      'fresh_json="{}"',
     ),
   }).length,
 );
@@ -353,11 +335,6 @@ function spawnScript(script: string, ...args: string[]) {
     cwd,
     encoding: "utf8",
   });
-}
-function checkTrusted(base: string, candidate: string, expected: number) {
-  const run = spawnScript("verify-trusted-quality.ts", base, candidate);
-  assert.equal(run.status, expected, `${run.stdout}\n${run.stderr}`);
-  return run;
 }
 function checkPolicy(base: string, candidate: string, expected: number) {
   const run = spawnScript("verify-quality-policy.ts", base, candidate);
@@ -607,86 +584,30 @@ try {
     ) + "\n",
   );
   const tsBase = commit("kandidat TypeScript");
-  checkTrusted(legacyBase, tsBase, 1);
   checkPolicy(legacyBase, tsBase, 0);
   tag(tsBase);
-  checkTrusted(legacyBase, tsBase, 0);
   checkPolicy(legacyBase, tsBase, 0);
   const base = tsBase;
 
   reset(base);
   write("app/src/main.ts", "export const value = 2;\n");
   const clean = commit("ubah source");
-  checkTrusted(base, clean, 0);
   checkPolicy(base, clean, 0);
-
-  reset(base);
-  write("plans/rencana.txt", "rencana lokal\n");
-  write("evidence/bukti.txt", "bukti lokal\n");
-  const historyLeak = commit("tambah plans dan evidence");
-  tag(historyLeak);
-  const historyLeakRun = checkTrusted(base, historyLeak, 1);
-  assert.match(historyLeakRun.stderr, /Riwayat PR memuat plans\/ atau evidence\//);
-  assert.match(historyLeakRun.stderr, /Tulis ulang riwayat \(rewrite history\)/);
-  assert.match(historyLeakRun.stderr, /git push --force-with-lease/);
 
   reset(base);
   write("app/tests/extra.test.ts", 'it("extra", () => { expect(2).toBe(2); });\n');
   const addTest = commit("tambah test");
-  const routineTest = checkTrusted(base, addTest, 0);
-  assert.match(routineTest.stdout, /Butuh tag admin: `false`/);
-  assert.match(routineTest.stdout, /Jumlah tes/);
   checkPolicy(base, addTest, 0);
 
   reset(base);
   write("scripts/fixtures/knowledge/data-baru.json", '{"data":1}\n');
   const addFixture = commit("tambah fixture data");
-  checkTrusted(base, addFixture, 0);
   checkPolicy(base, addFixture, 0);
 
   reset(base);
   write("Dockerfile", 'FROM node:22-alpine\nCMD ["node", "server.js"]\n');
   const docker = commit("tambah Dockerfile");
-  const dockerRun = checkTrusted(base, docker, 0);
-  assert.match(dockerRun.stdout, /Dampak luas/);
   checkPolicy(base, docker, 0);
-
-  reset(base);
-  write(
-    "app/package.json",
-    JSON.stringify({ ...baseAppManifest, dependencies: { "left-pad": "1.3.0" } }, null, 2) + "\n",
-  );
-  const dependency = commit("tambah dependensi");
-  const dependencyRun = checkTrusted(base, dependency, 0);
-  assert.match(dependencyRun.stdout, /Dampak luas/);
-
-  reset(base);
-  write(
-    "package-lock.json",
-    JSON.stringify(
-      {
-        name: "quality-fixture",
-        lockfileVersion: 3,
-        packages: {
-          "": { name: "quality-fixture" },
-          ...lockPackages,
-          "node_modules/left-pad": { version: "1.3.0" },
-        },
-      },
-      null,
-      2,
-    ) + "\n",
-  );
-  const ordinaryLock = commit("lock library biasa");
-  const ordinaryLockRun = checkTrusted(base, ordinaryLock, 0);
-  assert.match(ordinaryLockRun.stdout, /Dampak luas/);
-
-  reset(base);
-  write(".github/workflows/quality.yml", "name: quality\n");
-  const workflow = commit("ubah workflow");
-  checkTrusted(base, workflow, 1);
-  tag(workflow);
-  checkTrusted(base, workflow, 0);
 
   reset(base);
   write(
@@ -697,9 +618,6 @@ try {
     ),
   );
   const config = commit("lemahkan lint");
-  checkTrusted(base, config, 1);
-  tag(config);
-  checkTrusted(base, config, 1);
   checkPolicy(base, config, 1);
 
   reset(base);
@@ -708,9 +626,7 @@ try {
     JSON.stringify({ ...requiredCompilerOptions, strict: false }, null, 2) + "\n",
   );
   const weakTs = commit("lemahkan tsconfig");
-  checkTrusted(base, weakTs, 1);
-  tag(weakTs);
-  checkTrusted(base, weakTs, 1);
+  checkPolicy(base, weakTs, 1);
 
   reset(base);
   write(
@@ -722,9 +638,7 @@ try {
     ) + "\n",
   );
   const weakLint = commit("lemahkan skrip lint");
-  checkTrusted(base, weakLint, 1);
-  tag(weakLint);
-  checkTrusted(base, weakLint, 1);
+  checkPolicy(base, weakLint, 1);
 
   reset(base);
   write(
@@ -736,51 +650,12 @@ try {
     ) + "\n",
   );
   const weakKnip = commit("lemahkan knip");
-  checkTrusted(base, weakKnip, 1);
-  tag(weakKnip);
-  checkTrusted(base, weakKnip, 1);
-
-  reset(base);
-  remove("app/tests/main.test.ts");
-  remove("app/tests/removed.test.ts");
-  const missingSuite = commit("hapus suite tes");
-  checkTrusted(base, missingSuite, 1);
-  tag(missingSuite);
-  checkTrusted(base, missingSuite, 1);
-
-  reset(base);
-  write(
-    "app/tests/main.test.ts",
-    'it("main", () => { expect(1).toBe(1); });\nit.only("only", () => {});\n',
-  );
-  const only = commit("tambah only");
-  checkTrusted(base, only, 1);
-  tag(only);
-  checkTrusted(base, only, 1);
-
-  reset(base);
-  write("app/tests/main.test.ts", 'it.skip("main", () => { expect(1).toBe(1); });\n');
-  const skip = commit("tambah skip");
-  checkTrusted(base, skip, 1);
-  tag(skip);
-  checkTrusted(base, skip, 0);
-
-  reset(base);
-  write(
-    "app/vitest.config.ts",
-    'export default { test: { include: ["tests/**/*.test.ts"], exclude: ["tests/main.test.ts"] } };\n',
-  );
-  const filter = commit("lebarkan filter");
-  checkTrusted(base, filter, 1);
-  tag(filter);
-  checkTrusted(base, filter, 0);
+  checkPolicy(base, weakKnip, 1);
 
   reset(base);
   remove("app/tests/removed.test.ts");
   const deletedTestCandidate = commit("hapus satu tes");
-  checkTrusted(base, deletedTestCandidate, 1);
   tag(deletedTestCandidate);
-  checkTrusted(base, deletedTestCandidate, 0);
   checkPolicy(base, deletedTestCandidate, 0);
 
   reset(base);
@@ -801,15 +676,11 @@ try {
     ) + "\n",
   );
   const weakToolLock = commit("lemahkan resolusi alat");
-  checkTrusted(base, weakToolLock, 1);
-  tag(weakToolLock);
-  checkTrusted(base, weakToolLock, 1);
   checkPolicy(base, weakToolLock, 1);
 
   reset(base);
   renameSync(join(cwd, "app/src/main.ts"), join(cwd, "app/src/renamed.ts"));
   const renamed = commit("rename source lintas berkas");
-  checkTrusted(base, renamed, 0);
   checkPolicy(base, renamed, 0);
 
   reset(base);
@@ -827,9 +698,6 @@ try {
     ) + "\n",
   );
   const removedScript = commit("hapus skrip lint SQL");
-  checkTrusted(base, removedScript, 1);
-  tag(removedScript);
-  checkTrusted(base, removedScript, 1);
   checkPolicy(base, removedScript, 1);
 
   reset(base);
@@ -841,17 +709,11 @@ try {
     ),
   );
   const weakTsConfig = commit("lemahkan lint TypeScript");
-  checkTrusted(base, weakTsConfig, 1);
-  tag(weakTsConfig);
-  checkTrusted(base, weakTsConfig, 1);
   checkPolicy(base, weakTsConfig, 1);
 
   reset(base);
   remove("app/eslint.config.ts");
   const removedConfig = commit("hapus konfigurasi ESLint");
-  checkTrusted(base, removedConfig, 1);
-  tag(removedConfig);
-  checkTrusted(base, removedConfig, 1);
   const removedConfigPolicy = checkPolicy(base, removedConfig, 1);
   assert.match(removedConfigPolicy.stderr, /Konfigurasi ESLint dihapus/);
 
