@@ -12,6 +12,10 @@ import {
 } from "./lib/contracts.ts";
 import { publicRulesets } from "./public-rulesets.ts";
 
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 const SCOPES = ["main", "staging"] as const;
 type Scope = (typeof SCOPES)[number];
 const MODES = ["plan", "apply", "verify"] as const;
@@ -162,7 +166,7 @@ function requireApiRecord(value: unknown, label: string): Record<string, unknown
 }
 
 function requireStringArray(value: unknown, label: string): string[] {
-  if (!Array.isArray(value)) {
+  if (!isUnknownArray(value)) {
     reject(1, `Respons GitHub tidak valid: ${label} wajib larik`);
   }
   return value.map((entry) => {
@@ -182,7 +186,7 @@ export function stableStringify(value: unknown): string {
     if (!Number.isFinite(value)) reject(1, "Nilai numerik tidak valid pada JSON kanonik");
     return JSON.stringify(value);
   }
-  if (Array.isArray(value)) {
+  if (isUnknownArray(value)) {
     return `[${value
       .map((entry) => (entry === undefined ? "null" : stableStringify(entry)))
       .join(",")}]`;
@@ -209,7 +213,7 @@ function normalizeComparisonValue(value: unknown): unknown {
     if (!Number.isFinite(value)) reject(1, "Nilai numerik ruleset tidak valid");
     return value;
   }
-  if (Array.isArray(value)) {
+  if (isUnknownArray(value)) {
     return value
       .map((entry) => normalizeComparisonValue(entry))
       .sort((left, right) => compareStrings(stableStringify(left), stableStringify(right)));
@@ -241,7 +245,7 @@ function normalizeConditions(raw: unknown, label: string): Record<string, unknow
 
 function normalizeBypassActors(raw: unknown, label: string): Array<Record<string, unknown>> {
   if (raw === undefined) return [];
-  if (!Array.isArray(raw)) {
+  if (!isUnknownArray(raw)) {
     reject(1, `Respons GitHub tidak valid: ${label}.bypass_actors wajib larik`);
   }
   const actors = raw.map((entry, index) => {
@@ -268,7 +272,7 @@ function normalizeBypassActors(raw: unknown, label: string): Array<Record<string
 
 function normalizeRules(raw: unknown, label: string): Array<Record<string, unknown>> {
   if (raw === undefined) return [];
-  if (!Array.isArray(raw)) {
+  if (!isUnknownArray(raw)) {
     reject(1, `Respons GitHub tidak valid: ${label}.rules wajib larik`);
   }
   const rules = raw.map((entry, index) => {
@@ -477,7 +481,7 @@ async function listRulesets(options: {
       baseUrl: options.baseUrl,
       path: nextPath,
     });
-    if (!Array.isArray(response.data)) {
+    if (!isUnknownArray(response.data)) {
       reject(1, "Respons daftar ruleset GitHub tidak valid");
     }
     for (const entry of response.data) {
@@ -500,7 +504,7 @@ function rulesetTargetsBranch(detail: Record<string, unknown>, branch: string): 
   if (detail["target"] !== "branch") return false;
   if (!isRecord(detail["conditions"])) return false;
   const refName = detail["conditions"]["ref_name"];
-  if (!isRecord(refName) || !Array.isArray(refName["include"])) return false;
+  if (!isRecord(refName) || !isUnknownArray(refName["include"])) return false;
   return refName["include"].some(
     (entry) =>
       typeof entry === "string" &&
@@ -696,8 +700,8 @@ async function buildPlan(options: {
 
 function normalizeEffectiveRules(data: unknown): EffectiveRules {
   let rawRules: unknown[];
-  if (Array.isArray(data)) rawRules = data;
-  else if (isRecord(data) && Array.isArray(data["rules"])) rawRules = data["rules"];
+  if (isUnknownArray(data)) rawRules = data;
+  else if (isRecord(data) && isUnknownArray(data["rules"])) rawRules = data["rules"];
   else reject(1, "Respons aturan efektif GitHub tidak valid");
 
   const rules: EffectiveRules["rules"] = [];
@@ -711,7 +715,7 @@ function normalizeEffectiveRules(data: unknown): EffectiveRules {
     const strictValue = parameters["strict_required_status_checks_policy"];
     const strict = typeof strictValue === "boolean" ? strictValue : null;
     const checks = parameters["required_status_checks"];
-    if (!Array.isArray(checks)) continue;
+    if (!isUnknownArray(checks)) continue;
     for (const checkEntry of checks) {
       if (!isRecord(checkEntry)) continue;
       const context = checkEntry["context"];
@@ -798,7 +802,7 @@ function buildDisablePayload(live: Record<string, unknown>, name: string): Recor
   const conditions = live["conditions"];
   const bypassActors = live["bypass_actors"] === undefined ? [] : live["bypass_actors"];
   const rules = live["rules"];
-  if (!isRecord(conditions) || !Array.isArray(bypassActors) || !Array.isArray(rules)) {
+  if (!isRecord(conditions) || !isUnknownArray(bypassActors) || !isUnknownArray(rules)) {
     reject(1, `Payload live ruleset legacy ${name} tidak lengkap`);
   }
   return {
