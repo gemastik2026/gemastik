@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -15,7 +16,7 @@ import path from "node:path";
 import test from "node:test";
 import { installHostRelease } from "./install-host.ts";
 import type { InstallHostOptions } from "./install-host.ts";
-import { isRecord } from "./util.ts";
+import { isRecord, isUnknownArray } from "./util.ts";
 
 function installTestRelease(options: InstallHostOptions) {
   return installHostRelease({
@@ -194,6 +195,16 @@ void test("installer menyiapkan rilis nonaktif, direktori privat, konfigurasi us
       readFileSync(path.join(result.layout.config, "preview-contract.json"), "utf8"),
     );
     assert.ok(isRecord(contract));
+    const requiredChecks = contract["requiredChecks"];
+    assert.ok(isUnknownArray(requiredChecks));
+    assert.equal(requiredChecks.length, 1);
+    const prValidation = requiredChecks[0];
+    assert.ok(isRecord(prValidation));
+    assert.equal(prValidation["kind"], "workflow_run");
+    assert.equal(prValidation["name"], "pr-validation");
+    assert.equal(prValidation["workflowPath"], ".github/workflows/pr.yml");
+    assert.equal(prValidation["event"], "pull_request");
+    assert.equal(prValidation["publisherId"], 15368);
     const proxy = contract["proxy"];
     assert.ok(isRecord(proxy));
     assert.equal(proxy["socketPath"], path.join(xdgRuntimeDir, "gemastik", "web.sock"));
@@ -232,6 +243,146 @@ void test("installer menyiapkan rilis nonaktif, direktori privat, konfigurasi us
         }),
       /sudah terpasang/,
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("installer memperbarui kontrak preview terpasang dari entri legacy dan mempertahankan pengaturan lokal", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-contract-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    const xdgRuntimeDir = path.join(root, "run");
+    mkdirSync(home, { recursive: true });
+    const first = installTestRelease({
+      sourceRoot: source,
+      version: "v1",
+      home,
+      xdgRuntimeDir,
+    });
+    const contractFile = path.join(first.layout.config, "preview-contract.json");
+    const raw = JSON.parse(readFileSync(contractFile, "utf8")) as unknown;
+    assert.ok(isRecord(raw));
+    const checksRaw = raw["requiredChecks"];
+    assert.ok(isUnknownArray(checksRaw));
+    const legacyTrustedCheck = {
+      kind: "commit_status",
+      name: "trusted-quality-policy",
+      context: "trusted-quality-policy",
+      creatorId: 41898282,
+      creatorLogin: "github-actions[bot]",
+      workflowPath: ".github/workflows/trusted-quality.yml",
+      targetRunPathPattern: "/actions/runs/",
+    };
+    const legacyContract = {
+      ...raw,
+      githubPollIntervalMs: 123456,
+      buildTimeoutMs: 2800000,
+      requiredChecks: [...checksRaw, legacyTrustedCheck],
+    };
+    writeFileSync(contractFile, `${JSON.stringify(legacyContract, null, 2)}\n`, "utf8");
+    if (process.platform !== "win32") chmodSync(contractFile, 0o644);
+    const second = installTestRelease({
+      sourceRoot: source,
+      version: "v2",
+      home,
+      xdgRuntimeDir,
+    });
+    assert.equal(realpathSync(second.currentLink), realpathSync(second.releaseDir));
+    const updated = JSON.parse(readFileSync(contractFile, "utf8")) as unknown;
+    assert.ok(isRecord(updated));
+    const updatedChecks = updated["requiredChecks"];
+    assert.ok(isUnknownArray(updatedChecks));
+    assert.equal(updatedChecks.length, 1);
+    const prValidation = updatedChecks[0];
+    assert.ok(isRecord(prValidation));
+    assert.equal(prValidation["name"], "pr-validation");
+    assert.equal(updated["githubPollIntervalMs"], 123456);
+    assert.equal(updated["buildTimeoutMs"], 2800000);
+    if (process.platform !== "win32") {
+      assert.equal(statSync(contractFile).mode & 0o777, 0o600);
+    }
+    installTestRelease({
+      sourceRoot: source,
+      version: "v3",
+      home,
+      xdgRuntimeDir,
+    });
+    const afterThird = JSON.parse(readFileSync(contractFile, "utf8")) as unknown;
+    assert.ok(isRecord(afterThird));
+    const afterThirdChecks = afterThird["requiredChecks"];
+    assert.ok(isUnknownArray(afterThirdChecks));
+    assert.equal(afterThirdChecks.length, 1);
+    assert.equal(afterThird["githubPollIntervalMs"], 123456);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("installer menolak kontrak preview rusak sebelum mengganti current", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-contract-broken-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    const xdgRuntimeDir = path.join(root, "run");
+    mkdirSync(home, { recursive: true });
+    const first = installTestRelease({
+      sourceRoot: source,
+      version: "v1",
+      home,
+      xdgRuntimeDir,
+    });
+    const previous = realpathSync(first.currentLink);
+    const contractFile = path.join(first.layout.config, "preview-contract.json");
+    const validContent = readFileSync(contractFile, "utf8");
+    writeFileSync(contractFile, "{rusak", "utf8");
+    assert.throws(
+      () =>
+        installTestRelease({
+          sourceRoot: source,
+          version: "v2",
+          home,
+          xdgRuntimeDir,
+        }),
+      /Kontrak preview terpasang/,
+    );
+    assert.equal(realpathSync(first.currentLink), previous);
+    assert.equal(readFileSync(contractFile, "utf8"), "{rusak");
+    assert.equal(existsSync(path.join(first.layout.releases, "v2")), false);
+
+    const parsed = JSON.parse(validContent) as unknown;
+    assert.ok(isRecord(parsed));
+    const checksRaw = parsed["requiredChecks"];
+    assert.ok(isUnknownArray(checksRaw));
+    const unknownCheck = {
+      kind: "workflow_run",
+      name: "check-lain",
+      runTitlePrefix: "Lain",
+      workflowPath: ".github/workflows/pr.yml",
+      event: "pull_request",
+      publisherId: 15368,
+      publisherLogin: "github-actions[bot]",
+    };
+    writeFileSync(
+      contractFile,
+      `${JSON.stringify({ ...parsed, requiredChecks: [...checksRaw, unknownCheck] }, null, 2)}\n`,
+      "utf8",
+    );
+    const unknownContent = readFileSync(contractFile, "utf8");
+    assert.throws(
+      () =>
+        installTestRelease({
+          sourceRoot: source,
+          version: "v2",
+          home,
+          xdgRuntimeDir,
+        }),
+      /Kontrak preview terpasang/,
+    );
+    assert.equal(realpathSync(first.currentLink), previous);
+    assert.equal(readFileSync(contractFile, "utf8"), unknownContent);
+    assert.equal(existsSync(path.join(first.layout.releases, "v2")), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

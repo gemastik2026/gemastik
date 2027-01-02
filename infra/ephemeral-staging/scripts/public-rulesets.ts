@@ -75,19 +75,13 @@ export function publicRulesets({
         parameters: {
           allowed_merge_methods: ["rebase"],
           dismiss_stale_reviews_on_push: true,
-          require_code_owner_review: true,
+          require_code_owner_review: false,
           require_last_push_approval: false,
           required_approving_review_count: 0,
           required_review_thread_resolution: false,
         },
       },
-      statusChecks(
-        [
-          ["pr-validation", actions],
-          ["trusted-quality-policy", actions],
-        ],
-        true,
-      ),
+      statusChecks([["pr-validation", actions]], true),
     ]),
     ruleset(
       "Penulis main",

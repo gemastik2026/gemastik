@@ -593,15 +593,138 @@ void test("payload desired main tanpa PR rule dan staging memuat status checks s
   assert.ok(isRecord(stagingParameters));
   const stagingChecks = stagingParameters["required_status_checks"];
   assert.ok(isUnknownArray(stagingChecks));
-  assert.deepEqual(stagingChecks, [
-    { context: "pr-validation", integration_id: ACTIONS_APP_ID },
-    { context: "trusted-quality-policy", integration_id: ACTIONS_APP_ID },
-  ]);
+  assert.deepEqual(stagingChecks, [{ context: "pr-validation", integration_id: ACTIONS_APP_ID }]);
   const stagingPullRequest = desiredRule(stagingRuleset, "pull_request");
   assert.ok(stagingPullRequest);
   const stagingPullRequestParameters = stagingPullRequest["parameters"];
   assert.ok(isRecord(stagingPullRequestParameters));
-  assert.equal(stagingPullRequestParameters["require_code_owner_review"], true);
+  assert.equal(stagingPullRequestParameters["require_code_owner_review"], false);
+  assert.equal(stagingPullRequestParameters["allowed_merge_methods"] instanceof Array, true);
+  assert.deepEqual(stagingPullRequestParameters["allowed_merge_methods"], ["rebase"]);
+  assert.equal(stagingParameters["strict_required_status_checks_policy"], true);
+});
+
+void test("normalisasi field server require_extra_approval_for_unattributed_changes tidak menimbulkan drift", async () => {
+  const state = new FakeGithub();
+  const desired = desiredRulesetsForScope("staging", apps());
+  const staging = structuredClone(desired[0]);
+  assert.ok(staging);
+  const rules = staging["rules"];
+  assert.ok(isUnknownArray(rules));
+  let hasExtraField = false;
+  for (const rule of rules) {
+    if (!isRecord(rule) || rule["type"] !== "pull_request") continue;
+    const parameters = rule["parameters"];
+    assert.ok(isRecord(parameters));
+    parameters["require_extra_approval_for_unattributed_changes"] = true;
+    hasExtraField = true;
+  }
+  assert.equal(hasExtraField, true);
+  state.addDesiredRuleset(31102002, staging);
+  const plan = await reconcilePublicRulesets(options(state, { scope: "staging" }));
+  assert.equal(plan.exitCode, 0);
+  assert.equal(plan.output["drift"], false);
+  assert.deepEqual(plan.output["operations"], []);
+  const verified = await reconcilePublicRulesets(
+    options(state, { scope: "staging", mode: "verify" }),
+  );
+  assert.equal(verified.exitCode, 0);
+});
+
+void test("readback staging menolak required check tambahan dan perubah tetap tidak di-disable", async () => {
+  const state = new FakeGithub();
+  state.addRuleset({
+    id: 500001,
+    name: "Legacy staging check",
+    enforcement: "active",
+    branch: "staging",
+    rules: [
+      {
+        type: "required_status_checks",
+        parameters: {
+          strict_required_status_checks_policy: true,
+          do_not_enforce_on_create: false,
+          required_status_checks: [
+            { context: "trusted-quality-policy", integration_id: ACTIONS_APP_ID },
+          ],
+        },
+      },
+    ],
+  });
+  const plan = await reconcilePublicRulesets(options(state, { scope: "staging" }));
+  const digest = String(plan.output["digest"]);
+  await assert.rejects(
+    () =>
+      reconcilePublicRulesets(options(state, { scope: "staging", mode: "apply", confirm: digest })),
+    (error: unknown) =>
+      error instanceof ReconcileError &&
+      error.exitCode === 1 &&
+      /trusted-quality-policy|terlarang/.test(error.message),
+  );
+});
+
+void test("readback staging menolak require_code_owner_review true", async () => {
+  const state = new FakeGithub();
+  state.addRuleset({
+    id: 500002,
+    name: "Legacy staging PR",
+    enforcement: "active",
+    branch: "staging",
+    rules: [
+      {
+        type: "pull_request",
+        parameters: {
+          allowed_merge_methods: ["rebase"],
+          dismiss_stale_reviews_on_push: true,
+          require_code_owner_review: true,
+          require_last_push_approval: false,
+          required_approving_review_count: 0,
+          required_review_thread_resolution: false,
+        },
+      },
+    ],
+  });
+  const plan = await reconcilePublicRulesets(options(state, { scope: "staging" }));
+  const digest = String(plan.output["digest"]);
+  await assert.rejects(
+    () =>
+      reconcilePublicRulesets(options(state, { scope: "staging", mode: "apply", confirm: digest })),
+    (error: unknown) =>
+      error instanceof ReconcileError &&
+      error.exitCode === 1 &&
+      /require_code_owner_review false/.test(error.message),
+  );
+});
+
+void test("readback final main menolak status check legacy pr-validation atau trusted-quality-policy aktif kembali", async () => {
+  for (const forbiddenContext of ["trusted-quality-policy", "pr-validation"] as const) {
+    const state = driftState();
+    state.addRuleset({
+      id: 500003,
+      name: "Legacy main check",
+      enforcement: "active",
+      branch: "main",
+      rules: [
+        {
+          type: "required_status_checks",
+          parameters: {
+            strict_required_status_checks_policy: true,
+            do_not_enforce_on_create: false,
+            required_status_checks: [{ context: forbiddenContext, integration_id: ACTIONS_APP_ID }],
+          },
+        },
+      ],
+    });
+    const plan = await reconcilePublicRulesets(options(state));
+    const digest = String(plan.output["digest"]);
+    await assert.rejects(
+      () => reconcilePublicRulesets(options(state, { mode: "apply", confirm: digest })),
+      (error: unknown) =>
+        error instanceof ReconcileError &&
+        error.exitCode === 1 &&
+        error.message.includes(`legacy ${forbiddenContext}`),
+    );
+  }
 });
 
 void test("CLI menolak token kosong dan argumen tak dikenal dengan exit 2 tanpa request", async () => {

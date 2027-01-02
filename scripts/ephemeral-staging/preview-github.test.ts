@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadPreviewContract } from "./preview-contract.ts";
-import type { RepositoryPermission } from "./preview-contract.ts";
+import type { PreviewContract, RepositoryPermission } from "./preview-contract.ts";
 import {
   authorizePreviewCommand,
   commandPermissionRequirement,
@@ -30,6 +30,20 @@ const CONTRACT = loadPreviewContract(
     new URL("../../infra/ephemeral-staging/config/preview-contract.json", import.meta.url),
   ),
 );
+const COMMIT_STATUS_CONTRACT: PreviewContract = {
+  ...CONTRACT,
+  requiredChecks: [
+    {
+      kind: "commit_status",
+      name: "trusted-quality-policy",
+      context: "trusted-quality-policy",
+      creatorId: 41898282,
+      creatorLogin: "github-actions[bot]",
+      workflowPath: ".github/workflows/trusted-quality.yml",
+      targetRunPathPattern: "/actions/runs/",
+    },
+  ],
+};
 const REPO = "gemastik2026/gemastik";
 const REPO_ID = 1279226035;
 const SHA_A = "a".repeat(40);
@@ -621,7 +635,7 @@ void test("verifikasi commit status trusted-quality-policy mengikat penerbit, SH
     description: "lolos",
     updatedAt: "2026-01-01T00:00:00Z",
   };
-  const valid = verifyCommitStatusValidation(CONTRACT, baseStatus, expected);
+  const valid = verifyCommitStatusValidation(COMMIT_STATUS_CONTRACT, baseStatus, expected);
   assert.equal(valid.ok, true);
   assert.equal(valid.outcome.check.name, "trusted-quality-policy");
   assert.equal(valid.outcome.passed, true);
@@ -650,14 +664,18 @@ void test("verifikasi commit status trusted-quality-policy mengikat penerbit, SH
     },
   ];
   for (const status of rejected) {
-    assert.equal(verifyCommitStatusValidation(CONTRACT, status, expected).ok, false);
+    assert.equal(verifyCommitStatusValidation(COMMIT_STATUS_CONTRACT, status, expected).ok, false);
   }
   assert.equal(
-    verifyCommitStatusValidation(CONTRACT, { ...baseStatus, state: "pending" }, expected).ok,
+    verifyCommitStatusValidation(
+      COMMIT_STATUS_CONTRACT,
+      { ...baseStatus, state: "pending" },
+      expected,
+    ).ok,
     false,
   );
   const failed = verifyCommitStatusValidation(
-    CONTRACT,
+    COMMIT_STATUS_CONTRACT,
     { ...baseStatus, state: "failure" },
     expected,
   );
@@ -666,8 +684,12 @@ void test("verifikasi commit status trusted-quality-policy mengikat penerbit, SH
   assert.match(failed.outcome.failureReason ?? "", /failure/);
 });
 
-void test("dua workflow sukses diperlukan sebelum kandidat siap dan kegagalan mempertahankan preview aktif", async () => {
+void test("satu validasi pr-validation sukses diperlukan sebelum kandidat siap dan kegagalan mempertahankan preview aktif", async () => {
   await withContext(async ({ queue, api, deps, clock }) => {
+    assert.deepEqual(
+      CONTRACT.requiredChecks.map((check) => [check.kind, check.name]),
+      [["workflow_run", "pr-validation"]],
+    );
     queue.subscribePreview({
       repositoryId: REPO_ID,
       repository: REPO,
@@ -685,38 +707,6 @@ void test("dua workflow sukses diperlukan sebelum kandidat siap dan kegagalan me
     });
     const first = await sendWebhook(deps, "workflow_run", "wf-1", workflowPayload());
     assert.equal(first.status, 202);
-    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
-    const statusVerification = verifyCommitStatusValidation(
-      CONTRACT,
-      {
-        context: "trusted-quality-policy",
-        state: "success",
-        sha: SHA_A,
-        creatorId: 41898282,
-        creatorLogin: "github-actions[bot]",
-        targetUrl: `https://github.com/${REPO}/actions/runs/777?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
-        description: "lolos",
-        updatedAt: "2026-01-01T00:00:00Z",
-      },
-      {
-        repositoryId: REPO_ID,
-        repository: REPO,
-        prNumber: 142,
-        headSha: SHA_A,
-        baseSha: BASE,
-      },
-    );
-    assert.equal(statusVerification.ok, true);
-    queue.recordValidationCheck({
-      repositoryId: REPO_ID,
-      prNumber: 142,
-      headSha: SHA_A,
-      checkName: statusVerification.outcome.check.name,
-      passed: statusVerification.outcome.passed,
-      runUrl: statusVerification.outcome.runUrl,
-      requiredChecks: CONTRACT.requiredChecks.map((entry) => entry.name),
-      now: clock.value,
-    });
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "ci_passed");
     clock.value = new Date(clock.value.getTime() + 1000);
     queue.recordPush({
@@ -1216,7 +1206,7 @@ void test("API GitHub fetch membaca daftar commit status dengan paginasi dan cre
       new Response(
         JSON.stringify([
           {
-            context: "trusted-quality-policy",
+            context: "check-status-uji",
             state: "success",
             creator: { id: 41898282, login: "github-actions[bot]" },
             target_url: `https://github.com/${REPO}/actions/runs/555?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
@@ -1241,7 +1231,7 @@ void test("API GitHub fetch membaca daftar commit status dengan paginasi dan cre
   assert.equal(statuses.length, 1);
   const firstStatus = statuses[0];
   assert.ok(firstStatus);
-  assert.equal(firstStatus.context, "trusted-quality-policy");
+  assert.equal(firstStatus.context, "check-status-uji");
   assert.equal(firstStatus.creatorId, 41898282);
   assert.equal(firstStatus.creatorLogin, "github-actions[bot]");
   assert.match(firstStatus.targetUrl ?? "", /\/actions\/runs\/555/);

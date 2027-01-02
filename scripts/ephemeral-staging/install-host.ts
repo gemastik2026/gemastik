@@ -24,6 +24,7 @@ import {
 } from "../../infra/ephemeral-staging/scripts/staging-suite.ts";
 import { verifyPlaywrightTestPatch } from "../ci/patch-playwright-test.ts";
 import { resolveHostLayout } from "./host-layout.ts";
+import { validatePreviewContract } from "./preview-contract.ts";
 import { loadPreviewEgressAllowlist } from "./preview-egress.ts";
 import type { HostLayout } from "./host-layout.ts";
 import {
@@ -907,15 +908,6 @@ export function previewConfigTemplates(
             publisherId: 15368,
             publisherLogin: "github-actions[bot]",
           },
-          {
-            kind: "commit_status",
-            name: "trusted-quality-policy",
-            context: "trusted-quality-policy",
-            creatorId: 41898282,
-            creatorLogin: "github-actions[bot]",
-            workflowPath: ".github/workflows/trusted-quality.yml",
-            targetRunPathPattern: "/actions/runs/",
-          },
         ],
         permissions: { manage: ["write", "maintain", "admin"], maintain: ["maintain", "admin"] },
         sessionTtlMs: 7200000,
@@ -1120,6 +1112,100 @@ function ensurePrivateDirectories(layout: HostLayout): void {
   }
 }
 
+function isLegacyTrustedQualityCheck(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    value["kind"] === "commit_status" &&
+    value["name"] === "trusted-quality-policy" &&
+    value["context"] === "trusted-quality-policy" &&
+    value["creatorId"] === 41898282 &&
+    value["creatorLogin"] === "github-actions[bot]" &&
+    value["workflowPath"] === ".github/workflows/trusted-quality.yml" &&
+    value["targetRunPathPattern"] === "/actions/runs/"
+  );
+}
+
+interface PreparedPreviewContractUpdate {
+  file: string;
+  original: string;
+  next: unknown;
+}
+
+function contractError(error: unknown): string {
+  return error instanceof Error ? error.message : "kesalahan tidak diketahui";
+}
+
+function previewContractForValidation(layout: HostLayout, contract: unknown): unknown {
+  if (!isRecord(contract)) return contract;
+  const proxy = contract["proxy"];
+  if (!isRecord(proxy)) return contract;
+  const normalizedProxy: Record<string, unknown> = { ...proxy };
+  if (normalizedProxy["socketPath"] === layout.runtimeSocket) {
+    normalizedProxy["socketPath"] = "/run/user/1004/gemastik/web.sock";
+  }
+  if (normalizedProxy["tlsCertFile"] === path.join(layout.secrets.tls, "preview.crt")) {
+    normalizedProxy["tlsCertFile"] = "/home/gemastik/.gemastik/secrets/tls/preview.crt";
+  }
+  if (normalizedProxy["tlsKeyFile"] === path.join(layout.secrets.tls, "preview.key")) {
+    normalizedProxy["tlsKeyFile"] = "/home/gemastik/.gemastik/secrets/tls/preview.key";
+  }
+  return { ...contract, proxy: normalizedProxy };
+}
+
+function prepareInstalledPreviewContractUpdate(
+  layout: HostLayout,
+): PreparedPreviewContractUpdate | null {
+  const file = path.join(layout.config, "preview-contract.json");
+  if (!existsSync(file)) return null;
+  let original: string;
+  try {
+    original = readFileSync(file, "utf8");
+  } catch {
+    throw new Error("Kontrak preview terpasang tidak dapat dibaca");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(original.replace(/^\uFEFF/, "")) as unknown;
+  } catch {
+    throw new Error("Kontrak preview terpasang bukan JSON valid");
+  }
+  if (!isRecord(parsed)) {
+    throw new Error("Kontrak preview terpasang wajib berupa objek");
+  }
+  const requiredChecks = parsed["requiredChecks"];
+  if (!isUnknownArray(requiredChecks)) {
+    throw new Error("Kontrak preview terpasang requiredChecks wajib berupa larik");
+  }
+  const remaining = requiredChecks.filter((entry) => !isLegacyTrustedQualityCheck(entry));
+  if (remaining.length === requiredChecks.length) {
+    try {
+      validatePreviewContract(previewContractForValidation(layout, parsed));
+    } catch (error) {
+      throw new Error(`Kontrak preview terpasang tidak valid: ${contractError(error)}`);
+    }
+    return null;
+  }
+  const next = { ...parsed, requiredChecks: remaining };
+  try {
+    validatePreviewContract(previewContractForValidation(layout, next));
+  } catch (error) {
+    throw new Error(
+      `Kontrak preview terpasang tidak valid setelah pembersihan legacy: ${contractError(error)}`,
+    );
+  }
+  return { file, original, next };
+}
+
+function writePreparedPreviewContract(update: PreparedPreviewContractUpdate): void {
+  atomicWriteJson(update.file, update.next, 0o600);
+  chmodSync(update.file, 0o600);
+}
+
+function restorePreparedPreviewContract(update: PreparedPreviewContractUpdate): void {
+  atomicWriteFile(update.file, update.original, { mode: 0o600 });
+  chmodSync(update.file, 0o600);
+}
+
 function writeConfigsIfMissing(
   layout: HostLayout,
   nodeBinary: string,
@@ -1318,6 +1404,9 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
   );
   rmSync(stagingDir, { recursive: true, force: true });
   mkdirSync(stagingDir, { recursive: true, mode: 0o700 });
+  let releaseInstalled = false;
+  let contractUpdate: PreparedPreviewContractUpdate | null = null;
+  let contractWritten = false;
   try {
     const libDir = path.join(stagingDir, "lib");
     mkdirSync(libDir, { recursive: true, mode: 0o700 });
@@ -1349,12 +1438,29 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
       },
       0o600,
     );
+    contractUpdate = prepareInstalledPreviewContractUpdate(layout);
     renameSync(stagingDir, releaseDir);
+    releaseInstalled = true;
+    if (contractUpdate !== null) {
+      writePreparedPreviewContract(contractUpdate);
+      contractWritten = true;
+    }
   } catch (error) {
     rmSync(stagingDir, { recursive: true, force: true });
+    if (contractWritten && contractUpdate !== null) {
+      restorePreparedPreviewContract(contractUpdate);
+    }
+    if (releaseInstalled) rmSync(releaseDir, { recursive: true, force: true });
     throw error;
   }
-  activateCurrentLink(layout, releaseDir);
+  try {
+    activateCurrentLink(layout, releaseDir);
+  } catch (error) {
+    if (contractWritten && contractUpdate !== null) {
+      restorePreparedPreviewContract(contractUpdate);
+    }
+    throw error;
+  }
   writeConfigsIfMissing(layout, nodeBinary, version, installationId, sourceRoot);
   writeFixedCommands(layout, nodeBinary);
   installSystemdUnits(sourceRoot, layout);

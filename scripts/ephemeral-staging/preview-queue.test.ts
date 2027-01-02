@@ -93,6 +93,10 @@ void test("kontrak preview memuat batas sesi, hostname, dan profil isolasi yang 
   assert.equal(CONTRACT.vmProfile.allowHostDockerSocket, false);
   assert.equal(CONTRACT.vmProfile.allowWritableSharedCache, false);
   assert.equal(CONTRACT.isolatedRequirements.disableFixturesMocksTestRunners, true);
+  assert.deepEqual(
+    CONTRACT.requiredChecks.map((check) => [check.kind, check.name]),
+    [["workflow_run", "pr-validation"]],
+  );
   const parsed: unknown = JSON.parse(readFileSync(CONTRACT_FILE, "utf8"));
   assert.ok(isRecord(parsed));
   const raw = parsed;
@@ -166,9 +170,10 @@ void test("langganan preview idempoten untuk label dan komentar serta tidak dupl
   });
 });
 
-void test("validasi dua workflow wajib sukses untuk SHA yang sama sebelum kandidat siap", () => {
+void test("agregasi multi-check sintetis tetap menunggu semua check untuk SHA yang sama", () => {
   withQueue((queue) => {
     subscribe(queue, 142);
+    const requiredChecks = ["pr-validation", "check-tambahan"];
     const now = new Date("2026-01-01T00:01:00Z");
     queue.recordValidationCheck({
       repositoryId: REPO_ID,
@@ -176,7 +181,7 @@ void test("validasi dua workflow wajib sukses untuk SHA yang sama sebelum kandid
       headSha: SHA_A,
       checkName: "pr-validation",
       passed: true,
-      requiredChecks: CONTRACT.requiredChecks.map((entry) => entry.name),
+      requiredChecks,
       now,
     });
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
@@ -184,9 +189,9 @@ void test("validasi dua workflow wajib sukses untuk SHA yang sama sebelum kandid
       repositoryId: REPO_ID,
       prNumber: 142,
       headSha: SHA_A,
-      checkName: "trusted-quality-policy",
+      checkName: "check-tambahan",
       passed: true,
-      requiredChecks: CONTRACT.requiredChecks.map((entry) => entry.name),
+      requiredChecks,
       now: new Date(now.getTime() + 1000),
     });
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "ci_passed");
@@ -200,7 +205,7 @@ void test("validasi dua workflow wajib sukses untuk SHA yang sama sebelum kandid
       headSha: SHA_B,
       checkName: "pr-validation",
       passed: true,
-      requiredChecks: CONTRACT.requiredChecks.map((entry) => entry.name),
+      requiredChecks,
       now,
     });
     assert.equal(queue.getSubscription(REPO_ID, 142)?.headSha, SHA_A);
