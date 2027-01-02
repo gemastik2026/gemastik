@@ -1406,7 +1406,7 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
   mkdirSync(stagingDir, { recursive: true, mode: 0o700 });
   let releaseInstalled = false;
   let contractUpdate: PreparedPreviewContractUpdate | null = null;
-  let contractWritten = false;
+  let contractWritten: PreparedPreviewContractUpdate | null = null;
   try {
     const libDir = path.join(stagingDir, "lib");
     mkdirSync(libDir, { recursive: true, mode: 0o700 });
@@ -1443,12 +1443,12 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     releaseInstalled = true;
     if (contractUpdate !== null) {
       writePreparedPreviewContract(contractUpdate);
-      contractWritten = true;
+      contractWritten = contractUpdate;
     }
   } catch (error) {
     rmSync(stagingDir, { recursive: true, force: true });
-    if (contractWritten && contractUpdate !== null) {
-      restorePreparedPreviewContract(contractUpdate);
+    if (contractWritten !== null) {
+      restorePreparedPreviewContract(contractWritten);
     }
     if (releaseInstalled) rmSync(releaseDir, { recursive: true, force: true });
     throw error;
@@ -1456,8 +1456,8 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
   try {
     activateCurrentLink(layout, releaseDir);
   } catch (error) {
-    if (contractWritten && contractUpdate !== null) {
-      restorePreparedPreviewContract(contractUpdate);
+    if (contractWritten !== null) {
+      restorePreparedPreviewContract(contractWritten);
     }
     throw error;
   }
