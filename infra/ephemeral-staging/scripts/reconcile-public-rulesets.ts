@@ -292,6 +292,21 @@ function normalizeRules(raw: unknown, label: string): Array<Record<string, unkno
     ) {
       delete normalizedParameters["require_extra_approval_for_unattributed_changes"];
     }
+    if (type === "pull_request") {
+      const reviewers = normalizedParameters["required_reviewers"];
+      if (Array.isArray(reviewers) && reviewers.length === 0) {
+        delete normalizedParameters["required_reviewers"];
+      }
+      const dismissal = normalizedParameters["dismissal_restriction"];
+      if (
+        isRecord(dismissal) &&
+        dismissal["enabled"] === false &&
+        Array.isArray(dismissal["allowed_actors"]) &&
+        dismissal["allowed_actors"].length === 0
+      ) {
+        delete normalizedParameters["dismissal_restriction"];
+      }
+    }
     if (Object.keys(normalizedParameters).length === 0) return { type };
     return { type, parameters: normalizedParameters };
   });
