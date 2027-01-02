@@ -7,6 +7,7 @@ import test from "node:test";
 import { z } from "zod";
 import { analyzeImpact, formatSummary, WORKSPACE_IDS } from "./ci/impact.ts";
 import { evaluateFastGuard, findOpenPullRequest } from "./ci/open-pr.ts";
+import { verifyRequiredJobs } from "./ci/verify-required-jobs.ts";
 
 const baseWorkspaces = [
   "packages/mcp-apps",
@@ -841,4 +842,79 @@ void test("Suite integrasi dan live dipisahkan", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+void test("Pemeriksa riwayat berjalan di changes sebelum dampak memakai SHA event asli", () => {
+  const pr = readFileSync(path.join(import.meta.dirname, "../.github/workflows/pr.yml"), "utf8");
+  const changesStart = pr.indexOf("  changes:\n");
+  const policyConfigStart = pr.indexOf("  policy-config:\n");
+  assert.ok(changesStart >= 0 && policyConfigStart > changesStart);
+  const changesJob = pr.slice(changesStart, policyConfigStart);
+  assert.ok(
+    changesJob.includes(
+      "if: (github.event.action != 'edited' || github.event.changes.base != null)",
+    ),
+  );
+  const checkoutFetchesAll = changesJob.indexOf("fetch-depth: 0");
+  const setupNode = changesJob.indexOf(
+    "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+  );
+  const checkerStepStart = changesJob.indexOf("- name: Periksa riwayat PR");
+  const checkerRun = changesJob.indexOf("node scripts/ci/check-pr-history.ts");
+  const impactStepStart = changesJob.indexOf("- name: Hitung dampak dengan pemilih yang dipatok");
+  const impactId = changesJob.indexOf("id: impact");
+  assert.ok(checkoutFetchesAll >= 0 && checkoutFetchesAll < checkerRun);
+  assert.ok(setupNode >= 0 && setupNode < checkerRun);
+  assert.ok(checkerStepStart >= 0 && checkerStepStart < checkerRun);
+  assert.ok(impactStepStart > checkerRun && impactId > checkerRun);
+  const checkerBlock = changesJob.slice(checkerStepStart, impactStepStart);
+  assert.ok(checkerBlock.includes("BASE_SHA: ${{ github.event.pull_request.base.sha }}"));
+  assert.ok(checkerBlock.includes("HEAD_SHA: ${{ github.event.pull_request.head.sha }}"));
+  assert.ok(checkerBlock.includes("^[0-9a-f]{40}$"));
+  assert.ok(
+    checkerBlock.includes(
+      'node scripts/ci/check-pr-history.ts "$BASE_SHA" "$HEAD_SHA" --github-summary',
+    ),
+  );
+  assert.equal(checkerBlock.includes(".merge_commit_sha"), false);
+  assert.equal(checkerBlock.includes("github.sha"), false);
+  const prTrigger = pr.slice(0, pr.indexOf("concurrency:"));
+  for (const activity of ["opened", "synchronize", "reopened", "edited"]) {
+    assert.ok(prTrigger.includes(`      - ${activity}\n`), activity);
+  }
+});
+
+void test("Kegagalan changes menggagalkan pr-validation ketika seleksi tidak tersedia", () => {
+  const pr = readFileSync(path.join(import.meta.dirname, "../.github/workflows/pr.yml"), "utf8");
+  const validationStart = pr.indexOf("  pr-validation:\n");
+  assert.ok(validationStart >= 0);
+  const validation = pr.slice(validationStart);
+  assert.ok(validation.includes("    if: always()\n"));
+  assert.ok(validation.includes("      - changes\n"));
+  const verifyStart = validation.indexOf("- name: Cocokkan hasil pekerjaan wajib");
+  assert.ok(verifyStart >= 0);
+  const verifyBlock = validation.slice(verifyStart);
+  assert.ok(
+    verifyBlock.includes(
+      "if: github.event.action != 'edited' || github.event.changes.base != null",
+    ),
+  );
+  assert.ok(verifyBlock.includes("NEEDS_JSON: ${{ toJSON(needs) }}"));
+  assert.ok(verifyBlock.includes("SELECTION_JSON: ${{ needs.changes.outputs.selection }}"));
+  assert.ok(verifyBlock.includes("node scripts/ci/verify-required-jobs.ts --require-security"));
+  assert.ok(validation.includes("github.event.pull_request.base.ref == 'main'"));
+
+  const failed = verifyRequiredJobs({
+    selection: null,
+    needs: {
+      security: { result: "success" },
+      changes: { result: "failure" },
+      policy: { result: "skipped" },
+    },
+    mode: "pr",
+    requireSecurity: true,
+  });
+  assert.equal(failed.ok, false);
+  assert.ok(failed.errors.some((error) => error.includes("changes berstatus failure")));
+  assert.ok(failed.errors.some((error) => error.includes("Seleksi dampak tidak tersedia")));
 });

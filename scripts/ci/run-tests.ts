@@ -1,14 +1,10 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import {
-  collectSuiteTests,
-  collectTestInventory,
-  validateVitestReportFile,
-} from "./test-inventory.ts";
+import { collectSuiteTests, collectTestInventory, validateVitestReport } from "./test-inventory.ts";
+import { vitestConsolePayloadViolations } from "./vitest-console-reporter.ts";
+import { runVitestStreaming, sanitizeDiagnosticLine } from "./vitest-stream.ts";
 
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 const root = process.cwd();
@@ -42,35 +38,6 @@ interface ParsedOptions {
 interface PackageInfo {
   name: string;
   scripts: Record<string, unknown>;
-}
-
-interface RunSummary {
-  label: string;
-  durationMs: number;
-  testFiles: number;
-  tests: number;
-  skipped: number;
-  duplicates: number;
-  status: "passed" | "failed";
-}
-
-function outputText(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function statusText(value: unknown): string {
-  if (value === undefined || value === null) return "unknown";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
-    return String(value);
-  }
-  return "unknown";
-}
-
-function failureCode(status: unknown, error: unknown): string {
-  if (status !== undefined && status !== null) return statusText(status);
-  if (error instanceof Error) return statusText(error.message);
-  return statusText(error);
 }
 
 function npmInvocation(args: string[]): { command: string; args: string[] } {
@@ -142,26 +109,7 @@ function suiteScript(suite: string, kind: Kind): string {
   return kind === "unit" ? "test:unit" : "test:integration";
 }
 
-function writeGitHubSummary(kind: string, summaries: RunSummary[]): void {
-  const summaryFile = process.env["GITHUB_STEP_SUMMARY"];
-  if (!summaryFile) return;
-  const lines = [
-    `## Tes ${kind}`,
-    "",
-    "| Pekerjaan | Status | Waktu | File | Tes lulus | Terlewat | Duplikat |",
-    "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
-    ...summaries.map(
-      (summary) =>
-        `| ${summary.label} | ${summary.status} | ${String(summary.durationMs)} ms | ${String(summary.testFiles)} | ${String(summary.tests)} | ${String(summary.skipped)} | ${String(summary.duplicates)} |`,
-    ),
-    "",
-  ];
-  void import("node:fs").then((fs) => {
-    fs.appendFileSync(summaryFile, lines.join("\n"));
-  });
-}
-
-function main(): void {
+async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   const rootManifest = manifest();
   const packages = new Map<string, PackageInfo>();
@@ -212,93 +160,86 @@ function main(): void {
     }
   }
   if (!runs.length) failures.push("Tidak ada suite yang dijalankan");
-  const summaries: RunSummary[] = [];
   const inventory = collectTestInventory(root, "WORKTREE");
-  const tempDir = mkdtempSync(path.join(tmpdir(), "ci-test-report-"));
-  try {
-    let reportIndex = 0;
-    for (const run of runs) {
-      const expected = collectSuiteTests(root, run.workspace, run.script, "WORKTREE", inventory);
-      if (expected.files.length === 0) {
-        failures.push(`Suite wajib kosong: ${run.label} tidak memiliki file tes pada cakupan`);
-        summaries.push({
-          label: run.label,
-          durationMs: 0,
-          testFiles: 0,
-          tests: 0,
-          skipped: 0,
-          duplicates: 0,
-          status: "failed",
-        });
-        continue;
-      }
-      const reportFile = path.join(tempDir, `report-${String(reportIndex)}.json`);
-      reportIndex += 1;
-      const started = Date.now();
-      const pkg = packages.get(run.workspace);
-      if (!pkg) {
-        failures.push(`Workspace tidak dikenal: ${run.workspace}`);
-        continue;
-      }
-      const invocation = npmInvocation([
-        "run",
-        run.script,
-        "--workspace",
-        pkg.name,
-        "--",
-        "--reporter=default",
-        "--reporter=json",
-        `--outputFile=${reportFile}`,
-      ]);
-      const result = spawnSync(invocation.command, invocation.args, {
-        cwd: root,
-        encoding: "utf8",
-        maxBuffer: 128 * 1024 * 1024,
-        env: process.env,
-        shell: false,
-      });
-      const durationMs = Date.now() - started;
-      const output = `${outputText(result.stdout)}\n${outputText(result.stderr)}`;
-      process.stdout.write(output);
-      const validation = validateVitestReportFile(reportFile, expected, root);
-      const passed = result.status === 0 && validation.ok;
-      const summary: RunSummary = {
-        label: run.label,
-        durationMs,
-        testFiles: validation.summary.files > 0 ? validation.summary.files : expected.files.length,
-        tests: validation.summary.passed,
-        skipped: validation.summary.skipped,
-        duplicates: validation.duplicates.length,
-        status: passed ? "passed" : "failed",
-      };
-      summaries.push(summary);
+  const reporterPath = fileURLToPath(new URL("./vitest-console-reporter.ts", import.meta.url));
+  for (const run of runs) {
+    const expected = collectSuiteTests(root, run.workspace, run.script, "WORKTREE", inventory);
+    if (expected.files.length === 0) {
+      failures.push(`Suite wajib kosong: ${run.label} tidak memiliki file tes pada cakupan`);
       console.log(
-        `[ci] ${summary.label}: ${summary.status}, ${String(summary.durationMs)} ms, ${String(summary.testFiles)} file tes, ${String(summary.tests)} tes lulus, ${String(summary.skipped)} terlewat, ${String(summary.duplicates)} duplikat`,
+        `[ci] ${run.label}: failed, 0 ms, 0 file tes, 0 tes lulus, 0 terlewat, 0 duplikat`,
       );
-      if (result.status !== 0) {
-        failures.push(`${run.label} gagal dengan kode ${failureCode(result.status, result.error)}`);
-      }
-      if (!validation.ok) {
-        for (const violation of validation.violations) {
-          failures.push(`${run.label}: ${violation}`);
-        }
+      continue;
+    }
+    const pkg = packages.get(run.workspace);
+    if (!pkg) {
+      failures.push(`Workspace tidak dikenal: ${run.workspace}`);
+      continue;
+    }
+    const rawScript = pkg.scripts[run.script];
+    const scriptText = typeof rawScript === "string" ? rawScript : "";
+    const isWrapper = /test-platform-database\.(?:mjs|ts|js)/.test(scriptText);
+    const extraArgs = isWrapper
+      ? ["--gemastik-vitest-stream-report"]
+      : ["--reporter=default", `--reporter=${reporterPath}`];
+    const invocation = npmInvocation([
+      "run",
+      run.script,
+      "--workspace",
+      pkg.name,
+      "--",
+      ...extraArgs,
+    ]);
+    const started = Date.now();
+    const result = await runVitestStreaming({
+      command: invocation.command,
+      args: invocation.args,
+      cwd: root,
+      env: process.env,
+    });
+    const durationMs = Date.now() - started;
+    const violations: string[] = [
+      ...vitestConsolePayloadViolations(result.payloads, result.parseErrors),
+    ];
+    if (result.spawnError) violations.push(`proses gagal dimulai: ${result.spawnError}`);
+    if (result.timedOut) violations.push("proses melewati batas waktu dan dihentikan");
+    if (result.signal) violations.push(`proses dihentikan oleh sinyal ${result.signal}`);
+    if (result.status !== null && result.status !== 0) {
+      violations.push(`proses gagal dengan kode ${String(result.status)}`);
+    }
+    if (result.status === null && !result.spawnError && !result.signal && !result.timedOut) {
+      violations.push("proses berakhir tanpa kode keluar");
+    }
+    let validation: ReturnType<typeof validateVitestReport> | null = null;
+    if (result.payloads.length === 1) {
+      try {
+        validation = validateVitestReport(result.payloads[0], expected, root);
+        if (!validation.ok) violations.push(...validation.violations);
+      } catch (error) {
+        violations.push(error instanceof Error ? error.message : String(error));
       }
     }
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
+    const passed = violations.length === 0;
+    const testFiles = validation?.summary.files ?? expected.files.length;
+    const tests = validation?.summary.passed ?? 0;
+    const skipped = validation?.summary.skipped ?? 0;
+    const duplicates = validation?.duplicates.length ?? 0;
+    console.log(
+      `[ci] ${run.label}: ${passed ? "passed" : "failed"}, ${String(durationMs)} ms, ${String(testFiles)} file tes, ${String(tests)} tes lulus, ${String(skipped)} terlewat, ${String(duplicates)} duplikat`,
+    );
+    for (const violation of violations) {
+      failures.push(`${run.label}: ${violation}`);
+    }
   }
-  writeGitHubSummary(options.kind, summaries);
   if (failures.length > 0) {
-    for (const failure of failures) console.error(failure);
+    for (const failure of failures) console.error(sanitizeDiagnosticLine(failure));
     process.exitCode = 1;
   }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
-  }
+  });
 }

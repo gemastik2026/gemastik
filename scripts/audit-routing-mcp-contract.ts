@@ -1,17 +1,30 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, ROOT_URL, env } from "./lib/acceptance-env.ts";
 import { stringifyJson } from "./lib/json.ts";
+import { resolveEvidencePath, sanitizeEvidence } from "./lib/evidence.ts";
 
 const APPLY = process.argv.includes("--apply");
-const outputArg = process.argv.find((value) => value.startsWith("--out="));
-const output =
-  outputArg?.slice("--out=".length) ??
-  `${ROOT_URL}test-results/evidence/routing-gov-agent/contract-audit-${new Date()
-    .toISOString()
-    .replace(/[:.]/g, "-")}/audit.json`;
-mkdirSync(output.replace(/[\\/][^\\/]+$/, ""), { recursive: true });
+function outOption(argv: readonly string[]): string | null {
+  let value: string | null = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index];
+    if (argument === undefined) continue;
+    if (argument === "--out") {
+      value = argv[++index] ?? null;
+      if (!value) throw new Error("--out membutuhkan path");
+    } else if (argument.startsWith("--out=")) {
+      value = argument.slice("--out=".length);
+      if (!value) throw new Error("--out membutuhkan path");
+    }
+  }
+  return value;
+}
+const outputValue = outOption(process.argv.slice(2));
+const output = outputValue === null ? null : resolveEvidencePath(ROOT_URL, outputValue, "--out");
+if (output !== null) mkdirSync(dirname(output), { recursive: true });
 
 const TOKEN_BY_PORT: Record<string, string | undefined> = {
   "8001": env["PPID_MCP_ACCESS_TOKEN"],
@@ -238,20 +251,18 @@ const stored = await db.query<StoredRow>(`
    order by c.name, t.operation_class
 `);
 const storedSummary = stored.rows;
-writeFileSync(
-  output,
-  stringifyJson(
-    {
-      auditedAt: new Date().toISOString(),
-      model: env["OLLAMA_MODEL"],
-      apply: APPLY,
-      raw: audits,
-      stored: storedSummary,
-      applied,
-    },
-    null,
-    2,
-  ) + "\n",
-);
-console.log(`AUDIT -> ${output}`);
+const payload = {
+  auditedAt: new Date().toISOString(),
+  model: env["OLLAMA_MODEL"],
+  apply: APPLY,
+  raw: audits,
+  stored: storedSummary,
+  applied,
+};
+const sanitizedText = sanitizeEvidence(`${stringifyJson(payload, null, 2)}\n`);
+if (typeof sanitizedText !== "string") throw new Error("sanitized audit must be text");
+const text = sanitizedText;
+if (output !== null) writeFileSync(output, text);
+console.log(text.trimEnd());
+if (output !== null) console.log(`AUDIT -> ${output}`);
 await db.end();

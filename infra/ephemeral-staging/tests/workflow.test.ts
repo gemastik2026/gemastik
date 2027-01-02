@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isRecord } from "../scripts/lib/contracts.ts";
+import { publicRulesets } from "../scripts/public-rulesets.ts";
 
 interface ScriptLine {
   line: number;
@@ -380,4 +381,37 @@ void test("gate provisioning, API job ID, HMAC finalizer, dan cleanup JIT tetap 
   );
   assert.match(workflows.ephemeral, /if: always\(\) && needs\.provision\.outputs\.run_key != ''/);
   assert.match(workflows.ephemeral, /steps\.cleanup_runner\.outcome == 'success'/);
+});
+
+void test("ruleset staging mewajibkan status pr-validation dan trusted-quality-policy", () => {
+  const actionsAppId = 333;
+  const rulesets = publicRulesets({
+    promotionAppId: 111,
+    publisherAppId: 222,
+    actionsAppId,
+  });
+  const staging = rulesets.find((ruleset) => ruleset.name === "Integritas staging");
+  assert.ok(staging);
+  const statusRule = staging.rules.find((rule) => rule.type === "required_status_checks");
+  assert.ok(statusRule);
+  const parameters = statusRule.parameters;
+  assert.ok(isRecord(parameters));
+  assert.equal(parameters["strict_required_status_checks_policy"], true);
+  const checks = parameters["required_status_checks"];
+  assert.ok(Array.isArray(checks));
+  const parsed = checks.map((entry: unknown) => {
+    assert.ok(isRecord(entry));
+    return { context: entry["context"], integrationId: entry["integration_id"] };
+  });
+  assert.deepEqual(parsed, [
+    { context: "pr-validation", integrationId: actionsAppId },
+    { context: "trusted-quality-policy", integrationId: actionsAppId },
+  ]);
+  const main = rulesets.find((ruleset) => ruleset.name === "Integritas main");
+  assert.ok(main);
+  const mainStatus = main.rules.find((rule) => rule.type === "required_status_checks");
+  assert.ok(mainStatus);
+  const mainParameters = mainStatus.parameters;
+  assert.ok(isRecord(mainParameters));
+  assert.notEqual(mainParameters["required_status_checks"], checks);
 });

@@ -2,9 +2,11 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
 import { z } from "zod";
+import { resolveEvidencePath } from "./lib/evidence.ts";
 import { KnowledgeAccessService } from "../systems/platform/api/src/knowledge/knowledge-access.service";
 import {
   KnowledgeRetrievalService,
@@ -63,10 +65,26 @@ const revisionToFixture = new Map(
     .map((document) => [document.revisionId, document.id]),
 );
 const caseById = new Map(pilot.cases.map((testCase) => [testCase.id, testCase]));
-const OUT = resolve(
-  process.env["BENCH_OUT"] ??
-    "test-results/evidence/knowledge/pilot-2026-12-14-bplusd/controlled-diagnostics.json",
-);
+
+function outArg(argv: readonly string[]): string | null {
+  let value: string | null = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const key = argv[index];
+    if (key === "--out") {
+      value = argv[++index] ?? null;
+      if (!value) throw new Error("--out membutuhkan path");
+    } else if (key?.startsWith("--out=")) {
+      value = key.slice("--out=".length);
+      if (!value) throw new Error("--out membutuhkan path");
+    }
+  }
+  return value;
+}
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const outValue = outArg(process.argv.slice(2));
+if (!outValue) throw new Error("--out <path di dalam evidence/> wajib diberikan");
+const OUT = resolveEvidencePath(ROOT, outValue, "--out");
 
 if (existsSync(OUT)) throw new Error(`Refusing to overwrite ${OUT}`);
 

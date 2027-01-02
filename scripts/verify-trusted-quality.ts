@@ -7,6 +7,7 @@ import {
   hasValidApprovalTag,
   type ApprovalResult,
 } from "./ci/approval.ts";
+import { checkPrHistory, violationAnnotation } from "./ci/check-pr-history.ts";
 import {
   checkTsConfigRequirements,
   compareEslintSourceStatic,
@@ -95,6 +96,16 @@ export function verifyTrustedQuality({
   const approved = approval.requiresTag ? tag.valid : true;
   const errors: string[] = [];
   const review: string[] = [];
+  const history = checkPrHistory({ base: baseCommit, head: candidateCommit, cwd: root });
+  if (history.status === "violations") {
+    const headline = `Riwayat PR memuat plans/ atau evidence/ pada ${String(history.violatingCommits)} commit`;
+    const first = history.findings[0];
+    errors.push(first ? `${headline}: ${violationAnnotation(first)}` : headline);
+  } else if (history.status === "error") {
+    errors.push(
+      `Pemeriksaan riwayat PR gagal pada tahap ${history.stage} (${history.code}): ${history.detail}`,
+    );
+  }
   if (approval.hardViolations.length > 0) errors.push(...approval.hardViolations);
   if (approval.requiresTag && !tag.valid) {
     errors.push(

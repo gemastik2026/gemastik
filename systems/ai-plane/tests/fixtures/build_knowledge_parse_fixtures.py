@@ -1,8 +1,11 @@
 import io
+import os
+import tempfile
 import zipfile
 from pathlib import Path
 
-FIXTURES = Path(__file__).resolve().parent / "generated"
+DEFAULT_FIXTURES = Path(tempfile.gettempdir()) / "ai-plane-generated"
+FIXTURES = Path(os.environ.get("AI_PLANE_GENERATED_FIXTURES", str(DEFAULT_FIXTURES)))
 
 
 def write(name: str, body: bytes) -> Path:

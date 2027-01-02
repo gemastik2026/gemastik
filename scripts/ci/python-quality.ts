@@ -13,9 +13,12 @@ const files = execFileSync("git", ["ls-files", "-coz", "--exclude-standard"], {
 if (!files.length) throw new Error("Inventaris Python kosong");
 
 const checks = new Map<string, [string, ...string[]]>([
-  ["ruff check --ignore-noqa", ["ruff", "check", "--ignore-noqa", "--config", "ruff.toml"]],
-  ["ruff format --check", ["ruff", "format", "--check", "--config", "ruff.toml"]],
-  ["ruff format", ["ruff", "format", "--config", "ruff.toml"]],
+  [
+    "ruff check --ignore-noqa",
+    ["ruff", "check", "--no-cache", "--ignore-noqa", "--config", "ruff.toml"],
+  ],
+  ["ruff format --check", ["ruff", "format", "--no-cache", "--check", "--config", "ruff.toml"]],
+  ["ruff format", ["ruff", "format", "--no-cache", "--config", "ruff.toml"]],
   [
     "ty check",
     [

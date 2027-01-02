@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
-import { sanitizeEvidence } from "./lib/evidence.ts";
+import { resolveEvidencePath, sanitizeEvidence } from "./lib/evidence.ts";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { z } from "zod";
 
@@ -27,13 +28,18 @@ const ORIGIN = process.env["BENCH_ORIGIN"] ?? BASE_URL;
 const PILOT_PATH = resolve(
   args.get("pilot") ?? "scripts/fixtures/knowledge/benchmark-knowledge-pilot.json",
 );
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SERIES_ID =
   args.get("series-id") ??
   `pilot-${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
-const SESSION_DIR = resolve(
-  args.get("session-dir") ?? `test-results/evidence/knowledge/runs/${SERIES_ID}`,
-);
-const FIXTURES_PATH = resolve(args.get("fixtures") ?? `${SESSION_DIR}/fixtures.json`);
+const sessionDirArg = args.get("session-dir");
+if (!sessionDirArg) throw new Error("--session-dir <path di dalam evidence/> is required");
+const SESSION_DIR = resolveEvidencePath(ROOT, sessionDirArg, "--session-dir");
+const fixturesArg = args.get("fixtures");
+const FIXTURES_PATH =
+  fixturesArg === undefined
+    ? resolve(SESSION_DIR, "fixtures.json")
+    : resolveEvidencePath(ROOT, fixturesArg, "--fixtures");
 const REPEATS = Number(args.get("repeats") ?? 3);
 const WARMUP = Number(args.get("warmup") ?? 0);
 const SEED = Number(args.get("seed") ?? 20261214);
@@ -1366,17 +1372,24 @@ async function runFiveSource(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  await mkdir(dirname(SESSION_DIR), { recursive: true });
-  await mkdir(SESSION_DIR, { recursive: true });
+  if (
+    PHASE !== "load" &&
+    PHASE !== "run" &&
+    PHASE !== "empty" &&
+    PHASE !== "loadtest" &&
+    PHASE !== "five-source"
+  ) {
+    throw new Error(`Unknown phase ${PHASE}`);
+  }
   if (PHASE !== "load" && PHASE !== "empty" && !existsSync(FIXTURES_PATH)) {
     throw new Error(`Missing fixture map ${FIXTURES_PATH}; run --phase load first`);
   }
+  await mkdir(SESSION_DIR, { recursive: true });
   if (PHASE === "load") await loadPilot();
   else if (PHASE === "run") await runBenchmark();
   else if (PHASE === "empty") await runEmpty();
   else if (PHASE === "loadtest") await runLoadTest();
-  else if (PHASE === "five-source") await runFiveSource();
-  else throw new Error(`Unknown phase ${PHASE}`);
+  else await runFiveSource();
   if (db) await db.end();
 }
 

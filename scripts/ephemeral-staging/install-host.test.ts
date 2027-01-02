@@ -86,10 +86,12 @@ function createSource(root: string): string {
     "scripts/ci/trivy-policy.ts",
     "scripts/ci/strict.ts",
     "scripts/ci/run-ai-plane.ts",
+    "scripts/ci/patch-playwright-test.ts",
     "scripts/ephemeral-staging/cache.ts",
     "scripts/ephemeral-staging/oci-build-cache.ts",
     "scripts/ephemeral-staging/util.ts",
     "e2e/synthetic/run.ts",
+    "e2e/synthetic/report.ts",
     "systems/ai-plane/release/verify-runtime-models.py",
   ]) {
     const file = path.join(source, relative);
@@ -124,6 +126,21 @@ function createSource(root: string): string {
   writeFileSync(
     path.join(source, "node_modules", "yaml", "dist", "index.js"),
     "module.exports={};\n",
+  );
+  mkdirSync(path.join(source, "node_modules", "playwright", "lib", "runner"), {
+    recursive: true,
+  });
+  writeFileSync(
+    path.join(source, "node_modules", "playwright", "package.json"),
+    JSON.stringify({ name: "playwright", version: "1.66.1" }),
+  );
+  writeFileSync(
+    path.join(source, "node_modules", "playwright", "lib", "runner", "index.js"),
+    "/* gemastik-no-artifacts:last-failed */\n/* gemastik-no-artifacts:last-run */\n",
+  );
+  writeFileSync(
+    path.join(source, "node_modules", "playwright", "lib", "index.js"),
+    "/* gemastik-no-artifacts:snapshot */\n/* gemastik-no-artifacts:error-context */\n",
   );
   return source;
 }
@@ -389,6 +406,32 @@ void test("installer menolak versi dan source tidak aman", () => {
         }),
       /source root/i,
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("installer menolak controller dengan patch Playwright belum terpasang", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-"));
+  try {
+    const source = createSource(root);
+    writeFileSync(
+      path.join(source, "node_modules", "playwright", "lib", "index.js"),
+      "module.exports = {};\n",
+    );
+    const home = path.join(root, "home");
+    mkdirSync(home, { recursive: true });
+    assert.throws(
+      () =>
+        installTestRelease({
+          sourceRoot: source,
+          version: "v1",
+          home,
+          xdgRuntimeDir: path.join(root, "run"),
+        }),
+      /Patch Playwright/,
+    );
+    assert.equal(existsSync(path.join(home, ".gemastik", "releases", "v1")), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

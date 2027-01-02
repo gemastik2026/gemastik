@@ -1,12 +1,29 @@
-import { sanitizeEvidence } from "./lib/evidence.ts";
-import { readFileSync, writeFileSync } from "node:fs";
+import { resolveEvidencePath, sanitizeEvidence } from "./lib/evidence.ts";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { z } from "zod";
 import { API_BASE, APP_ORIGIN } from "./lib/acceptance-env.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 
+function parseOutputDir(argv: readonly string[]): string {
+  let value: string | null = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const key = argv[index];
+    if (key === "--output-dir" || key === "--out") {
+      value = argv[++index] ?? null;
+      if (!value) throw new Error(`${key} membutuhkan path`);
+    } else {
+      throw new Error(`Argumen tidak dikenal: ${String(key)}`);
+    }
+  }
+  if (!value) throw new Error("--output-dir <path di dalam evidence/> wajib diberikan");
+  return value;
+}
+
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const EVIDENCE = resolveEvidencePath(ROOT, parseOutputDir(process.argv.slice(2)), "--output-dir");
+mkdirSync(EVIDENCE, { recursive: true });
 const envEntries: Array<[string, string]> = readFileSync(`${ROOT}.env`, "utf8")
   .split(/\r?\n/)
   .filter((line) => line && !line.startsWith("#") && line.includes("="))
@@ -19,7 +36,6 @@ const chromium = await loadChromium();
 
 const API = API_BASE;
 const ORIGIN = APP_ORIGIN;
-const EVIDENCE = `${ROOT}test-results/evidence/formulir-interaktif-2026-12-12`;
 
 const db = new pg.Client({
   connectionString: `postgres://${String(env["POSTGRES_USER"])}:${String(env["POSTGRES_PASSWORD"])}@127.0.0.1:5432/${String(env["POSTGRES_DB"])}`,

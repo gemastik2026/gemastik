@@ -7,7 +7,7 @@ RUN apt-get update \
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json tsconfig.base.json ./
-COPY scripts/ci/patch-vendor-types.ts scripts/ci/
+COPY scripts/ci/patch-vendor-types.ts scripts/ci/patch-playwright-test.ts scripts/ci/
 COPY systems/platform/api/package.json systems/platform/api/
 
 RUN --mount=type=cache,target=/root/.npm \

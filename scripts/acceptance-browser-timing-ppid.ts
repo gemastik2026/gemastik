@@ -1,7 +1,6 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -31,8 +30,6 @@ function isUnknownArray(value: unknown): value is unknown[] {
 
 type Check = { name: string; ok: boolean; detail: unknown; at: string };
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/ppid-timing-2026-12-13`;
 const chromium = await loadChromium();
 
 const PPID_WEB = process.env["PPID_WEB_BASE"] ?? "http://localhost:5173";
@@ -414,10 +411,6 @@ async function openStatusApp(page: Page, label: string, ticket: string): Promise
   try {
     await frame.locator("#status-query").waitFor({ timeout: 240_000 });
   } catch (error) {
-    await page.screenshot({
-      path: `${EVIDENCE}/status-open-${label.replace(/ /g, "-")}-failed.png`,
-      fullPage: true,
-    });
     console.error(
       "STATUS_DIALOG_TEXT",
       (await page.getByRole("dialog", { name: /gov-agent/i }).innerText()).slice(0, 2000),
@@ -438,7 +431,6 @@ function hasCountAtLeastOne(value: unknown): boolean {
 }
 
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const seeded = await withMcp(async (client) => {
     const completedParent = await seedRequest(client, "completed");
     const completedObjection = await seedObjection(client, completedParent, "completed");
@@ -507,10 +499,6 @@ try {
       await loginAdminUi(desktopPage);
       await assertPerformance(desktopPage, "desktop admin");
       await assertDashboardQueue(desktopPage, "desktop admin");
-      await desktopPage.screenshot({
-        path: `${EVIDENCE}/admin-dashboard-desktop.png`,
-        fullPage: true,
-      });
 
       await startThroughAdminUi(
         desktopPage,
@@ -518,20 +506,12 @@ try {
         activeIds.requestId,
         "desktop admin permohonan",
       );
-      await desktopPage.screenshot({
-        path: `${EVIDENCE}/admin-detail-permohonan-desktop.png`,
-        fullPage: true,
-      });
       await startThroughAdminUi(
         desktopPage,
         "objection",
         activeIds.objectionId,
         "desktop admin keberatan",
       );
-      await desktopPage.screenshot({
-        path: `${EVIDENCE}/admin-detail-keberatan-desktop.png`,
-        fullPage: true,
-      });
       await assertCompletedDetail(desktopPage, "request", completedIds.requestId, "desktop admin");
       await assertCompletedDetail(
         desktopPage,
@@ -554,10 +534,6 @@ try {
       await loginAdminUi(mobilePage);
       await assertPerformance(mobilePage, "mobile admin");
       await assertDashboardQueue(mobilePage, "mobile admin");
-      await mobilePage.screenshot({
-        path: `${EVIDENCE}/admin-dashboard-mobile.png`,
-        fullPage: true,
-      });
       for (const [kind, id, label] of [
         ["request", activeIds.requestId, "mobile admin permohonan"],
         ["objection", activeIds.objectionId, "mobile admin keberatan"],
@@ -574,10 +550,6 @@ try {
             text.includes("waktu penyelesaian") &&
             text.includes("berjalan "),
         );
-        await mobilePage.screenshot({
-          path: `${EVIDENCE}/admin-detail-${kind}-mobile.png`,
-          fullPage: true,
-        });
       }
     } finally {
       await mobile.close();
@@ -617,10 +589,6 @@ try {
           !completedParentText.includes(env["FIRST_ADMIN_USERNAME"] ?? "") &&
             !completedParentText.includes("first_responded_by_user_id"),
         );
-        await page.screenshot({
-          path: `${EVIDENCE}/status-permohonan-selesai-${viewport.name}.png`,
-          fullPage: true,
-        });
 
         const completedObjectionText = await searchStatusApp(frame, seeded.completedObjection);
         record(
@@ -635,10 +603,6 @@ try {
           `status ${viewport.name}: identitas petugas tidak tampil pada keberatan`,
           !completedObjectionText.includes(env["FIRST_ADMIN_USERNAME"] ?? ""),
         );
-        await page.screenshot({
-          path: `${EVIDENCE}/status-keberatan-selesai-${viewport.name}.png`,
-          fullPage: true,
-        });
 
         const activeText = await searchStatusApp(frame, seeded.activeParent);
         record(
@@ -653,10 +617,6 @@ try {
           `status ${viewport.name}: identitas petugas tetap tersembunyi pada tiket aktif`,
           !activeText.includes(env["FIRST_ADMIN_USERNAME"] ?? ""),
         );
-        await page.screenshot({
-          path: `${EVIDENCE}/status-sedang-diproses-${viewport.name}.png`,
-          fullPage: true,
-        });
       } finally {
         await context.close();
       }
@@ -667,12 +627,8 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${String(checks.filter((check) => check.ok).length)}/${String(checks.length)}`;
-  writeFileSync(
-    `${EVIDENCE}/timing-acceptance.json`,
-    sanitizeText(`${stringifyJson(artifacts, null, 2)}\n`),
-  );
-  writeFileSync(
-    `${EVIDENCE}/timing-acceptance.txt`,
+  console.log(sanitizeText(`${stringifyJson(artifacts, null, 2)}\n`).trimEnd());
+  console.log(
     sanitizeText(
       [
         "PPID response/resolution timing browser acceptance",

@@ -1,14 +1,13 @@
-import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, ROOT_URL, env } from "./lib/acceptance-env.ts";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 
 type JsonObject = Record<string, unknown>;
 
 interface CliOptions {
   baseUrl: string;
-  out: string;
   cases: Set<string> | null;
   repeat: number;
   timeoutMs: number;
@@ -188,7 +187,6 @@ function parseViewPayload(value: unknown): ViewData {
 function parseArgs(argv: string[]): CliOptions {
   const options: CliOptions = {
     baseUrl: API_BASE,
-    out: `${ROOT_URL}test-results/evidence/routing-gov-agent/run-${new Date().toISOString().replace(/[:.]/g, "-")}/api.json`,
     cases: null,
     repeat: 1,
     timeoutMs: 300_000,
@@ -201,7 +199,6 @@ function parseArgs(argv: string[]): CliOptions {
     if (value === undefined) throw new Error(`Missing value for ${key}`);
     index += 1;
     if (key === "--base-url") options.baseUrl = value.replace(/\/+$/, "");
-    else if (key === "--out") options.out = value;
     else if (key === "--cases") options.cases = new Set(value.split(",").filter(Boolean));
     else if (key === "--repeat") options.repeat = Math.max(1, Number.parseInt(value, 10) || 1);
     else if (key === "--timeout-ms") options.timeoutMs = Math.max(10_000, Number(value));
@@ -804,10 +801,9 @@ const summary = {
   failed: results.filter((result) => !result.pass).length,
   results,
 };
-mkdirSync(options.out.replace(/[\\/][^\\/]+$/, ""), { recursive: true });
-writeFileSync(options.out, `${JSON.stringify(summary, null, 2)}\n`);
-console.log(
-  `ROUTING MATRIX ${String(summary.passed)}/${String(summary.total)} passed -> ${options.out}`,
-);
+const sanitizedSummary = sanitizeEvidence(`${JSON.stringify(summary, null, 2)}\n`);
+if (typeof sanitizedSummary !== "string") throw new Error("sanitized summary must be text");
+console.log(sanitizedSummary.trimEnd());
+console.log(`ROUTING MATRIX ${String(summary.passed)}/${String(summary.total)} passed`);
 await db.end();
 if (summary.failed > 0) process.exitCode = 1;

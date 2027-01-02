@@ -1,7 +1,6 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Browser, BrowserContext, Page } from "playwright";
@@ -85,8 +84,6 @@ function sanitizeText(value: string): string {
 }
 
 const chromium = await loadChromium();
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2`;
 
 const checks: CheckEntry[] = [];
 function record(name: string, ok: boolean, detail: unknown = null): void {
@@ -262,7 +259,6 @@ await db.connect();
 
 const startedAt = new Date().toISOString();
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const ticket = await createTicket();
   const first = await createConversation();
   const second = await createConversation();
@@ -355,10 +351,6 @@ try {
       await keyboard.page.keyboard.press("Enter");
       await frame.locator(".card").filter({ hasText: ticket }).first().waitFor({ timeout: 20_000 });
       record("Navigasi keyboard: Enter menjalankan pencarian status", true, { ticket });
-      await keyboard.page.screenshot({
-        path: `${EVIDENCE}/10-keyboard-status.png`,
-        fullPage: true,
-      });
     } finally {
       await keyboard.context.close();
     }
@@ -385,10 +377,6 @@ try {
           fallback: await fallback.first().innerText(),
         },
       );
-      await failed.page.screenshot({
-        path: `${EVIDENCE}/10-resource-failure.png`,
-        fullPage: true,
-      });
     } finally {
       await failed.context.close();
     }
@@ -426,10 +414,7 @@ try {
       failed: checks.filter((check) => !check.ok).length,
     },
   };
-  writeFileSync(
-    `${EVIDENCE}/10-resilience.json`,
-    sanitizeText(`${JSON.stringify(evidence, null, 2)}\n`),
-  );
+  console.log(sanitizeText(`${JSON.stringify(evidence, null, 2)}\n`).trimEnd());
   console.log(
     `SUMMARY ${String(evidence.summary.passed)} passed, ${String(evidence.summary.failed)} failed`,
   );

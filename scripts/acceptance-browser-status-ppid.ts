@@ -1,16 +1,13 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const chromium = await loadChromium();
 
 const API = API_BASE;
 const ORIGIN = APP_ORIGIN;
-const EVIDENCE = `${ROOT}test-results/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 
 type CheckEntry = { name: string; ok: boolean; detail: unknown; at: string };
 type Artifacts = {
@@ -115,9 +112,10 @@ async function createConversation(ticketNumber: string): Promise<{
       skill.digest,
     ],
   );
+  const emptyJsonb = "'{}'::jsonb";
   await db.query(
     `insert into public.agent_operations (conversation_id, operation, state, payload, result, service_name, skill_id, skill_revision_id, activation_version)
-     values ($1, 'ppid.create_information_request', 'submitted', '{}'::jsonb, $2::jsonb, 'Permohonan Informasi', $3, $3, 1)`,
+     values ($1, 'ppid.create_information_request', 'submitted', ${emptyJsonb}, $2::jsonb, 'Permohonan Informasi', $3, $3, 1)`,
     [conversation.conversationId, JSON.stringify({ status: "submitted", ticketNumber }), skill.id],
   );
   return {
@@ -164,7 +162,6 @@ async function waitForStatusOffer(page: Page, timeout: number = 240_000): Promis
 }
 
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
     const primary = await createConversation("039/PPID/XII/2026");
@@ -210,7 +207,6 @@ try {
     record("Tiket yang disebut eksplisit dipakai", true, {
       answer: (await explicitAnswer.innerText()).slice(0, 400),
     });
-    await page.screenshot({ path: `${EVIDENCE}/status-ppid.png` });
     artifacts.firstConversation = primary.conversation.conversationId;
     await context.close();
 
@@ -244,23 +240,23 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${String(checks.filter((check) => check.ok).length)}/${String(checks.length)}`;
-  writeFileSync(
-    `${EVIDENCE}/status-acceptance.json`,
-    sanitizeEvidence(JSON.stringify(artifacts, null, 2)),
+  const sanitizedArtifacts = sanitizeEvidence(JSON.stringify(artifacts, null, 2));
+  if (typeof sanitizedArtifacts !== "string") {
+    throw new Error("sanitized artifacts must be text");
+  }
+  console.log(sanitizedArtifacts);
+  const sanitizedText = sanitizeEvidence(
+    [
+      "PPID ticket to Status PPID acceptance",
+      `Conversation: ${artifacts.conversationId ?? "-"}`,
+      "",
+      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+      "",
+      `SUMMARY ${artifacts.summary}`,
+    ].join("\n"),
   );
-  writeFileSync(
-    `${EVIDENCE}/status-acceptance.txt`,
-    sanitizeEvidence(
-      [
-        "PPID ticket to Status PPID acceptance",
-        `Conversation: ${artifacts.conversationId ?? "-"}`,
-        "",
-        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-        "",
-        `SUMMARY ${artifacts.summary}`,
-      ].join("\n"),
-    ),
-  );
+  if (typeof sanitizedText !== "string") throw new Error("sanitized text must be text");
+  console.log(sanitizedText);
   console.log(`SUMMARY ${artifacts.summary}`);
 } finally {
   await db.end();

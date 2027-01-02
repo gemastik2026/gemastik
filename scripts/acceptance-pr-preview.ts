@@ -16,6 +16,7 @@ import type {
   PreviewStopResult,
 } from "./ephemeral-staging/preview-runtime.ts";
 import { releasePreviewSessionLock } from "./ephemeral-staging/preview-runtime.ts";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 
 const CONTRACT_FILE = fileURLToPath(
   new URL("../infra/ephemeral-staging/config/preview-contract.json", import.meta.url),
@@ -185,11 +186,6 @@ async function main(): Promise<void> {
   if (process.env["NODE_ENV"] === "production") {
     throw new Error("Harness acceptance preview tidak boleh dijalankan di production");
   }
-  const outputArgIndex = process.argv.indexOf("--output");
-  const outputPath = outputArgIndex >= 0 ? process.argv[outputArgIndex + 1] : undefined;
-  if (outputPath !== undefined && !path.isAbsolute(outputPath)) {
-    throw new Error("Path laporan acceptance wajib absolut");
-  }
   const scenarios: ScenarioEvidence[] = [];
   scenarios.push(
     await runScenario(
@@ -338,12 +334,9 @@ async function main(): Promise<void> {
     passed: scenarios.every((scenario) => scenario.passed),
     scenarios,
   };
-  const text = `${JSON.stringify(report, null, 2)}\n`;
-  if (outputPath !== undefined) {
-    const fs = await import("node:fs");
-    fs.writeFileSync(outputPath, text, "utf8");
-  }
-  process.stdout.write(text);
+  const sanitized = sanitizeEvidence(`${JSON.stringify(report, null, 2)}\n`);
+  if (typeof sanitized !== "string") throw new Error("sanitized report must be text");
+  process.stdout.write(sanitized);
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

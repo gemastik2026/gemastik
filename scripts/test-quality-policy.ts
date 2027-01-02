@@ -17,6 +17,7 @@ import {
   verifyToolConfigs,
   verifyWorkflowSafety,
 } from "./ci/policy-requirements.ts";
+import { classifyChange } from "./quality-protected-paths.ts";
 import { readFileSync } from "node:fs";
 
 const actualRoot = join(import.meta.dirname, "..");
@@ -218,6 +219,17 @@ assert.ok(
       .replace("ty check", "true"),
   }).length,
 );
+
+const protectedHistory = classifyChange({
+  root: actualRoot,
+  base: "0".repeat(40),
+  candidate: "1".repeat(40),
+  files: [{ status: "A", file: "scripts/ci/check-pr-history.ts" }],
+});
+assert.deepEqual(protectedHistory.ciControlFiles, ["scripts/ci/check-pr-history.ts"]);
+assert.equal(protectedHistory.requiresTag, true);
+assert.equal(protectedHistory.requiresCodeowners, true);
+assert.match(source(".github/CODEOWNERS"), /^\/scripts\/ci\/ @mfaishalif$/m);
 
 const mandatoryBaseScripts = {
   "format:check": "prettier --check .",
@@ -607,6 +619,16 @@ try {
   const clean = commit("ubah source");
   checkTrusted(base, clean, 0);
   checkPolicy(base, clean, 0);
+
+  reset(base);
+  write("plans/rencana.txt", "rencana lokal\n");
+  write("evidence/bukti.txt", "bukti lokal\n");
+  const historyLeak = commit("tambah plans dan evidence");
+  tag(historyLeak);
+  const historyLeakRun = checkTrusted(base, historyLeak, 1);
+  assert.match(historyLeakRun.stderr, /Riwayat PR memuat plans\/ atau evidence\//);
+  assert.match(historyLeakRun.stderr, /Tulis ulang riwayat \(rewrite history\)/);
+  assert.match(historyLeakRun.stderr, /git push --force-with-lease/);
 
   reset(base);
   write("app/tests/extra.test.ts", 'it("extra", () => { expect(2).toBe(2); });\n');

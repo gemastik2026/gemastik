@@ -1,10 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import { env, PPID_MCP_BASE } from "./lib/acceptance-env.ts";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -556,11 +555,9 @@ async function main(): Promise<void> {
     failed: evidence.checks.filter((item) => !item.passed).length,
   };
   evidence.summary = summary;
-  mkdirSync(`${ROOT}test-results`, { recursive: true });
-  writeFileSync(
-    `${ROOT}test-results/acceptance-mcp-layanan.json`,
-    `${JSON.stringify(evidence, null, 2)}\n`,
-  );
+  const sanitized = sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`);
+  if (typeof sanitized !== "string") throw new Error("sanitized evidence must be text");
+  console.log(sanitized.trimEnd());
   console.log(`\nSUMMARY ${String(summary.passed)} passed, ${String(summary.failed)} failed`);
   process.exit(summary.failed > 0 ? 1 : 0);
 }

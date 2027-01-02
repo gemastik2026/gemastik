@@ -13,6 +13,12 @@ import {
   validateVitestReport,
   validateVitestReportFile,
 } from "./ci/test-inventory.ts";
+import {
+  collectVitestConsoleReports,
+  VITEST_REPORT_MARKER,
+  vitestConsolePayloadViolations,
+} from "./ci/vitest-console-reporter.ts";
+import { sanitizeDiagnosticLine } from "./ci/vitest-stream.ts";
 
 function write(root: string, file: string, content: string): void {
   const target = path.join(root, file);
@@ -357,6 +363,106 @@ void test("validasi laporan Vitest menolak suite kosong, skip, duplikasi, kegaga
   );
   assert.equal(failedFile.ok, false);
   assert.equal(failedFile.failed.includes(`${file}::satu`), true);
+});
+
+void test("validasi laporan Vitest menolak alasan gagal, galat tak tertangani, dan payload tidak valid", () => {
+  const root = path.resolve("/repo");
+  const file = "systems/platform/api/test/unit/a.test.ts";
+  const expected = {
+    files: [file],
+    entries: [{ id: `${file}::satu`, file, path: [], title: "satu", dynamic: false }],
+  };
+  const base = reportPayload(root, [{ file, tests: [{ title: "satu" }] }]);
+  assert.throws(() => parseVitestReport("{", root), /bukan JSON valid/);
+  assert.throws(() => parseVitestReport("{}", root), /tidak memiliki testResults/);
+  const failedReason = validateVitestReport(
+    parseVitestReport({ ...base, reason: "failed" }, root),
+    expected,
+    root,
+  );
+  assert.equal(failedReason.ok, false);
+  assert.equal(
+    failedReason.violations.some((item) => item.includes("alasan")),
+    true,
+  );
+  const unhandled = validateVitestReport(
+    parseVitestReport({ ...base, reason: "passed", unhandledErrors: ["boom"] }, root),
+    expected,
+    root,
+  );
+  assert.equal(unhandled.ok, false);
+  assert.equal(
+    unhandled.violations.some((item) => item.includes("Galat tak tertangani")),
+    true,
+  );
+});
+
+void test("parser pesan konsol Vitest menolak pesan hilang, ganda, rusak, dan payload bukan objek", () => {
+  const root = path.resolve("/repo");
+  const file = "systems/platform/api/test/unit/a.test.ts";
+  const payload = reportPayload(root, [{ file, tests: [{ title: "satu" }] }]);
+  const line = (value: unknown): string => `${VITEST_REPORT_MARKER}${JSON.stringify(value)}`;
+  const missing = collectVitestConsoleReports(["Tests 1 passed"]);
+  assert.equal(missing.payloads.length, 0);
+  assert.equal(
+    vitestConsolePayloadViolations(missing.payloads, missing.errors).some((item) =>
+      item.includes("tidak ditemukan"),
+    ),
+    true,
+  );
+  const duplicate = collectVitestConsoleReports([line(payload), line(payload)]);
+  assert.equal(duplicate.payloads.length, 2);
+  assert.equal(
+    vitestConsolePayloadViolations(duplicate.payloads, duplicate.errors).some((item) =>
+      item.includes("ganda"),
+    ),
+    true,
+  );
+  const broken = collectVitestConsoleReports([VITEST_REPORT_MARKER + "{"]);
+  assert.equal(broken.payloads.length, 0);
+  assert.equal(broken.errors.length, 1);
+  assert.equal(
+    vitestConsolePayloadViolations(broken.payloads, broken.errors).some((item) =>
+      item.includes("rusak"),
+    ),
+    true,
+  );
+  assert.equal(collectVitestConsoleReports([VITEST_REPORT_MARKER]).errors.length, 1);
+  assert.equal(collectVitestConsoleReports([`${VITEST_REPORT_MARKER}[]`]).errors.length, 1);
+  assert.deepEqual(
+    collectVitestConsoleReports([
+      VITEST_REPORT_MARKER + JSON.stringify({ success: true, testResults: [] }),
+    ]).payloads,
+    [{ success: true, testResults: [] }],
+  );
+});
+
+void test("sanitasi dan redaksi baris diagnostik Vitest menyembunyikan rahasia", () => {
+  const sanitized = sanitizeDiagnosticLine(
+    "\u001B[31mDATABASE_URL=postgres://qa:rahasia@127.0.0.1:5432/qa token=abc123\u001B[0m",
+  );
+  assert.equal(sanitized.includes("rahasia"), false);
+  assert.equal(sanitized.includes("abc123"), false);
+  assert.equal(sanitized.includes("\u001B"), false);
+  assert.equal(sanitized.includes("DATABASE_URL=postgres://qa:***@"), true);
+
+  const basicHeader = sanitizeDiagnosticLine("Authorization: Basic dXNlcjpwYXNz", {});
+  assert.equal(basicHeader.includes("dXNlcjpwYXNz"), false);
+  assert.equal(basicHeader.includes("Authorization: ***"), true);
+  const lowerBasicHeader = sanitizeDiagnosticLine("authorization: basic dXNlcjpwYXNz", {});
+  assert.equal(lowerBasicHeader.includes("dXNlcjpwYXNz"), false);
+  const standaloneBasic = sanitizeDiagnosticLine("Basic dXNlcjpwYXNz", {});
+  assert.equal(standaloneBasic, "Basic ***");
+  const bearerHeader = sanitizeDiagnosticLine("Authorization: Bearer abcdefghijklmnop", {});
+  assert.equal(bearerHeader.includes("abcdefghijklmnop"), false);
+
+  const envSanitized = sanitizeDiagnosticLine("bocor top-secret-value-123 dan nilai-pendek", {
+    SERVICE_SECRET: "top-secret-value-123",
+    NORMAL_VALUE: "nilai-pendek",
+  });
+  assert.equal(envSanitized.includes("top-secret-value-123"), false);
+  assert.equal(envSanitized.includes("***"), true);
+  assert.equal(envSanitized.includes("nilai-pendek"), true);
 });
 
 void test("validasi laporan dari berkas menolak berkas hilang, kosong, dan JSON tidak valid", () => {

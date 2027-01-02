@@ -22,6 +22,7 @@ import {
   validateTrustedControllerLayout,
   validateTrustedMirrorDependencies,
 } from "../../infra/ephemeral-staging/scripts/staging-suite.ts";
+import { verifyPlaywrightTestPatch } from "../ci/patch-playwright-test.ts";
 import { resolveHostLayout } from "./host-layout.ts";
 import { loadPreviewEgressAllowlist } from "./preview-egress.ts";
 import type { HostLayout } from "./host-layout.ts";
@@ -711,7 +712,7 @@ function defaultNpmRunner(input: { libDir: string; nodeBinary: string }): void {
     throw new Error("npm produksi tidak tersedia di samping biner Node");
   }
   try {
-    execFileSync(npm, ["ci", "--no-audit", "--no-fund"], {
+    execFileSync(npm, ["ci", "--no-audit", "--no-fund", "--include=dev"], {
       cwd: input.libDir,
       env: {
         ...process.env,
@@ -802,6 +803,7 @@ function installRuntimeDependencies(
     );
   }
   validateRuntimeDependencies(libDir);
+  verifyPlaywrightTestPatch({ root: libDir });
 }
 
 function listFiles(root: string, prefix = ""): InstalledReleaseFile[] {

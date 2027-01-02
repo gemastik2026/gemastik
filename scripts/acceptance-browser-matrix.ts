@@ -1,12 +1,10 @@
-import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import type { Page } from "playwright";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.ts";
+import { sanitizeEvidence } from "./lib/evidence.ts";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2/matrix`;
 const chromium = await loadChromium();
 
 type CheckEntry = { name: string; ok: boolean; detail: unknown; at: string };
@@ -87,13 +85,6 @@ function firstRow<T>(rows: T[], message: string): T {
   const row = rows[0];
   if (row === undefined) throw new Error(message);
   return row;
-}
-
-function slug(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
 }
 
 const db = new pg.Client({
@@ -288,7 +279,6 @@ async function seedDraft(
 }
 
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const toolRows = (
     await db.query<RawMatrixRow>(`
     select c.id as connection_id, c.name as connection_name, t.name as tool,
@@ -443,10 +433,6 @@ try {
               tool: row.tool,
             });
           }
-          await page.screenshot({
-            path: `${EVIDENCE}/${slug(row.connection_name)}-${slug(row.tool)}-${viewport.name}.png`,
-            fullPage: true,
-          });
         } finally {
           await context.close();
         }
@@ -482,11 +468,14 @@ try {
     await browser.close();
   }
 
-  writeFileSync(
-    `${EVIDENCE}/matrix.json`,
-    JSON.stringify({ startedAt: new Date().toISOString(), rows: rows.length, checks }, null, 2) +
-      "\n",
+  const matrixJson = JSON.stringify(
+    { startedAt: new Date().toISOString(), rows: rows.length, checks },
+    null,
+    2,
   );
+  const sanitized = sanitizeEvidence(`${matrixJson}\n`);
+  if (typeof sanitized !== "string") throw new Error("sanitized matrix must be text");
+  console.log(sanitized.trimEnd());
   console.log(
     `MATRIX ${String(checks.filter((check) => check.ok).length)}/${String(checks.length)} rows captured`,
   );

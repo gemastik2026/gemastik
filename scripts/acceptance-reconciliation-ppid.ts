@@ -1,7 +1,7 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
 import { createHash, randomInt, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -79,7 +79,6 @@ const env: Record<string, string> = Object.fromEntries(
 
 const API = API_BASE;
 const ORIGIN = APP_ORIGIN;
-const EVIDENCE = `${ROOT}test-results/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 const checks: CheckEntry[] = [];
 const artifacts: Artifacts = {};
 
@@ -121,7 +120,6 @@ async function request(path: string, init: RequestInitLike = {}): Promise<Reques
 }
 
 try {
-  mkdirSync(EVIDENCE, { recursive: true });
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     "base64",
@@ -205,13 +203,14 @@ try {
   artifacts.draftId = draftId;
 
   const operationId = randomUUID();
+  const emptyJsonb = "'{}'::jsonb";
   await db.query(
     `insert into public.agent_operations (
        id, conversation_id, operation, review_version, payload, attachments, state,
        idempotency_key, result, connection_id, operation_class,
        institution_name, service_name, skill_id, skill_revision_id, activation_version
      ) values (
-       $1, $2, 'ppid.create_information_request', 1, '{}'::jsonb, '[]'::jsonb, 'unknown',
+       $1, $2, 'ppid.create_information_request', 1, ${emptyJsonb}, '[]'::jsonb, 'unknown',
        $3, null, $4, 'transaction', 'PPID', 'Permohonan Informasi', $5, $5, 1
      )`,
     [operationId, conversationId, idempotencyKey, connection.id, skill.id],
@@ -290,12 +289,8 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${String(checks.filter((check) => check.ok).length)}/${String(checks.length)}`;
-  writeFileSync(
-    `${EVIDENCE}/reconciliation-acceptance.json`,
-    sanitizeText(stringifyJson(artifacts, null, 2)),
-  );
-  writeFileSync(
-    `${EVIDENCE}/reconciliation-acceptance.txt`,
+  console.log(sanitizeText(stringifyJson(artifacts, null, 2)));
+  console.log(
     sanitizeText(
       [
         "PPID reconciliation acceptance",

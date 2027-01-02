@@ -2,7 +2,7 @@ import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import http from "node:http";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 
 type JsonRecord = Record<string, unknown>;
@@ -58,8 +58,6 @@ const env: Record<string, string> = Object.fromEntries(
 );
 const API = process.env["API_BASE"] ?? "http://localhost:4000/api";
 const ORIGIN = "http://localhost:3000";
-const STAMP = new Date().toISOString().replaceAll(/[:.]/g, "-");
-const EVIDENCE_DIR = `${ROOT}test-results/evidence/perbaikan-formulir-${STAMP.slice(0, 10)}`;
 const checks: Check[] = [];
 const artifacts: Record<string, unknown> = {};
 
@@ -211,8 +209,6 @@ async function uploadFormDocument(
 }
 
 try {
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
-
   const admin = jar();
   const login = await admin.json("/auth/login", {
     method: "POST",
@@ -763,12 +759,8 @@ try {
     failed: checks.filter((check) => !check.ok).length,
     checks,
   };
-  writeFileSync(
-    `${EVIDENCE_DIR}/acceptance-formulir.json`,
-    sanitizeText(stringifyJson({ summary, artifacts }, null, 2)),
-  );
-  writeFileSync(
-    `${EVIDENCE_DIR}/acceptance-formulir.txt`,
+  console.log(sanitizeText(stringifyJson({ summary, artifacts }, null, 2)));
+  console.log(
     sanitizeText(
       [
         "Interactive form acceptance",
@@ -784,7 +776,6 @@ try {
       ].join("\n"),
     ),
   );
-  console.log(`EVIDENCE ${EVIDENCE_DIR}`);
   console.log(`SUMMARY ${String(summary.passed)}/${String(checks.length)} checks passed`);
 } catch (error) {
   const summary = {
@@ -795,29 +786,13 @@ try {
     error: error instanceof Error ? error.stack : String(error),
     checks,
   };
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
-  writeFileSync(
-    `${EVIDENCE_DIR}/acceptance-formulir.json`,
-    sanitizeText(stringifyJson({ summary, artifacts }, null, 2)),
-  );
-  writeFileSync(
-    `${EVIDENCE_DIR}/acceptance-formulir.txt`,
-    sanitizeText(
-      [
-        "Interactive form acceptance (FAILED)",
-        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-        "",
-        error instanceof Error ? error.stack : String(error),
-      ].join("\n"),
-    ),
-  );
+  console.error(sanitizeText(stringifyJson({ summary, artifacts }, null, 2)));
   console.error(
     sanitizeText(error instanceof Error ? (error.stack ?? error.message) : String(error)).replace(
       /\r?\n/g,
       " ",
     ),
   );
-  console.error(`EVIDENCE ${EVIDENCE_DIR}`);
   process.exitCode = 1;
 } finally {
   await db.end();
