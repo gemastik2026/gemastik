@@ -36,6 +36,11 @@ import {
   validateOciCacheExport,
 } from "./oci-build-cache.ts";
 import type { OciCacheScope, OciCacheStage } from "./oci-build-cache.ts";
+import { buildPreviewDependenciesInTrustedController } from "./trusted-dependency-build.ts";
+import type {
+  TrustedDependencyBuilderConfig,
+  TrustedDependencyLifecycleEvent,
+} from "./trusted-dependency-build.ts";
 import {
   importGuestPreviewCacheExport,
   openPreviewCacheFile,
@@ -144,6 +149,14 @@ export interface PreparePreviewBuildCacheOptions {
   now?: (() => Date) | undefined;
 }
 
+export interface PreparePreviewBuildCacheWithTrustedDependenciesOptions extends PreparePreviewBuildCacheOptions {
+  trustedDependencyBuilder: TrustedDependencyBuilderConfig;
+  signal?: AbortSignal | undefined;
+  lifecycleFile?: string | undefined;
+  onDependencyBuildLifecycle?:
+    ((event: TrustedDependencyLifecycleEvent) => void | Promise<void>) | undefined;
+}
+
 interface PreparedState {
   schemaVersion: 1;
   manifest: PreviewBuildCacheManifest;
@@ -232,7 +245,15 @@ function parsePaxPath(payload: Buffer): string | null {
   return nextPath;
 }
 
-function extractSourceArchive(archivePath: string, destinationDir: string): void {
+export function extractPreviewSourceArchive(
+  archivePath: string,
+  destinationDir: string,
+  options: { includePaths?: readonly string[] | undefined } = {},
+): void {
+  const includePaths =
+    options.includePaths === undefined
+      ? null
+      : new Set(options.includePaths.map(normalizeRelativePath));
   const source = openPreviewCacheFile(archivePath);
   let archive: Buffer;
   try {
@@ -283,13 +304,21 @@ function extractSourceArchive(archivePath: string, destinationDir: string): void
       fail(`Path arsip source tidak aman: ${cleaned.slice(0, 120)}`);
     }
     const target = safeJoin(destinationDir, ...segments);
+    const wanted =
+      includePaths === null ||
+      includePaths.has(cleaned.replace(/\/+$/, "")) ||
+      (type === "5" &&
+        [...includePaths].some((included) =>
+          included.startsWith(`${cleaned.replace(/\/+$/, "")}/`),
+        ));
     if (type === "5") {
-      mkdirSync(target, { recursive: true, mode: 0o700 });
+      if (wanted) mkdirSync(target, { recursive: true, mode: 0o700 });
       continue;
     }
     if (type !== "0" && type !== "\0") {
       fail(`Jenis entri arsip source ditolak: ${type || "0"}`);
     }
+    if (!wanted) continue;
     mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
     writeFileSync(target, payload, { mode: 0o600 });
     totalBytes += size;
@@ -440,6 +469,7 @@ function buildPreparedState(
     const resolvedArgs = resolveMatrixArgs(target.args, options.candidateSha);
     const inputs = resolveBuildCacheInputs({
       root: sourceDir,
+      context: target.context,
       dockerfile: target.dockerfile,
       target: target.target || "final",
       platform: target.platform,
@@ -803,9 +833,38 @@ function createHandle(state: PreparedState): PreviewBuildCacheHandle {
   return handle;
 }
 
-export function preparePreviewBuildCache(
+interface PreparedPreviewWorkspace {
+  workspaceDir: string;
+  cacheRoot: string;
+  sourceArchivePath: string;
+  exportRawPath: string;
+  sourceDir: string;
+  inputDir: string;
+  archivePath: string;
+}
+
+function cleanupFailedPreviewPrepare(
   options: PreparePreviewBuildCacheOptions,
-): PreviewBuildCacheHandle {
+  cacheRoot: string,
+  workspaceDir: string,
+): void {
+  rmSync(workspaceDir, { recursive: true, force: true });
+  try {
+    const identity = previewBuildCacheRunId({
+      repositoryId: options.repositoryId,
+      pullNumber: options.pullNumber,
+      sessionId: options.sessionId,
+      generation: options.generation,
+    });
+    releasePreviewBuildCacheLeases(cacheRoot, identity);
+  } catch {
+    void 0;
+  }
+}
+
+function beginPreparePreviewBuildCache(
+  options: PreparePreviewBuildCacheOptions,
+): PreparedPreviewWorkspace {
   const workspaceDir = requireAbsolutePath(options.workspaceDir, "workspaceDir");
   const cacheRoot = validateCacheRootPolicy(options.cacheRoot);
   if (pathInside(cacheRoot, workspaceDir) || pathInside(workspaceDir, cacheRoot)) {
@@ -822,33 +881,84 @@ export function preparePreviewBuildCache(
   const inputDir = safeJoin(workspaceDir, "input");
   const archivePath = safeJoin(workspaceDir, "build-cache.tar");
   try {
-    extractSourceArchive(sourceArchivePath, sourceDir);
+    extractPreviewSourceArchive(sourceArchivePath, sourceDir);
     mkdirSync(inputDir, { recursive: true, mode: 0o700 });
+  } catch (error) {
+    cleanupFailedPreviewPrepare(options, cacheRoot, workspaceDir);
+    throw error;
+  }
+  return {
+    workspaceDir,
+    cacheRoot,
+    sourceArchivePath,
+    exportRawPath,
+    sourceDir,
+    inputDir,
+    archivePath,
+  };
+}
+
+function finishPreparePreviewBuildCache(
+  options: PreparePreviewBuildCacheOptions,
+  workspace: PreparedPreviewWorkspace,
+): PreviewBuildCacheHandle {
+  try {
     const state = buildPreparedState(
-      { ...options, cacheRoot, workspaceDir },
-      sourceDir,
-      inputDir,
-      archivePath,
-      exportRawPath,
+      {
+        ...options,
+        cacheRoot: workspace.cacheRoot,
+        workspaceDir: workspace.workspaceDir,
+      },
+      workspace.sourceDir,
+      workspace.inputDir,
+      workspace.archivePath,
+      workspace.exportRawPath,
     );
-    atomicWriteJson(path.join(workspaceDir, STATE_FILE_NAME), state, 0o600);
-    rmSync(sourceDir, { recursive: true, force: true });
+    atomicWriteJson(path.join(workspace.workspaceDir, STATE_FILE_NAME), state, 0o600);
+    rmSync(workspace.sourceDir, { recursive: true, force: true });
     return createHandle(state);
   } catch (error) {
-    rmSync(workspaceDir, { recursive: true, force: true });
-    try {
-      const identity = previewBuildCacheRunId({
+    cleanupFailedPreviewPrepare(options, workspace.cacheRoot, workspace.workspaceDir);
+    throw error;
+  }
+}
+
+export function preparePreviewBuildCache(
+  options: PreparePreviewBuildCacheOptions,
+): PreviewBuildCacheHandle {
+  const workspace = beginPreparePreviewBuildCache(options);
+  return finishPreparePreviewBuildCache(options, workspace);
+}
+
+export async function preparePreviewBuildCacheWithTrustedDependencies(
+  options: PreparePreviewBuildCacheWithTrustedDependenciesOptions,
+): Promise<PreviewBuildCacheHandle> {
+  const workspace = beginPreparePreviewBuildCache(options);
+  try {
+    await buildPreviewDependenciesInTrustedController({
+      cacheRoot: workspace.cacheRoot,
+      sourceDir: workspace.sourceDir,
+      sourceArchivePath: workspace.sourceArchivePath,
+      workspaceDir: safeJoin(workspace.workspaceDir, "trusted-dependency-build"),
+      identity: {
         repositoryId: options.repositoryId,
         pullNumber: options.pullNumber,
         sessionId: options.sessionId,
         generation: options.generation,
-      });
-      releasePreviewBuildCacheLeases(cacheRoot, identity);
-    } catch {
-      void 0;
-    }
+        candidateSha: options.candidateSha,
+      },
+      platform: options.platform,
+      config: options.trustedDependencyBuilder,
+      signal: options.signal,
+      lifecycleFile: options.lifecycleFile,
+      onLifecycle: options.onDependencyBuildLifecycle,
+      now: options.now,
+    });
+  } catch (error) {
+    cleanupFailedPreviewPrepare(options, workspace.cacheRoot, workspace.workspaceDir);
     throw error;
   }
+  return finishPreparePreviewBuildCache(options, workspace);
 }
 
 export function resumePreviewBuildCache(input: {

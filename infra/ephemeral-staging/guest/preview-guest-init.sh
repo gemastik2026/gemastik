@@ -47,6 +47,10 @@ configure_isolated_network() {
   local no_proxy="localhost,127.0.0.1,::1,10.0.2.100,172.17.0.1,host.docker.internal"
   export HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" http_proxy="$proxy_url" https_proxy="$proxy_url" NO_PROXY="$no_proxy" no_proxy="$no_proxy"
   install -d -m 0755 /etc/systemd/system/docker.service.d /etc/apt/apt.conf.d /etc/gemastik-preview
+  export DOCKER_CONFIG="$RUNTIME_ROOT/docker-config"
+  install -d -m 0700 "$DOCKER_CONFIG"
+  printf '{"proxies":{"default":{"httpProxy":"%s","httpsProxy":"%s","noProxy":"%s"}}}\n' \
+    "$proxy_url" "$proxy_url" "$no_proxy" > "$DOCKER_CONFIG/config.json"
   cat > /etc/systemd/system/docker.service.d/http-proxy.conf <<EOF
 [Service]
 Environment="HTTP_PROXY=$proxy_url" "HTTPS_PROXY=$proxy_url" "http_proxy=$proxy_url" "https_proxy=$proxy_url" "NO_PROXY=$no_proxy" "no_proxy=$no_proxy"
@@ -104,7 +108,7 @@ read_fw_cfg_digest() {
   return 1
 }
 
-apply_seed_disk() {
+mount_seed_disk() {
   local attempt
   for attempt in $(seq 1 100); do
     if [ -b "$SEED_DEVICE" ]; then
@@ -121,6 +125,24 @@ apply_seed_disk() {
     log "seed preview mount failed"
     return 1
   fi
+}
+
+run_dependency_builder() {
+  local output_device=/dev/disk/by-id/virtio-gemastik-export
+  if [ ! -e "$output_device" ]; then
+    log "dependency builder export device missing"
+    return 1
+  fi
+  if /opt/node22.24.0/bin/node --experimental-strip-types "$PREVIEW_ROOT/bin/preview-dependency-builder.ts" \
+    --seed "$SEED_DIR" \
+    --output-device "$output_device" \
+    --root /var/lib/gemastik-preview/dependency-build; then
+    return 0
+  fi
+  return 1
+}
+
+apply_seed_disk() {
   local manifest_digest
   if ! manifest_digest="$(read_fw_cfg_digest preview-manifest-sha256)"; then
     log "manifest digest fw_cfg missing"
@@ -166,7 +188,25 @@ if [ -e "$PREVIEW_ROOT/test-probe" ]; then
   exit 0
 fi
 
+if ! mount_seed_disk; then
+  poweroff_clean
+  exit 0
+fi
+
+if [ -f "$SEED_DIR/request.json" ]; then
+  if run_dependency_builder; then
+    log "builder dependensi selesai"
+  else
+    log "builder dependensi gagal"
+  fi
+  umount "$SEED_DIR" || true
+  sync
+  poweroff_clean
+  exit 0
+fi
+
 if ! apply_seed_disk; then
+  umount "$SEED_DIR" || true
   poweroff_clean
   exit 0
 fi

@@ -134,6 +134,12 @@ export interface MaterializeOciInput {
   destinationDir: string;
 }
 
+export interface HasOciEntryInput {
+  scope: OciCacheScope;
+  compatibilityKey: string;
+  stage?: OciCacheStage | undefined;
+}
+
 export interface MaterializedOciCache {
   directory: string;
   scope: OciCacheScope;
@@ -175,6 +181,7 @@ export interface OciEvictionResult {
 
 export interface OciBuildCache {
   publish(input: PublishOciExportInput): PublishOciResult;
+  has(input: HasOciEntryInput): boolean;
   materialize(input: MaterializeOciInput): MaterializedOciCache | null;
   releaseLease(leaseId: string): boolean;
   releaseRunLeases(runId: string): number;
@@ -267,11 +274,120 @@ function resolveStage(
   return [...stages][0];
 }
 
+export const TRUSTED_SHARED_PUBLICATION_SOURCES = [
+  "staging-controller",
+  "preview-isolated-builder",
+] as const;
+
+export type TrustedSharedPublicationSource = (typeof TRUSTED_SHARED_PUBLICATION_SOURCES)[number];
+
+export interface TrustedSharedPublicationMarker {
+  schemaVersion: 1;
+  source: TrustedSharedPublicationSource;
+  stage: "dependencies";
+  compatibilityKey: string;
+  controller: string;
+  isolation: string;
+}
+
+function isTrustedSharedPublicationSource(value: unknown): value is TrustedSharedPublicationSource {
+  return TRUSTED_SHARED_PUBLICATION_SOURCES.some((source) => source === value);
+}
+
+export function createTrustedSharedPublicationMarker(input: {
+  source: TrustedSharedPublicationSource;
+  compatibilityKey: string;
+  controller: string;
+  isolation: string;
+}): TrustedSharedPublicationMarker {
+  const compatibilityKey = validateCompatibilityKey(input.compatibilityKey);
+  if (input.controller.trim().length === 0 || input.isolation.trim().length === 0) {
+    throw new OciBuildCachePolicyError("Identitas pengendali publikasi tepercaya tidak lengkap");
+  }
+  return {
+    schemaVersion: 1,
+    source: input.source,
+    stage: "dependencies",
+    compatibilityKey,
+    controller: input.controller,
+    isolation: input.isolation,
+  };
+}
+
 function assertScopeStage(scope: OciCacheScope, stage: OciCacheStage | undefined): void {
-  if (scope.kind === "shared" && stage !== undefined && stage !== "dependencies") {
+  if (scope.kind === "shared" && stage !== "dependencies") {
     throw new OciBuildCachePolicyError(
       "Cache bersama hanya boleh menyimpan tahap dependensi yang tervalidasi",
     );
+  }
+}
+
+function validateTrustedSharedPublication(
+  provenanceInput: Record<string, unknown>,
+  compatibilityKey: string,
+  stage: OciCacheStage | undefined,
+): TrustedSharedPublicationMarker {
+  if (provenanceInput["guestMetadataUntrusted"] === true) {
+    throw new OciBuildCachePolicyError(
+      "Metadata guest yang tidak tepercaya tidak boleh diterbitkan ke cache bersama",
+    );
+  }
+  if (provenanceInput["source"] === "preview-guest-export") {
+    throw new OciBuildCachePolicyError(
+      "Ekspor cache guest preview tidak boleh diterbitkan ke cache bersama",
+    );
+  }
+  const raw = provenanceInput["trustedPublication"];
+  if (!isRecord(raw)) {
+    throw new OciBuildCachePolicyError(
+      "Publikasi cache bersama wajib berasal dari pengendali build tepercaya",
+    );
+  }
+  if (raw["schemaVersion"] !== 1) {
+    throw new OciBuildCachePolicyError("schemaVersion penanda publikasi tepercaya tidak valid");
+  }
+  const source = raw["source"];
+  if (!isTrustedSharedPublicationSource(source)) {
+    throw new OciBuildCachePolicyError("Sumber publikasi cache bersama tidak tepercaya");
+  }
+  if (raw["stage"] !== "dependencies" || stage !== "dependencies") {
+    throw new OciBuildCachePolicyError(
+      "Cache bersama hanya boleh menyimpan tahap dependensi yang tervalidasi",
+    );
+  }
+  if (raw["compatibilityKey"] !== compatibilityKey) {
+    throw new OciBuildCachePolicyError(
+      "Kunci kompatibilitas penanda publikasi tepercaya tidak cocok",
+    );
+  }
+  const controller = raw["controller"];
+  const isolation = raw["isolation"];
+  if (
+    typeof controller !== "string" ||
+    controller.trim().length === 0 ||
+    typeof isolation !== "string" ||
+    isolation.trim().length === 0
+  ) {
+    throw new OciBuildCachePolicyError("Identitas pengendali publikasi tepercaya tidak lengkap");
+  }
+  return {
+    schemaVersion: 1,
+    source,
+    stage: "dependencies",
+    compatibilityKey,
+    controller,
+    isolation,
+  };
+}
+
+function isTrustedSharedEntry(entry: OciCacheEntry): boolean {
+  if (entry.scope.kind !== "shared") return false;
+  if (entry.stage !== "dependencies") return false;
+  try {
+    validateTrustedSharedPublication(entry.provenance, entry.compatibilityKey, entry.stage);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -349,7 +465,6 @@ function parseCatalog(value: unknown): OciCacheCatalog {
     const files = rawEntry["files"].map(validateCatalogFile);
     const stage = validateStage(rawEntry["stage"]);
     const scope = parseScope(rawEntry["scope"]);
-    assertScopeStage(scope, stage);
     entries.push({
       id,
       scope,
@@ -910,6 +1025,10 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
       const provenanceInput = isRecord(input.provenance) ? { ...input.provenance } : {};
       const stage = resolveStage(input.stage, provenanceInput);
       assertScopeStage(scope, stage);
+      const trustedPublication =
+        scope.kind === "shared"
+          ? validateTrustedSharedPublication(provenanceInput, compatibilityKey, stage)
+          : undefined;
       validateExpected(input.expected);
       if (
         typeof input.exportDir !== "string" ||
@@ -955,6 +1074,7 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
       const protectedBy = [...new Set(input.protectedBy ?? [])].sort();
       const provenance: Record<string, unknown> = {
         ...provenanceInput,
+        ...(trustedPublication !== undefined ? { trustedPublication } : {}),
         ...(stage !== undefined ? { stage } : {}),
         expected: { ...input.expected },
         compatibilityKey,
@@ -996,6 +1116,31 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
       return result;
     },
 
+    has(input) {
+      const scope = validateScope(input.scope);
+      const compatibilityKey = validateCompatibilityKey(input.compatibilityKey);
+      const requestedStage = validateStage(input.stage);
+      assertScopeStage(scope, requestedStage);
+      return withReadCatalog((catalog) =>
+        catalog.entries.some((entry) => {
+          if (
+            scopeKey(entry.scope) !== scopeKey(scope) ||
+            entry.compatibilityKey !== compatibilityKey ||
+            (requestedStage !== undefined && entry.stage !== requestedStage) ||
+            (scope.kind === "shared" && !isTrustedSharedEntry(entry))
+          ) {
+            return false;
+          }
+          return entry.files.every((file) => {
+            const blob = blobPath(storeRoot, file.sha256);
+            if (!existsSync(blob)) return false;
+            const stat = lstatSync(blob);
+            return !stat.isSymbolicLink() && stat.isFile() && stat.size === file.sizeBytes;
+          });
+        }),
+      );
+    },
+
     materialize(input) {
       const scope = validateScope(input.scope);
       const compatibilityKey = validateCompatibilityKey(input.compatibilityKey);
@@ -1030,7 +1175,8 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
             (entry) =>
               scopeKey(entry.scope) === scopeKey(scope) &&
               entry.compatibilityKey === compatibilityKey &&
-              (requestedStage === undefined || entry.stage === requestedStage),
+              (requestedStage === undefined || entry.stage === requestedStage) &&
+              (scope.kind !== "shared" || isTrustedSharedEntry(entry)),
           )
           .sort((left, right) => right.lastAccessedAt.localeCompare(left.lastAccessedAt));
         for (const entry of candidates) {

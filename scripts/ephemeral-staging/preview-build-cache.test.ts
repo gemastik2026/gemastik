@@ -13,10 +13,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { resolveBuildCacheInputs } from "../ci/build-cache-inputs.ts";
-import { openOciBuildCache } from "./oci-build-cache.ts";
+import { createTrustedSharedPublicationMarker, openOciBuildCache } from "./oci-build-cache.ts";
 import {
   dropPreviewPrivateBuildCacheIndex,
   preparePreviewBuildCache,
+  preparePreviewBuildCacheWithTrustedDependencies,
   previewCacheReadScopes,
   releasePreviewBuildCacheLeases,
 } from "./preview-build-cache.ts";
@@ -24,6 +25,7 @@ import { writeGuestPreviewCacheExport } from "../../infra/ephemeral-staging/gues
 import { writePreviewSeedContent } from "./preview-seed.ts";
 import { loadPreviewContract } from "./preview-contract.ts";
 import { fileURLToPath } from "node:url";
+import { isRecord } from "./util.ts";
 
 const VLLM =
   "vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56";
@@ -78,20 +80,17 @@ function sourceFixture(root: string): void {
   writeFile(
     root,
     "systems/ai-plane/mineru/Dockerfile",
-    [
-      `FROM ${VLLM} AS dependencies`,
-      "RUN --mount=type=bind,source=requirements.lock,target=/tmp/requirements.lock python3 -m pip install --require-hashes -r /tmp/requirements.lock",
-      "FROM dependencies AS runtime",
-      "COPY mineru-api.json /etc/mineru/mineru-api.json",
-      "COPY inference_supervisor.py /opt/gemastik/inference_supervisor.py",
-      "ARG AI_PLANE_RELEASE_SHA=unknown",
-      'LABEL org.opencontainers.image.revision="${AI_PLANE_RELEASE_SHA}"',
-      "",
-    ].join("\n"),
+    readFileSync(new URL("../../systems/ai-plane/mineru/Dockerfile", import.meta.url), "utf8"),
   );
-  writeFile(root, "systems/ai-plane/mineru/requirements.lock", "a==1\n");
+  writeFile(
+    root,
+    "systems/ai-plane/mineru/requirements.lock",
+    `a==1 \\\n    --hash=sha256:${"1".repeat(64)}\n`,
+  );
   writeFile(root, "systems/ai-plane/mineru/mineru-api.json", "{}\n");
   writeFile(root, "systems/ai-plane/mineru/inference_supervisor.py", "print('satu')\n");
+  writeFile(root, "systems/ai-plane/mineru/inference_health.py", "print('health')\n");
+  writeFile(root, "systems/ai-plane/mineru/mineru_gpu_check.py", "print('gpu')\n");
   writeFile(root, "package-lock.json", "{}\n");
   writeFile(
     root,
@@ -200,6 +199,14 @@ void test("preview memilih cache bersama lalu privat dan tidak pernah menulis ek
       stage: "dependencies",
       exportDir: sharedExport,
       expected: expected("shared-run"),
+      provenance: {
+        trustedPublication: createTrustedSharedPublicationMarker({
+          source: "staging-controller",
+          compatibilityKey: inputs.dependencyKey,
+          controller: "test",
+          isolation: "test",
+        }),
+      },
     });
     const privateExport = ociExport(root, "private-export", "layer-skrip-pr");
     cache.publish({
@@ -283,6 +290,119 @@ void test("preview memilih cache bersama lalu privat dan tidak pernah menulis ek
       destinationDir: path.join(root, "shared-rematerialized"),
     });
     assert.ok(sharedHit);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("prepare preview mempublikasikan dependensi lewat builder terisolasi sebelum seed guest", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "preview-build-cache-trusted-"));
+  try {
+    const source = path.join(root, "source");
+    sourceFixture(source);
+    const archivePath = path.join(root, "source.tar");
+    buildTar(source, archivePath);
+    const cacheRoot = path.join(root, "cache");
+    const inputs = resolveBuildCacheInputs({
+      root: source,
+      context: "systems/ai-plane/mineru",
+      dockerfile: "systems/ai-plane/mineru/Dockerfile",
+      target: "final",
+      platform: "linux/amd64",
+      args: { AI_PLANE_RELEASE_SHA: SHA },
+      builderVersion: "buildkit-docker-container-v0.35.2",
+    });
+    assert.ok(inputs.dependencyKey);
+    assert.ok(inputs.dependencyRecipeSha256);
+    const tools = path.join(root, "tools");
+    mkdirSync(tools, { recursive: true });
+    const qemuBinary = path.join(tools, "qemu");
+    const builderImage = path.join(tools, "builder.qcow2");
+    const qemuImgBinary = path.join(tools, "qemu-img");
+    const mke2fsBinary = path.join(tools, "mke2fs");
+    const egressAllowlistFile = path.join(tools, "egress.json");
+    writeFileSync(qemuBinary, "qemu", "utf8");
+    writeFileSync(builderImage, "image", "utf8");
+    writeFileSync(qemuImgBinary, "qemu-img", "utf8");
+    writeFileSync(mke2fsBinary, "mke2fs", "utf8");
+    writeFileSync(
+      egressAllowlistFile,
+      JSON.stringify({ schemaVersion: 1, allow: [{ host: "pypi.org", port: 443 }] }),
+      "utf8",
+    );
+    const exportDir = ociExport(root, "isolated-export", "layer-dependensi");
+    const sha = (value: string): string => createHash("sha256").update(value).digest("hex");
+    const handle = await preparePreviewBuildCacheWithTrustedDependencies({
+      cacheRoot,
+      workspaceDir: path.join(root, "workspace"),
+      repositoryId: REPO_ID,
+      pullNumber: PR_NUMBER,
+      sessionId: 7,
+      generation: 3,
+      candidateSha: SHA,
+      sourceArchivePath: archivePath,
+      exportRawPath: path.join(root, "export.raw"),
+      trustedDependencyBuilder: {
+        qemuBinary,
+        qemuBinarySha256: sha("qemu"),
+        builderImage,
+        builderImageSha256: sha("image"),
+        qemuImgBinary,
+        mke2fsBinary,
+        egressAllowlistFile,
+        outputBytes: 2 * 1024 * 1024,
+        runner: (command, args) => {
+          if (command === mke2fsBinary) return { status: 0, stdout: "", stderr: "" };
+          if (command === qemuImgBinary) {
+            const overlay = args[args.length - 1];
+            if (overlay) writeFileSync(overlay, "overlay", "utf8");
+            return { status: 0, stdout: "", stderr: "" };
+          }
+          if (command === qemuBinary) {
+            const outputArg = args.find(
+              (arg) => arg.startsWith("file=") && arg.includes("export.raw"),
+            );
+            assert.ok(outputArg);
+            const outputPath = outputArg.slice("file=".length).split(",")[0] ?? "";
+            writeGuestPreviewCacheExport(outputPath, [
+              {
+                slug: "systems-ai-plane-mineru-dockerfile-final-linux-amd64",
+                exportDirectory: exportDir,
+                metadata: {
+                  imageDigest: `sha256:${"b".repeat(64)}`,
+                  dependencyKey: inputs.dependencyKey,
+                  dependencyRecipeSha256: inputs.dependencyRecipeSha256,
+                  stage: "dependencies",
+                  candidateSha: SHA,
+                  targetId: "systems/ai-plane/mineru/Dockerfile#dependencies",
+                  platform: "linux/amd64",
+                },
+              },
+            ]);
+            return { status: 0, stdout: "", stderr: "" };
+          }
+          throw new Error(`perintah tidak terduga: ${command}`);
+        },
+      },
+    });
+    const target = handle.manifest.targets[0];
+    assert.ok(target);
+    assert.equal(target.hasShared, true);
+    assert.equal(target.sharedKey, inputs.dependencyKey);
+    const cache = openOciBuildCache({ cacheRoot });
+    const sharedEntry = cache
+      .catalog()
+      .entries.find(
+        (entry) =>
+          entry.scope.kind === "shared" &&
+          entry.compatibilityKey === inputs.dependencyKey &&
+          entry.stage === "dependencies",
+      );
+    assert.ok(sharedEntry);
+    const marker = sharedEntry.provenance["trustedPublication"];
+    assert.ok(isRecord(marker));
+    assert.equal(marker["source"], "preview-isolated-builder");
+    handle.cleanup();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -374,6 +494,14 @@ void test("lease cache preview yang hilang setelah restart dapat dilepas berdasa
       stage: "dependencies",
       exportDir,
       expected: expected("1"),
+      provenance: {
+        trustedPublication: createTrustedSharedPublicationMarker({
+          source: "staging-controller",
+          compatibilityKey: "k",
+          controller: "test",
+          isolation: "test",
+        }),
+      },
     });
     const materialized = cache.materialize({
       scope: { kind: "shared" },

@@ -22,6 +22,12 @@ import {
   validateTrustedControllerLayout,
   validateTrustedMirrorDependencies,
 } from "../../infra/ephemeral-staging/scripts/staging-suite.ts";
+import {
+  CACHE_ROOT_CONFIG_FILES,
+  CACHE_ROOT_SERVICE_ENV_FILE,
+  cacheRootFromExistingConfig,
+  serviceCacheRootFromEnv,
+} from "./cache-root-config.ts";
 import { resolveHostLayout } from "./host-layout.ts";
 import { loadPreviewEgressAllowlist } from "./preview-egress.ts";
 import type { HostLayout } from "./host-layout.ts";
@@ -79,6 +85,7 @@ const FIXED_COMMANDS: Readonly<Record<string, string>> = {
   "staging-finalizer": "scripts/ephemeral-staging/ssh-dispatcher.ts",
   "staging-release": "scripts/ephemeral-staging/ssh-dispatcher.ts",
   "preview-preflight": "scripts/ephemeral-staging/preview-preflight.ts",
+  "ai-host-manifest": "scripts/ephemeral-staging/ai-host-manifest.ts",
   "preview-release": "scripts/ephemeral-staging/preview-release.ts",
   "preview-release-cleanup": "scripts/ephemeral-staging/preview-release-cleanup.ts",
   "preview-supervisor": "scripts/ephemeral-staging/preview-supervisor.ts",
@@ -434,6 +441,7 @@ function recordInstalledAssets(input: {
     "preview-supervisor.env",
     "broker.env",
     "ai-plane-host.env",
+    "ai-host-manifest.json",
   ]) {
     add(
       "config",
@@ -1000,8 +1008,10 @@ export function previewConfigTemplates(
       aiRerankBaseUrl: "http://127.0.0.1:8001",
       aiMineruBaseUrl: "http://127.0.0.1:8000",
       aiAllowedModels: ["gemma4:26b", "bge-m3", "bge-m3:latest", "BAAI/bge-reranker-v2-m3"],
+      aiHostManifest: path.join(layout.config, "ai-host-manifest.json"),
       aiRequestTimeoutMs: 1800000,
       cacheRoot: layout.cache,
+      trustedDependencyBuild: true,
     },
     "preview-supervisor.json": {
       schemaVersion: 1,
@@ -1100,34 +1110,13 @@ function defaultHomeCacheRoot(layout: HostLayout): string {
   return path.resolve(layout.installRoot, "cache");
 }
 
-function cacheRootFromExistingConfig(file: string, value: unknown): string | undefined {
-  if (!isRecord(value)) {
-    throw new Error(`Konfigurasi ${path.basename(file)} tidak valid`);
-  }
-  const rawValues: unknown[] = [];
-  if (Object.hasOwn(value, "cacheRoot")) rawValues.push(value["cacheRoot"]);
-  if (Object.hasOwn(value, "buildCacheRoot")) rawValues.push(value["buildCacheRoot"]);
-  const normalized = new Set<string>();
-  for (const raw of rawValues) {
-    if (raw === undefined) continue;
-    if (raw === null) {
-      throw new Error(`cacheRoot pada ${path.basename(file)} tidak valid`);
-    }
-    normalized.add(normalizeCacheRootPath(raw, `cacheRoot ${path.basename(file)}`));
-  }
-  if (normalized.size > 1) {
-    throw new Error(`cacheRoot dan buildCacheRoot pada ${path.basename(file)} bertentangan`);
-  }
-  return [...normalized][0];
-}
-
 function validateExistingCacheRootState(
   layout: HostLayout,
   inventory: InstallationInventory | null,
 ): void {
   const expected = path.resolve(layout.cache);
   const defaultCache = defaultHomeCacheRoot(layout);
-  for (const name of ["preview-launcher.json", "preview-supervisor.json", "broker.json"]) {
+  for (const name of CACHE_ROOT_CONFIG_FILES) {
     const file = path.join(layout.config, name);
     if (!existsSync(file)) continue;
     const configured = cacheRootFromExistingConfig(file, readJsonFile(file));
@@ -1142,6 +1131,24 @@ function validateExistingCacheRootState(
     if (configured !== expected) {
       throw new Error(
         `cacheRoot pada ${name} (${configured}) tidak cocok dengan layout tepercaya (${expected}); perubahan root tidak tepercaya ditolak`,
+      );
+    }
+  }
+  const envFile = path.join(layout.config, CACHE_ROOT_SERVICE_ENV_FILE);
+  if (existsSync(envFile)) {
+    const configured = serviceCacheRootFromEnv(
+      readFileSync(envFile, "utf8"),
+      CACHE_ROOT_SERVICE_ENV_FILE,
+    );
+    if (configured === undefined) {
+      if (expected !== defaultCache) {
+        throw new Error(
+          `GEMASTIK_CACHE_ROOT pada ${CACHE_ROOT_SERVICE_ENV_FILE} belum ditetapkan; migrasi root cache harus dinyatakan secara tepercaya`,
+        );
+      }
+    } else if (configured !== expected) {
+      throw new Error(
+        `GEMASTIK_CACHE_ROOT pada ${CACHE_ROOT_SERVICE_ENV_FILE} (${configured}) tidak cocok dengan layout tepercaya (${expected}); perubahan root tidak tepercaya ditolak`,
       );
     }
   }

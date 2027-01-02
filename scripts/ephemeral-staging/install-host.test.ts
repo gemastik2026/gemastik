@@ -395,6 +395,47 @@ void test("installer menolak versi dan source tidak aman", () => {
   }
 });
 
+void test("installer menolak env layanan dengan cacheRoot tidak cocok", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "install-host-env-cache-"));
+  try {
+    const source = createSource(root);
+    const home = path.join(root, "home");
+    const xdgRuntimeDir = path.join(root, "run");
+    mkdirSync(home, { recursive: true });
+    const first = installTestRelease({
+      sourceRoot: source,
+      version: "v1",
+      home,
+      xdgRuntimeDir,
+      nodeBinary: "/opt/node22.24.0/bin/node",
+    });
+    const envFile = path.join(first.layout.config, "ai-plane-host.env");
+    const original = readFileSync(envFile, "utf8");
+    writeFileSync(
+      envFile,
+      original.replace(
+        /GEMASTIK_CACHE_ROOT=.*/,
+        `GEMASTIK_CACHE_ROOT=${JSON.stringify(path.join(root, "cache-lain"))}`,
+      ),
+      "utf8",
+    );
+    assert.throws(
+      () =>
+        installTestRelease({
+          sourceRoot: source,
+          version: "v2",
+          home,
+          xdgRuntimeDir,
+          nodeBinary: "/opt/node22.24.0/bin/node",
+        }),
+      /GEMASTIK_CACHE_ROOT.*tidak cocok/,
+    );
+    assert.equal(existsSync(path.join(first.layout.releases, "v2")), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 void test("installer memakai satu cacheRoot tepercaya dan menolak perubahan root", () => {
   const root = mkdtempSync(path.join(tmpdir(), "install-host-cache-"));
   try {

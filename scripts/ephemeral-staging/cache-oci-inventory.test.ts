@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { evictCache, scanCache } from "./cache.ts";
-import { openOciBuildCache } from "./oci-build-cache.ts";
+import { createTrustedSharedPublicationMarker, openOciBuildCache } from "./oci-build-cache.ts";
 
 const SHA = "a".repeat(40);
 
@@ -43,6 +43,14 @@ void test("inventaris cache OCI menghitung blob fisik sekali dan kuota privat LR
       stage: "dependencies",
       exportDir: sharedExport,
       expected: expected("1"),
+      provenance: {
+        trustedPublication: createTrustedSharedPublicationMarker({
+          source: "staging-controller",
+          compatibilityKey: "shared-key",
+          controller: "test",
+          isolation: "test",
+        }),
+      },
     });
     cache.publish({
       scope: { kind: "private", repositoryId: 1, pullNumber: 1 },

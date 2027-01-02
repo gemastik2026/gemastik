@@ -398,6 +398,7 @@ function writeMetadataForBuild(options: {
   const metadataPath = options.cache.metadataPath;
   const cacheInput = resolveBuildCacheInputs({
     root: process.cwd(),
+    context: options.matrix.context,
     dockerfile: options.matrix.dockerfile,
     target,
     platform: options.matrix.platform,

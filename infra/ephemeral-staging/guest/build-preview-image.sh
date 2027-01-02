@@ -121,6 +121,7 @@ install -d -o root -g root -m 0755 "$MNT/opt/gemastik-preview/bin/scripts/ci" "$
 install -o root -g root -m 0755 "$SCRIPT_DIR/preview-guest-init.sh" "$MNT/opt/gemastik-preview/bin/preview-init.sh"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-bootstrap.ts" "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-controller.ts" "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
+install -o root -g root -m 0644 "$SCRIPT_DIR/preview-dependency-builder.ts" "$MNT/opt/gemastik-preview/bin/preview-dependency-builder.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-cache-format.ts" "$MNT/opt/gemastik-preview/bin/preview-cache-format.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-seed.ts" "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.yml" "$MNT/opt/gemastik-preview/compose.preview.yml"
@@ -205,6 +206,7 @@ test -f "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
 test -f "$MNT/opt/gemastik-preview/compose.preview.yml"
 test -f "$MNT/opt/gemastik-preview/compose.preview.override.yml"
 test -f "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
+test -f "$MNT/opt/gemastik-preview/bin/preview-dependency-builder.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-cache-format.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
@@ -284,6 +286,7 @@ manifest = {
         "previewComposeOverride": {"path": "/opt/gemastik-preview/compose.preview.override.yml", "sha256": sha(os.path.join(script_dir, "compose.preview.override.yml"))},
         "previewBootstrap": {"path": "/opt/gemastik-preview/bin/preview-bootstrap.ts", "sha256": sha(os.path.join(script_dir, "preview-bootstrap.ts"))},
         "previewController": {"path": "/opt/gemastik-preview/bin/preview-controller.ts", "sha256": sha(os.path.join(script_dir, "preview-controller.ts"))},
+        "previewDependencyBuilder": {"path": "/opt/gemastik-preview/bin/preview-dependency-builder.ts", "sha256": sha(os.path.join(script_dir, "preview-dependency-builder.ts"))},
         "previewCacheFormat": {"path": "/opt/gemastik-preview/bin/preview-cache-format.ts", "sha256": sha(os.path.join(script_dir, "preview-cache-format.ts"))},
         "previewHttpRelay": {"path": "/opt/gemastik-preview/bin/preview-http-relay.ts", "sha256": sha(os.path.join(script_dir, "preview-http-relay.ts"))},
         "previewAiRelay": {"path": "/opt/gemastik-preview/bin/preview-ai-relay.ts", "sha256": sha(os.path.join(script_dir, "preview-ai-relay.ts"))},

@@ -36,6 +36,7 @@ import {
 } from "./lib/contracts.ts";
 import {
   DEFAULT_BUILD_CACHE_BUILDER_VERSION,
+  assertReviewedMineruDependencyInputs,
   resolveBuildCacheInputs,
 } from "../../../scripts/ci/build-cache-inputs.ts";
 import {
@@ -2178,6 +2179,7 @@ async function main(): Promise<void> {
       ociCache !== null
         ? resolveBuildCacheInputs({
             root: candidateDir,
+            context: typeof entry["context"] === "string" ? entry["context"] : undefined,
             dockerfile,
             target: targetName,
             platform,
@@ -2198,7 +2200,43 @@ async function main(): Promise<void> {
       cacheInputs !== null && cacheInputs.cacheStage === "runtime"
         ? (cacheInputs.dependencyKey ?? null)
         : null;
-    const splitRuntime = ociCache !== null && candidateDependencyKey !== null;
+    let cachePolicyRejection: string | null = null;
+    if (
+      ociCache !== null &&
+      cacheInputs !== null &&
+      (cacheInputs.cacheStage === "runtime" || cacheInputs.cacheStage === "dependencies")
+    ) {
+      try {
+        assertReviewedMineruDependencyInputs({
+          root: candidateDir,
+          input: cacheInputs,
+          dockerfile,
+          context: typeof entry["context"] === "string" ? entry["context"] : undefined,
+          targetName,
+          platform,
+          targetId,
+          services:
+            typeof entry["services"] === "string"
+              ? entry["services"].split(",").filter(Boolean)
+              : [],
+        });
+      } catch (error) {
+        cachePolicyRejection = error instanceof Error ? error.message : String(error);
+      }
+    }
+    if (cachePolicyRejection !== null) {
+      cacheEvidence.push({
+        targetId,
+        cachePolicyRejected: cachePolicyRejection,
+      });
+    }
+    const cachePolicyAllowed = cachePolicyRejection === null;
+    const splitRuntime = ociCache !== null && candidateDependencyKey !== null && cachePolicyAllowed;
+    const sharedCacheEligible =
+      ociCache !== null &&
+      cacheInputs !== null &&
+      cacheInputs.cacheStage === "dependencies" &&
+      cachePolicyAllowed;
     const dependencyKey = splitRuntime ? candidateDependencyKey : null;
     const buildDependencyStage = (): string | null => {
       if (ociCache === null || cacheInputs === null || dependencyKey === null) return null;
@@ -2342,7 +2380,19 @@ async function main(): Promise<void> {
           platform,
           imageDigest: dependencyImageId,
         },
-        provenance: { cacheInput: cacheInputs, stage: "dependencies" },
+        provenance: {
+          source: "trusted-controller-build",
+          cacheInput: cacheInputs,
+          stage: "dependencies",
+          trustedPublication: {
+            schemaVersion: 1,
+            source: "staging-controller",
+            stage: "dependencies",
+            compatibilityKey: dependencyKey,
+            controller: "staging-suite",
+            isolation: "host-rootless-buildkit",
+          },
+        },
       });
       cacheEvidence.push({
         targetId,
@@ -2377,7 +2427,7 @@ async function main(): Promise<void> {
       if (splitRuntime) buildDependencyStage();
       buildArgs.push("--cache-dir", cacheDir);
     }
-    if (ociCache !== null && cacheInputs !== null && !splitRuntime) {
+    if (sharedCacheEligible) {
       const importDirectory = join(
         runRoot,
         "cache-overlay",
@@ -2410,7 +2460,10 @@ async function main(): Promise<void> {
         });
       }
     }
-    if (mode !== "cold" && (ociCache === null || importedCache.length > 0 || splitRuntime)) {
+    if (
+      mode !== "cold" &&
+      (ociCache === null || importedCache.length > 0 || splitRuntime || !sharedCacheEligible)
+    ) {
       buildArgs.push("--cache-to", "false");
     }
     try {
@@ -2440,7 +2493,12 @@ async function main(): Promise<void> {
         imported: importedCache,
         reused: true,
       });
-    } else if (ociCache !== null && cacheInputs !== null && !splitRuntime) {
+    } else if (
+      ociCache !== null &&
+      cacheInputs !== null &&
+      sharedCacheEligible &&
+      importedCache.length === 0
+    ) {
       try {
         const metadataRaw: unknown = parseJson(
           readFileSync(metadata, "utf8"),
@@ -2487,7 +2545,18 @@ async function main(): Promise<void> {
             platform,
             imageDigest: imageId,
           },
-          provenance: { cacheInput: cacheInputs },
+          provenance: {
+            source: "trusted-controller-build",
+            cacheInput: cacheInputs,
+            trustedPublication: {
+              schemaVersion: 1,
+              source: "staging-controller",
+              stage: "dependencies",
+              compatibilityKey: cacheInputs.key,
+              controller: "staging-suite",
+              isolation: "host-rootless-buildkit",
+            },
+          },
         });
         cacheEvidence.push({
           targetId,

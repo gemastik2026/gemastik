@@ -121,12 +121,32 @@ import {
   linkStagingModelCache,
   linkStagingPlaywrightCache,
 } from "./ephemeral-staging/host-worker.ts";
-import { openOciBuildCache } from "./ephemeral-staging/oci-build-cache.ts";
+import {
+  createTrustedSharedPublicationMarker,
+  openOciBuildCache,
+} from "./ephemeral-staging/oci-build-cache.ts";
 import { isRecord, sha256Text } from "./ephemeral-staging/util.ts";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
 const IMAGE_DIGEST = `sha256:${"c".repeat(64)}`;
+
+function trustedShared(key: string): {
+  stage: "dependencies";
+  provenance: { trustedPublication: ReturnType<typeof createTrustedSharedPublicationMarker> };
+} {
+  return {
+    stage: "dependencies",
+    provenance: {
+      trustedPublication: createTrustedSharedPublicationMarker({
+        source: "staging-controller",
+        compatibilityKey: key,
+        controller: "test-controller",
+        isolation: "test-isolation",
+      }),
+    },
+  };
+}
 
 function withTemp<T>(prefix: string, callback: (root: string) => T): T {
   const root = mkdtempSync(path.join(tmpdir(), prefix));
@@ -459,12 +479,14 @@ void test("Cache menghitung oci-build/v1 satu kali pada kelas OCI", () => {
     oci.publish({
       scope: { kind: "shared" },
       compatibilityKey: "key-1",
+      ...trustedShared("key-1"),
       exportDir: makeExport("oci-export-1"),
       expected,
     });
     oci.publish({
       scope: { kind: "shared" },
       compatibilityKey: "key-2",
+      ...trustedShared("key-2"),
       exportDir: makeExport("oci-export-2"),
       expected,
     });
@@ -503,6 +525,7 @@ void test("Eviction LRU mengintegrasikan cache build OCI dan melindungi lease", 
       return oci.publish({
         scope: { kind: "shared" },
         compatibilityKey: name,
+        ...trustedShared(name),
         exportDir,
         expected: {
           runId: "1",
@@ -522,6 +545,7 @@ void test("Eviction LRU mengintegrasikan cache build OCI dan melindungi lease", 
     const materialized = oci.materialize({
       scope: { kind: "shared" },
       compatibilityKey: "leased",
+      stage: "dependencies",
       runId: "run-1",
       destinationDir: path.join(root, "materialized"),
     });
@@ -559,6 +583,7 @@ void test("LRU global membandingkan umur entri OCI dan legacy", () => {
     const published = oci.publish({
       scope: { kind: "shared" },
       compatibilityKey: "oci-old",
+      ...trustedShared("oci-old"),
       exportDir,
       expected: {
         runId: "1",
