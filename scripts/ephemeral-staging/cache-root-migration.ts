@@ -1242,6 +1242,7 @@ async function verifyTargetData(
   const target = `${path.resolve(targetRoot)}${path.sep}`;
   const result = await runner("rsync", [
     "--archive",
+    "--hard-links",
     "--checksum",
     "--delete",
     "--dry-run",

@@ -875,6 +875,7 @@ void test("migrasi memverifikasi data target dengan rsync dry-run dan hanya meme
     const rsyncIndex = ctx.system.calls.findIndex((call) => call.startsWith("rsync "));
     assert.ok(rsyncIndex >= 0);
     assert.match(ctx.system.calls[rsyncIndex] ?? "", /--dry-run/);
+    assert.match(ctx.system.calls[rsyncIndex] ?? "", /--hard-links/);
     assert.match(ctx.system.calls[rsyncIndex] ?? "", /--itemize-changes/);
     const lastStop = ctx.system.calls.reduce(
       (index, call, current) => (call.includes(" stop ") ? current : index),
