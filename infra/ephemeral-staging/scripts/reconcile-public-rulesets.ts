@@ -502,7 +502,10 @@ function rulesetTargetsBranch(detail: Record<string, unknown>, branch: string): 
   const refName = detail["conditions"]["ref_name"];
   if (!isRecord(refName) || !Array.isArray(refName["include"])) return false;
   return refName["include"].some(
-    (entry) => typeof entry === "string" && entry === `refs/heads/${branch}`,
+    (entry) =>
+      typeof entry === "string" &&
+      (entry === `refs/heads/${branch}` ||
+        (entry === "~DEFAULT_BRANCH" && branch === EXPECTED_DEFAULT_BRANCH)),
   );
 }
 
