@@ -13,6 +13,10 @@ import type {
 } from "../scripts/reconcile-public-rulesets.ts";
 import { isRecord } from "../scripts/lib/contracts.ts";
 
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 const REPO = "gemastik2026/gemastik";
 const REPO_ID = 1279226035;
 const PROMOTION_APP_ID = 6482088;
@@ -174,9 +178,9 @@ class FakeGithub {
         const conditions = ruleset["conditions"];
         if (!isRecord(conditions) || !isRecord(conditions["ref_name"])) continue;
         const include = conditions["ref_name"]["include"];
-        if (!Array.isArray(include) || !include.includes(`refs/heads/${branch}`)) continue;
+        if (!isUnknownArray(include) || !include.includes(`refs/heads/${branch}`)) continue;
         const rules = ruleset["rules"];
-        if (Array.isArray(rules)) {
+        if (isUnknownArray(rules)) {
           const entries: unknown[] = rules;
           effectiveRules.push(...entries);
         }
@@ -319,7 +323,7 @@ function desiredRule(
   type: string,
 ): Record<string, unknown> | undefined {
   const rules = ruleset["rules"];
-  if (!Array.isArray(rules)) return undefined;
+  if (!isUnknownArray(rules)) return undefined;
   return rules.find(
     (entry): entry is Record<string, unknown> => isRecord(entry) && entry["type"] === type,
   );
@@ -327,7 +331,7 @@ function desiredRule(
 
 function planOperations(output: Record<string, unknown>): Array<Record<string, unknown>> {
   const raw = output["operations"];
-  assert.ok(Array.isArray(raw));
+  assert.ok(isUnknownArray(raw));
   const operations: Array<Record<string, unknown>> = [];
   for (const entry of raw) {
     assert.ok(isRecord(entry));
@@ -339,7 +343,7 @@ function planOperations(output: Record<string, unknown>): Array<Record<string, u
 function arrayField(record: Record<string, unknown> | undefined, field: string): unknown[] {
   assert.ok(record);
   const value = record[field];
-  assert.ok(Array.isArray(value));
+  assert.ok(isUnknownArray(value));
   return value;
 }
 
@@ -588,7 +592,7 @@ void test("payload desired main tanpa PR rule dan staging memuat status checks s
   const stagingParameters = stagingStatus["parameters"];
   assert.ok(isRecord(stagingParameters));
   const stagingChecks = stagingParameters["required_status_checks"];
-  assert.ok(Array.isArray(stagingChecks));
+  assert.ok(isUnknownArray(stagingChecks));
   assert.deepEqual(stagingChecks, [
     { context: "pr-validation", integration_id: ACTIONS_APP_ID },
     { context: "trusted-quality-policy", integration_id: ACTIONS_APP_ID },
