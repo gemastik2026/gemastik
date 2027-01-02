@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { writeBuildCacheMetadata } from "../ephemeral-staging/cache.ts";
-import { sha256File } from "../ephemeral-staging/util.ts";
+import { readRegularUtf8File, sha256File } from "../ephemeral-staging/util.ts";
 import { resolveBaseImageReference, resolveBuildCacheInputs } from "./build-cache-inputs.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -28,6 +28,7 @@ export interface BuildOptions {
   runId?: string | undefined;
   runAttempt?: string | undefined;
   imageId?: string | undefined;
+  dependencyVm?: boolean | undefined;
 }
 
 export interface Matrix {
@@ -150,6 +151,7 @@ export function parseArgs(argv: string[]): BuildOptions {
     runId?: string | undefined;
     runAttempt?: string | undefined;
     imageId?: string | undefined;
+    dependencyVm?: boolean | undefined;
   } = {};
   const cacheFromDirs: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
@@ -176,6 +178,7 @@ export function parseArgs(argv: string[]): BuildOptions {
     } else if (arg === "--run-id") options.runId = argv[++index];
     else if (arg === "--run-attempt") options.runAttempt = argv[++index];
     else if (arg === "--image-id") options.imageId = argv[++index];
+    else if (arg === "--dependency-vm") options.dependencyVm = true;
     else throw new Error(`Argumen tidak dikenal: ${String(arg)}`);
   }
   if (!options.matrixJson || !options.tag) {
@@ -341,21 +344,35 @@ export function planCache(options: BuildOptions, matrix: Matrix, scope: string):
 export function dockerBuildArgs(
   options: BuildOptions,
   matrix: Matrix,
-): { args: string[]; cache: CachePlan; scope: string } {
+): {
+  args: string[];
+  cache: CachePlan;
+  scope: string;
+  buildxMetadataPath?: string | undefined;
+} {
   const target = matrix.target;
   const platform = matrix.platform;
   const scope = `gemastik-${matrix.slug}-${platform.replace(/\//g, "-")}`;
   const cache = planCache(options, matrix, scope);
-  const args = [
-    "buildx",
-    "build",
-    "--pull",
-    "--load",
-    "--platform",
-    platform,
-    "--file",
-    matrix.dockerfile,
-  ];
+  let buildxMetadataPath: string | undefined;
+  if (options.dependencyVm === true) {
+    if (target !== "dependencies" || !cache.metadataPath || !cache.exportDir) {
+      throw new Error("--dependency-vm membutuhkan target dependencies dan ekspor cache lokal");
+    }
+    buildxMetadataPath = `${cache.metadataPath}.buildx.json`;
+  }
+  const args = ["buildx", "build", "--pull"];
+  if (buildxMetadataPath !== undefined) {
+    args.push(
+      "--output",
+      "type=image,push=false,store=false",
+      "--metadata-file",
+      buildxMetadataPath,
+    );
+  } else {
+    args.push("--load");
+  }
+  args.push("--platform", platform, "--file", matrix.dockerfile);
   if (options.builder) args.splice(2, 0, "--builder", options.builder);
   if (target) args.push("--target", target);
   for (const [key, value] of Object.entries(matrix.args)) {
@@ -364,7 +381,33 @@ export function dockerBuildArgs(
   }
   args.push(...cache.cacheArgs);
   args.push("--tag", options.tag, matrix.context);
-  return { args, cache, scope };
+  return {
+    args,
+    cache,
+    scope,
+    ...(buildxMetadataPath !== undefined ? { buildxMetadataPath } : {}),
+  };
+}
+
+export function parseBuildxMetadataDigest(raw: unknown): string {
+  if (!isRecord(raw)) throw new Error("Metadata Buildx tidak valid");
+  const digest = raw["containerimage.digest"];
+  if (typeof digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(digest)) {
+    throw new Error("Digest image pada metadata Buildx tidak valid");
+  }
+  return digest;
+}
+
+export function readBuildxMetadataDigest(file: string | undefined): string {
+  if (!file) throw new Error("Berkas metadata Buildx tidak tersedia");
+  const content = readRegularUtf8File(file);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content) as unknown;
+  } catch {
+    throw new Error("Berkas metadata Buildx bukan JSON valid");
+  }
+  return parseBuildxMetadataDigest(parsed);
 }
 
 export function resolveImageId(options: BuildOptions): string | undefined {
@@ -384,6 +427,7 @@ function writeMetadataForBuild(options: {
   cache: CachePlan;
   status: "success" | "failed";
   error?: string | undefined;
+  resolvedImageDigest?: string | undefined;
 }): void {
   if (!options.cache.metadataPath) return;
   const sha = options.options.sha;
@@ -391,6 +435,7 @@ function writeMetadataForBuild(options: {
     throw new Error("--sha penuh wajib untuk menulis metadata cache build");
   }
   const imageDigest =
+    options.resolvedImageDigest ??
     options.options.imageId ??
     (options.status === "success" ? resolveImageId(options.options) : undefined) ??
     "sha256:0000000000000000000000000000000000000000000000000000000000000000";
@@ -459,6 +504,10 @@ function main(): void {
   const platform = matrix.platform;
   const scope = built.scope;
   const cache = built.cache;
+  if (built.buildxMetadataPath !== undefined) {
+    rmSync(built.buildxMetadataPath, { force: true });
+    mkdirSync(path.dirname(built.buildxMetadataPath), { recursive: true, mode: 0o700 });
+  }
   const cacheDescription =
     options.cacheBackend === "gha"
       ? `gha:${scope}`
@@ -487,9 +536,25 @@ function main(): void {
       );
     }
   }
+  let resolvedImageDigest: string | undefined;
+  if (ok && built.buildxMetadataPath !== undefined) {
+    try {
+      resolvedImageDigest = readBuildxMetadataDigest(built.buildxMetadataPath);
+    } catch (error) {
+      ok = false;
+      buildError = error instanceof Error ? error.message : String(error);
+      console.error(`[ci] gagal membaca metadata Buildx: ${buildError}`);
+    }
+  }
   if (ok && cache.metadataPath) {
     try {
-      writeMetadataForBuild({ options, matrix, cache, status: "success" });
+      writeMetadataForBuild({
+        options,
+        matrix,
+        cache,
+        status: "success",
+        resolvedImageDigest,
+      });
     } catch (error) {
       ok = false;
       buildError = error instanceof Error ? error.message : String(error);
@@ -509,6 +574,9 @@ function main(): void {
         `[ci] gagal menulis metadata cache build gagal: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+  if (built.buildxMetadataPath !== undefined) {
+    rmSync(built.buildxMetadataPath, { force: true });
   }
   console.log(
     `[ci] build ${matrix.dockerfile}#${target || "final"}: ${ok ? "passed" : "failed"}, ${String(durationMs)} ms`,

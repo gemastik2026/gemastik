@@ -510,6 +510,79 @@ void test("pengendali terisolasi menolak resep atau lock dependensi yang tidak d
   }
 });
 
+void test("impor ekspor gagal menyertakan serial builder terbatas dan tersanitasi", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "trusted-dependency-import-serial-"));
+  try {
+    const source = path.join(root, "source");
+    sourceFixture(source);
+    const sourceArchivePath = path.join(root, "source.tar");
+    writeFileSync(sourceArchivePath, "arsip-sumber", "utf8");
+    const cacheRoot = path.join(root, "cache");
+    const builder = makeBuilderFiles(root);
+    const secret = ["ghp", "_", "abcdefghijklmnopqrstuvwxyz0123456789"].join("");
+    const serialContent = [
+      "AWAL-SERIAL",
+      "x".repeat(80 * 1024),
+      `Authorization: Bearer ${secret}`,
+      "AKHIR-SERIAL",
+    ].join("\n");
+    const runner = (
+      command: string,
+      args: readonly string[],
+      options: DependencyBuildCommandOptions,
+    ): DependencyBuildCommandResult => {
+      if (command === builder.mke2fsBinary) return { status: 0, stdout: "", stderr: "" };
+      if (command === builder.qemuImgBinary) {
+        const overlayPath = args[args.length - 1];
+        if (overlayPath) writeFileSync(overlayPath, "overlay", "utf8");
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      if (command === builder.qemuBinary) {
+        options.onSpawn?.(4321);
+        const serialArg = args[args.indexOf("-serial") + 1] ?? "";
+        assert.ok(serialArg.startsWith("file:"));
+        writeFileSync(serialArg.slice("file:".length), serialContent, "utf8");
+        const outputArg = args.find((arg) => arg.startsWith("file=") && arg.includes("export.raw"));
+        assert.ok(outputArg);
+        const outputPath = outputArg.slice("file=".length).split(",")[0] ?? "";
+        writeFileSync(outputPath, "bukan-magic-ekspor", "utf8");
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      throw new Error(`perintah tak terduga: ${command}`);
+    };
+    await assert.rejects(
+      () =>
+        buildPreviewDependenciesInTrustedController({
+          cacheRoot,
+          sourceDir: source,
+          sourceArchivePath,
+          workspaceDir: path.join(root, "workspace"),
+          identity: {
+            repositoryId: REPO_ID,
+            pullNumber: PR_NUMBER,
+            sessionId: 13,
+            generation: 1,
+            candidateSha: SHA,
+          },
+          config: { ...builder, outputBytes: 2 * 1024 * 1024, runner },
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /Magic ekspor cache tidak dikenal/);
+        assert.match(error.message, /log serial builder/);
+        assert.match(error.message, /AWAL-SERIAL/);
+        assert.match(error.message, /AKHIR-SERIAL/);
+        assert.equal(error.message.includes(secret), false);
+        assert.equal(error.message.includes("Authorization: Bearer"), false);
+        assert.ok(error.message.length < 6000);
+        return true;
+      },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 void test("pembatalan menghentikan QEMU async, membersihkan area kerja, dan melaporkan siklus", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "trusted-dependency-cancel-"));
   try {

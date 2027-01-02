@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
 import {
   closeSync,
+  constants,
   copyFileSync,
   existsSync,
   ftruncateSync,
+  fstatSync,
   lstatSync,
   openSync,
   readFileSync,
+  readSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -32,6 +35,7 @@ import {
 } from "../../infra/ephemeral-staging/guest/preview-cache-format.ts";
 import type { ImportedPreviewCacheTarget } from "../../infra/ephemeral-staging/guest/preview-cache-format.ts";
 import { openOciBuildCache, validateOciCacheExport } from "./oci-build-cache.ts";
+import { sanitizeDiagnosticText } from "./supervisor.ts";
 import {
   buildEgressGuestfwdCommand,
   loadPreviewEgressAllowlist,
@@ -57,6 +61,8 @@ const DEFAULT_BUILDER_CPUS = 6;
 const DEFAULT_BUILDER_TIMEOUT_MS = 60 * 60 * 1000;
 const BUILD_PROXY_HOST = "10.0.2.100";
 const BUILD_PROXY_PORT = 3128;
+const MAX_SERIAL_DIAGNOSTIC_READ_BYTES = 64 * 1024;
+const MAX_SERIAL_DIAGNOSTIC_CHARS = 4000;
 
 export interface DependencyBuildCommandResult {
   status: number | null;
@@ -344,6 +350,54 @@ function ensureSizedFile(file: string, sizeBytes: number): void {
   }
 }
 
+function readSerialRange(fd: number, start: number, length: number): string {
+  if (length <= 0) return "";
+  const buffer = Buffer.allocUnsafe(length);
+  let total = 0;
+  while (total < length) {
+    const bytes = readSync(fd, buffer, total, length - total, start + total);
+    if (bytes <= 0) break;
+    total += bytes;
+  }
+  return buffer.subarray(0, total).toString("utf8");
+}
+
+function serialDiagnostic(serialPath: string | undefined): string {
+  if (serialPath === undefined) return "";
+  const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
+  const nonBlock = typeof constants.O_NONBLOCK === "number" ? constants.O_NONBLOCK : 0;
+  let fd: number | undefined;
+  try {
+    fd = openSync(serialPath, constants.O_RDONLY | noFollow | nonBlock);
+    const stat = fstatSync(fd);
+    const named = noFollow === 0 ? lstatSync(serialPath) : stat;
+    if (
+      !stat.isFile() ||
+      !named.isFile() ||
+      stat.dev !== named.dev ||
+      stat.ino !== named.ino ||
+      stat.size <= 0
+    )
+      return "";
+    let content: string;
+    if (stat.size <= MAX_SERIAL_DIAGNOSTIC_READ_BYTES) {
+      content = readSerialRange(fd, 0, stat.size);
+    } else {
+      const half = Math.floor(MAX_SERIAL_DIAGNOSTIC_READ_BYTES / 2);
+      const head = readSerialRange(fd, 0, half);
+      const tail = readSerialRange(fd, stat.size - half, half);
+      content = `${head}\n...[dipotong]...\n${tail}`;
+    }
+    return sanitizeDiagnosticText(content, {
+      maxLength: MAX_SERIAL_DIAGNOSTIC_CHARS,
+    }).trim();
+  } catch {
+    return "";
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
 function commandErrorMessage(
   label: string,
   result: DependencyBuildCommandResult,
@@ -355,15 +409,7 @@ function commandErrorMessage(
     .slice(-1500);
   const failure =
     result.error ?? (result.status === null ? "tidak selesai" : `kode ${String(result.status)}`);
-  let serialTail = "";
-  if (serialPath !== undefined && existsSync(serialPath)) {
-    try {
-      const content = readFileSync(serialPath, "utf8");
-      serialTail = content.slice(-1500);
-    } catch {
-      serialTail = "";
-    }
-  }
+  const serialTail = serialDiagnostic(serialPath);
   return `${label} gagal (${failure})${detail ? `: ${detail}` : ""}${
     serialTail ? `\nlog serial builder:\n${serialTail}` : ""
   }`;
@@ -804,10 +850,11 @@ export async function buildPreviewDependenciesInTrustedController(
           maxTotalBytes: outputBytes,
         });
       } catch (error) {
+        const serialLog = serialDiagnostic(serialPath);
         fail(
           `Ekspor builder dependensi terisolasi tidak dapat dibaca: ${
             error instanceof Error ? error.message : String(error)
-          }`,
+          }${serialLog ? `\nlog serial builder:\n${serialLog}` : ""}`,
         );
       }
       const expectedBySlug = new Map(requestTargets.map((entry) => [entry.slug, entry]));

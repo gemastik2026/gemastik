@@ -421,6 +421,7 @@ async function buildTarget(options: {
     quarantineDir,
     "--metadata-output",
     metadataPath,
+    "--dependency-vm",
     "--run-id",
     request.runId,
     "--run-attempt",

@@ -110,7 +110,9 @@ import {
   dockerBuildArgs,
   normalizeCacheBackend,
   parseArgs,
+  parseBuildxMetadataDigest,
   parseMatrix,
+  readBuildxMetadataDigest,
   selectCacheFromDirs,
   validateBuildArgs,
   validateCacheReference,
@@ -2952,6 +2954,56 @@ void test("Opsi backend cache build-image mempertahankan gha dan mendukung serve
       VALUE: ["ghp", "_", "abcdefghijklmnopqrstuvwxyz0123456789"].join(""),
     }).length > 0,
   );
+});
+
+void test("build-image dependency VM memakai output tanpa load dan metadata Buildx terpisah", () => {
+  const matrix = parseMatrix(
+    JSON.stringify({
+      dockerfile: "systems/ai-plane/mineru/Dockerfile",
+      target: "dependencies",
+      context: ".",
+      platform: "linux/amd64",
+      slug: "mineru-dependencies",
+      services: "mineru-api",
+      args: "{}",
+    }),
+  );
+  const baseOptions = {
+    matrixJson: "{}",
+    tag: "gemastik-dependency-mineru:test",
+    cacheBackend: "buildkit" as const,
+    cacheDir: path.resolve("quarantine"),
+    metadataOutput: path.resolve("metadata.json"),
+    sha: SHA_A,
+  };
+  const normal = dockerBuildArgs(baseOptions, matrix);
+  assert.ok(normal.args.includes("--load"));
+  assert.equal(normal.args.includes("--output"), false);
+  assert.equal(normal.args.includes("--metadata-file"), false);
+  assert.equal(normal.buildxMetadataPath, undefined);
+  const dependencyVm = dockerBuildArgs({ ...baseOptions, dependencyVm: true }, matrix);
+  assert.equal(dependencyVm.args.includes("--load"), false);
+  const outputIndex = dependencyVm.args.indexOf("--output");
+  assert.ok(outputIndex >= 0);
+  assert.equal(dependencyVm.args[outputIndex + 1], "type=image,push=false,store=false");
+  const metadataIndex = dependencyVm.args.indexOf("--metadata-file");
+  assert.ok(metadataIndex >= 0);
+  const buildxMetadataPath = dependencyVm.args[metadataIndex + 1];
+  assert.ok(buildxMetadataPath);
+  assert.notEqual(buildxMetadataPath, path.resolve("metadata.json"));
+  assert.equal(dependencyVm.buildxMetadataPath, buildxMetadataPath);
+  const parsed = parseArgs(["--matrix-json", "{}", "--tag", "image:test", "--dependency-vm"]);
+  assert.equal(parsed.dependencyVm, true);
+  withTemp("ephemeral-buildx-metadata-", (root) => {
+    const metadataFile = path.join(root, "buildx.json");
+    writeFile(
+      metadataFile,
+      JSON.stringify({ "containerimage.digest": `sha256:${"d".repeat(64)}` }),
+    );
+    assert.equal(readBuildxMetadataDigest(metadataFile), `sha256:${"d".repeat(64)}`);
+    assert.throws(() => parseBuildxMetadataDigest({ "containerimage.digest": "sha256:invalid" }));
+    assert.throws(() => readBuildxMetadataDigest(undefined));
+  });
 });
 
 void test("build-image memilih banyak sumber cache lokal berdasarkan prioritas", () => {
