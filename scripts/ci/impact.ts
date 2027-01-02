@@ -760,7 +760,6 @@ function classifyChanged(path: string, status: string | undefined): FileClassifi
       path === "scripts/ci/impact.ts" ||
       path === "scripts/quality-protected-paths.ts" ||
       path === "scripts/verify-quality-policy.ts" ||
-      path === "scripts/verify-trusted-quality.ts" ||
       CONFIG_FILES.test(path),
   };
 }

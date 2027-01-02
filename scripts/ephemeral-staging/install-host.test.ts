@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {
-  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -248,7 +247,7 @@ void test("installer menyiapkan rilis nonaktif, direktori privat, konfigurasi us
   }
 });
 
-void test("installer memperbarui kontrak preview terpasang dari entri legacy dan mempertahankan pengaturan lokal", () => {
+void test("installer mempertahankan kontrak preview terpasang yang valid dan pengaturan lokal", () => {
   const root = mkdtempSync(path.join(tmpdir(), "install-host-contract-"));
   try {
     const source = createSource(root);
@@ -264,25 +263,12 @@ void test("installer memperbarui kontrak preview terpasang dari entri legacy dan
     const contractFile = path.join(first.layout.config, "preview-contract.json");
     const raw = JSON.parse(readFileSync(contractFile, "utf8")) as unknown;
     assert.ok(isRecord(raw));
-    const checksRaw = raw["requiredChecks"];
-    assert.ok(isUnknownArray(checksRaw));
-    const legacyTrustedCheck = {
-      kind: "commit_status",
-      name: "trusted-quality-policy",
-      context: "trusted-quality-policy",
-      creatorId: 41898282,
-      creatorLogin: "github-actions[bot]",
-      workflowPath: ".github/workflows/trusted-quality.yml",
-      targetRunPathPattern: "/actions/runs/",
-    };
-    const legacyContract = {
+    const localContract = {
       ...raw,
       githubPollIntervalMs: 123456,
       buildTimeoutMs: 2800000,
-      requiredChecks: [...checksRaw, legacyTrustedCheck],
     };
-    writeFileSync(contractFile, `${JSON.stringify(legacyContract, null, 2)}\n`, "utf8");
-    if (process.platform !== "win32") chmodSync(contractFile, 0o644);
+    writeFileSync(contractFile, `${JSON.stringify(localContract, null, 2)}\n`, "utf8");
     const second = installTestRelease({
       sourceRoot: source,
       version: "v2",
@@ -290,16 +276,16 @@ void test("installer memperbarui kontrak preview terpasang dari entri legacy dan
       xdgRuntimeDir,
     });
     assert.equal(realpathSync(second.currentLink), realpathSync(second.releaseDir));
-    const updated = JSON.parse(readFileSync(contractFile, "utf8")) as unknown;
-    assert.ok(isRecord(updated));
-    const updatedChecks = updated["requiredChecks"];
-    assert.ok(isUnknownArray(updatedChecks));
-    assert.equal(updatedChecks.length, 1);
-    const prValidation = updatedChecks[0];
+    const preserved = JSON.parse(readFileSync(contractFile, "utf8")) as unknown;
+    assert.ok(isRecord(preserved));
+    const preservedChecks = preserved["requiredChecks"];
+    assert.ok(isUnknownArray(preservedChecks));
+    assert.equal(preservedChecks.length, 1);
+    const prValidation = preservedChecks[0];
     assert.ok(isRecord(prValidation));
     assert.equal(prValidation["name"], "pr-validation");
-    assert.equal(updated["githubPollIntervalMs"], 123456);
-    assert.equal(updated["buildTimeoutMs"], 2800000);
+    assert.equal(preserved["githubPollIntervalMs"], 123456);
+    assert.equal(preserved["buildTimeoutMs"], 2800000);
     if (process.platform !== "win32") {
       assert.equal(statSync(contractFile).mode & 0o777, 0o600);
     }

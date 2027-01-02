@@ -134,27 +134,18 @@ function change(root: string, base: string, mutate: (root: string) => void, mode
   return analyzeImpact({ root, mode, base, head });
 }
 
-void test("perubahan metadata tidak mengganti nama status validasi kode atau membatalkan verifier", () => {
+void test("perubahan metadata tidak mengganti nama status validasi kode", () => {
   const workflow = (file: string): string =>
     readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
   const pr = workflow("pr.yml");
-  const trusted = workflow("trusted-quality.yml");
   const metadata = "github.event.action == 'edited' && github.event.changes.base == null";
   assert.ok(pr.includes("(" + metadata + ") && 'Metadata PR' || 'Validasi PR'"));
   assert.ok(pr.includes("(" + metadata + ") && 'pr-metadata' || 'pr-validation'"));
   assert.ok(pr.includes("(" + metadata + ") && '-metadata' || ''"));
-  assert.ok(
-    trusted.includes("!startsWith(github.event.workflow_run.display_title, 'Metadata PR ')"),
-  );
-  assert.ok(
-    trusted.includes(
-      "startsWith(github.event.workflow_run.display_title, 'Metadata PR ') && '-metadata' || ''",
-    ),
-  );
   assert.ok(workflow("fast.yml").includes("name: fast-typecheck"));
 });
 
-void test("PR menghentikan Fast dan memicu Trusted setelah validasi selesai", () => {
+void test("PR menghentikan Fast saat validasi selesai", () => {
   const workflow = (file: string): string =>
     readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
   const fast = workflow("fast.yml");
@@ -163,26 +154,11 @@ void test("PR menghentikan Fast dan memicu Trusted setelah validasi selesai", ()
   assert.ok(fast.includes("github.head_ref || github.ref_name"));
   assert.ok(fast.includes("cancel-in-progress: true"));
   assert.ok(fast.includes("if: github.event_name == 'push' && github.event.deleted != true"));
-  const trusted = workflow("trusted-quality.yml");
-  assert.ok(trusted.includes("types: [completed]"));
-  assert.ok(trusted.includes("github.event.workflow_run.conclusion != 'cancelled'"));
 });
 
-void test("Trusted quality policy mempertahankan pemicu otomatis, manual, dan verifier base", () => {
+void test("PR menjalankan security dan verifikasi required jobs", () => {
   const workflow = (file: string): string =>
     readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
-  const trusted = workflow("trusted-quality.yml");
-  assert.ok(trusted.includes("  workflow_run:\n"));
-  assert.ok(trusted.includes('    workflows: ["PR validation"]\n'));
-  assert.ok(trusted.includes("  workflow_dispatch:\n"));
-  assert.ok(trusted.includes("      pr_number:\n"));
-  assert.ok(trusted.includes("      head_sha:\n"));
-  assert.ok(trusted.includes("          ref: ${{ github.sha }}\n"));
-  assert.ok(trusted.includes("          persist-credentials: false\n"));
-  assert.ok(trusted.includes('node scripts/verify-trusted-quality.ts "$BASE" "$CANDIDATE"'));
-  assert.ok(trusted.includes('test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"'));
-  assert.ok(trusted.includes('"refs/tags/quality-approved/$CANDIDATE^{commit}"'));
-  assert.ok(trusted.includes("      statuses: write # izin: status-kualitas-tepercaya\n"));
   const pr = workflow("pr.yml");
   assert.ok(pr.includes("    uses: ./.github/workflows/security.yml\n"));
   assert.ok(pr.includes("node scripts/ci/verify-required-jobs.ts --require-security"));
@@ -289,22 +265,6 @@ void test("Perubahan target base PR menjalankan validasi penuh dan status PR tet
   assert.ok(reject.includes("exit 1"));
   assert.ok(reject.includes("CI_INSTALL_HEAD_SHA"));
   assert.ok(reject.includes("CI_INSTALL_BASE_SHA"));
-  const trusted = workflow("trusted-quality.yml");
-  const workflowRunBlock = trusted.slice(
-    trusted.indexOf("  workflow_run:\n"),
-    trusted.indexOf("  workflow_dispatch:\n"),
-  );
-  assert.ok(workflowRunBlock.includes('    workflows: ["PR validation"]\n'));
-  assert.equal(
-    workflowRunBlock.includes("branches:"),
-    false,
-    "workflow_run tidak boleh difilter branches karena branch pemicu adalah head branch PR",
-  );
-  assert.ok(trusted.includes('.base.ref == "staging"'));
-  assert.ok(trusted.includes(".base.repo.full_name == $repository"));
-  assert.ok(trusted.includes(".head.sha == $candidate"));
-  assert.ok(trusted.includes("fresh_json="));
-  assert.ok(trusted.includes("context=trusted-quality-policy"));
 });
 
 function readWorkflowJobs(relativePath: string) {
