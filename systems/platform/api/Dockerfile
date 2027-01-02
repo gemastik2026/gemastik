@@ -1,4 +1,4 @@
-FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS dependencies
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS dependencies
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils \
@@ -25,7 +25,7 @@ COPY systems/platform/api systems/platform/api
 FROM base AS builder
 RUN npm run build --workspace @gemastik/platform-api
 
-FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS production
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils \
