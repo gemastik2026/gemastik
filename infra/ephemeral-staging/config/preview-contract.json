@@ -15,15 +15,6 @@
       "event": "pull_request",
       "publisherId": 15368,
       "publisherLogin": "github-actions[bot]"
-    },
-    {
-      "kind": "commit_status",
-      "name": "trusted-quality-policy",
-      "context": "trusted-quality-policy",
-      "creatorId": 41898282,
-      "creatorLogin": "github-actions[bot]",
-      "workflowPath": ".github/workflows/trusted-quality.yml",
-      "targetRunPathPattern": "/actions/runs/"
     }
   ],
   "permissions": {

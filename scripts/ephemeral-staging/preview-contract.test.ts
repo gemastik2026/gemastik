@@ -8,7 +8,7 @@ import {
   previewPpidOrigin,
   validatePreviewContract,
 } from "./preview-contract.ts";
-import { isRecord } from "./util.ts";
+import { isRecord, isUnknownArray } from "./util.ts";
 
 const CONTRACT_FILE = fileURLToPath(
   new URL("../../infra/ephemeral-staging/config/preview-contract.json", import.meta.url),
@@ -22,15 +22,14 @@ void test("kontrak preview v2 memakai domain lokal, port 13443, Unix socket TLS,
   assert.equal(contract.proxy.socketPath, "/run/user/1004/gemastik/web.sock");
   assert.deepEqual(contract.ownerActorIds, [141229114]);
   assert.equal(contract.githubPollIntervalMs, 60000);
-  const prValidation = contract.requiredChecks.find((check) => check.name === "pr-validation");
-  const trustedQuality = contract.requiredChecks.find(
-    (check) => check.name === "trusted-quality-policy",
-  );
+  assert.equal(contract.requiredChecks.length, 1);
+  const prValidation = contract.requiredChecks[0];
   assert.equal(prValidation?.kind, "workflow_run");
+  assert.equal(prValidation.name, "pr-validation");
   assert.equal(prValidation.runTitlePrefix, "Validasi PR");
-  assert.equal(trustedQuality?.kind, "commit_status");
-  assert.equal(trustedQuality.context, "trusted-quality-policy");
-  assert.equal(trustedQuality.creatorId, 41898282);
+  assert.equal(prValidation.workflowPath, ".github/workflows/pr.yml");
+  assert.equal(prValidation.event, "pull_request");
+  assert.equal(prValidation.publisherId, 15368);
   assert.equal(previewPlatformOrigin(contract, 142), "https://pr-142.preview.localhost:13443");
   assert.equal(previewPpidOrigin(contract, 142), "https://ppid-pr-142.preview.localhost:13443");
 });
@@ -61,4 +60,63 @@ void test("kontrak preview menolak domain publik, TCP listener, owner kosong, da
   for (const [pattern, input] of cases) {
     assert.throws(() => validatePreviewContract(input), pattern);
   }
+  const prValidation = base["requiredChecks"];
+  if (!isUnknownArray(prValidation)) assert.fail("requiredChecks tidak valid");
+  const prCheck = prValidation[0];
+  assert.ok(isRecord(prCheck));
+  const legacyTrustedCheck = {
+    kind: "commit_status",
+    name: "trusted-quality-policy",
+    context: "trusted-quality-policy",
+    creatorId: 41898282,
+    creatorLogin: "github-actions[bot]",
+    workflowPath: ".github/workflows/trusted-quality.yml",
+    targetRunPathPattern: "/actions/runs/",
+  };
+  assert.throws(
+    () => validatePreviewContract({ ...base, requiredChecks: [] }),
+    /tepat satu pemeriksaan pr-validation/,
+  );
+  assert.throws(
+    () =>
+      validatePreviewContract({
+        ...base,
+        requiredChecks: [{ ...prCheck, name: "trusted-quality-policy" }],
+      }),
+    /tepat satu pemeriksaan pr-validation/,
+  );
+  assert.throws(
+    () =>
+      validatePreviewContract({
+        ...base,
+        requiredChecks: [
+          {
+            kind: "commit_status",
+            name: "pr-validation",
+            context: "pr-validation",
+            creatorId: 41898282,
+            creatorLogin: "github-actions[bot]",
+            workflowPath: ".github/workflows/pr.yml",
+            targetRunPathPattern: "/actions/runs/",
+          },
+        ],
+      }),
+    /Jenis pemeriksaan pr-validation wajib workflow_run/,
+  );
+  assert.throws(
+    () =>
+      validatePreviewContract({
+        ...base,
+        requiredChecks: [prCheck, legacyTrustedCheck],
+      }),
+    /tepat satu pemeriksaan pr-validation/,
+  );
+  assert.throws(
+    () =>
+      validatePreviewContract({
+        ...base,
+        requiredChecks: [legacyTrustedCheck],
+      }),
+    /tepat satu pemeriksaan pr-validation/,
+  );
 });

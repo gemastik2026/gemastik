@@ -383,7 +383,7 @@ void test("gate provisioning, API job ID, HMAC finalizer, dan cleanup JIT tetap 
   assert.match(workflows.ephemeral, /steps\.cleanup_runner\.outcome == 'success'/);
 });
 
-void test("ruleset staging mewajibkan status pr-validation dan trusted-quality-policy", () => {
+void test("ruleset staging mewajibkan hanya status pr-validation tanpa CODEOWNERS", () => {
   const actionsAppId = 333;
   const rulesets = publicRulesets({
     promotionAppId: 111,
@@ -403,10 +403,10 @@ void test("ruleset staging mewajibkan status pr-validation dan trusted-quality-p
     assert.ok(isRecord(entry));
     return { context: entry["context"], integrationId: entry["integration_id"] };
   });
-  assert.deepEqual(parsed, [
-    { context: "pr-validation", integrationId: actionsAppId },
-    { context: "trusted-quality-policy", integrationId: actionsAppId },
-  ]);
+  assert.deepEqual(parsed, [{ context: "pr-validation", integrationId: actionsAppId }]);
+  const pullRequest = staging.rules.find((rule) => rule.type === "pull_request");
+  assert.ok(pullRequest);
+  assert.equal(pullRequest.parameters?.["require_code_owner_review"], false);
   const main = rulesets.find((ruleset) => ruleset.name === "Integritas main");
   assert.ok(main);
   const mainStatus = main.rules.find((rule) => rule.type === "required_status_checks");

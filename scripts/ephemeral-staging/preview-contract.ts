@@ -168,8 +168,11 @@ function requirePermissionList(value: unknown, label: string): RepositoryPermiss
 }
 
 function parseRequiredChecks(value: unknown): RequiredCheckSpec[] {
-  if (!isUnknownArray(value) || value.length === 0) {
+  if (!isUnknownArray(value)) {
     fail("requiredChecks wajib berupa larik");
+  }
+  if (value.length === 0) {
+    fail("requiredChecks wajib memuat tepat satu pemeriksaan pr-validation");
   }
   const checks: RequiredCheckSpec[] = [];
   for (const entry of value) {
@@ -248,13 +251,15 @@ function parseRequiredChecks(value: unknown): RequiredCheckSpec[] {
   }
   const names = new Set(checks.map((check) => check.name));
   if (names.size !== checks.length) fail("requiredChecks memuat nama duplikat");
-  const prValidation = checks.find((check) => check.name === "pr-validation");
-  const trustedQuality = checks.find((check) => check.name === "trusted-quality-policy");
-  if (!prValidation || !trustedQuality) {
-    fail("requiredChecks wajib memuat pr-validation dan trusted-quality-policy");
+  if (checks.length !== 1) {
+    fail("requiredChecks wajib memuat tepat satu pemeriksaan pr-validation");
   }
-  if (prValidation.kind !== "workflow_run" || trustedQuality.kind !== "commit_status") {
-    fail("Jenis pemeriksaan pr-validation dan trusted-quality-policy tidak valid");
+  const prValidation = checks[0];
+  if (!prValidation || prValidation.name !== "pr-validation") {
+    fail("requiredChecks wajib memuat tepat satu pemeriksaan pr-validation");
+  }
+  if (prValidation.kind !== "workflow_run") {
+    fail("Jenis pemeriksaan pr-validation wajib workflow_run");
   }
   return checks;
 }

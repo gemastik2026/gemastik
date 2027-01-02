@@ -328,15 +328,15 @@ void test("validasi CI dari workflow diverifikasi sebelum kandidat siap dan SHA 
       },
     ];
     const validated = await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
-    assert.equal(validated.validationsRecorded >= 1, true);
-    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
+    assert.equal(validated.validationsRecorded, 1);
+    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "ci_passed");
   } finally {
     queue.close();
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-void test("trusted-quality-policy diverifikasi sebagai commit status dan base berubah membatalkan bukti lama", async () => {
+void test("pr-validation sukses saja menghasilkan ci_passed meski status legacy pending dan base berubah membatalkan bukti lama", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "preview-poller-status-"));
   const clock = { value: new Date("2026-01-01T00:00:00Z") };
   const queue = new PreviewQueueStore({ stateRoot: root, now: () => clock.value });
@@ -378,22 +378,15 @@ void test("trusted-quality-policy diverifikasi sebagai commit status dan base be
       },
     ];
     api.statuses = [status({ state: "pending" })];
-    await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
-    assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
-    api.statuses = [status()];
     const passed = await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
-    assert.equal(passed.validationsRecorded >= 2, true);
+    assert.equal(passed.validationsRecorded, 1);
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "ci_passed");
     clock.value = new Date("2026-01-01T00:02:00Z");
     api.pullRequest = { ...api.pullRequest, baseSha: SHA_B };
     await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
     assert.equal(queue.getSubscription(REPO_ID, 142)?.baseSha, SHA_B);
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
-    api.statuses = [
-      status({
-        targetUrl: `https://github.com/${REPO}/actions/runs/900?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
-      }),
-    ];
+    api.statuses = [status({ state: "success" })];
     await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
     assert.equal(queue.getSubscription(REPO_ID, 142)?.candidateState, "waiting_ci");
   } finally {
@@ -436,16 +429,6 @@ void test("poller memilih run validasi terbaru dan run cancelled lama tidak meni
   const successRun = makeRun(52830800373, 163, "success");
   const cancelledOld = makeRun(52830799369, 161, "cancelled");
   const cancelledOlder = makeRun(52830799068, 160, "cancelled");
-  const status: GitHubCommitStatus = {
-    context: "trusted-quality-policy",
-    state: "success",
-    sha: SHA_A,
-    creatorId: 41898282,
-    creatorLogin: "github-actions[bot]",
-    targetUrl: `https://github.com/${REPO}/actions/runs/900?pr=142&head=${SHA_A}&base=${BASE}&attempt=1`,
-    description: "lolos",
-    updatedAt: "2026-01-01T00:01:30Z",
-  };
   try {
     await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
     clock.value = new Date("2026-01-01T00:01:00Z");
@@ -457,9 +440,8 @@ void test("poller memilih run validasi terbaru dan run cancelled lama tidak meni
       [cancelledOld, cancelledOlder, successRun],
     ]) {
       api.runs = runs;
-      api.statuses = [status];
       const result = await pollPreviewGitHub({ contract: CONTRACT, queue, api, now: clock.value });
-      assert.equal(result.validationsRecorded >= 2, true);
+      assert.equal(result.validationsRecorded, 1);
       const subscription = queue.getSubscription(REPO_ID, 142);
       assert.equal(subscription?.candidateState, "ci_passed");
       assert.equal(subscription.failureReason, null);

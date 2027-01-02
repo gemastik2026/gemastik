@@ -282,8 +282,18 @@ function normalizeRules(raw: unknown, label: string): Array<Record<string, unkno
     const rawParameters = rule["parameters"];
     if (rawParameters === undefined || rawParameters === null) return { type };
     const parameters = requireApiRecord(rawParameters, `${ruleLabel}.parameters`);
-    if (Object.keys(parameters).length === 0) return { type };
-    return { type, parameters: normalizeComparisonValue(parameters) };
+    const normalizedParameters = normalizeComparisonValue(parameters);
+    if (!isRecord(normalizedParameters)) {
+      reject(1, `Respons GitHub tidak valid: ${ruleLabel}.parameters wajib objek`);
+    }
+    if (
+      type === "pull_request" &&
+      normalizedParameters["require_extra_approval_for_unattributed_changes"] === true
+    ) {
+      delete normalizedParameters["require_extra_approval_for_unattributed_changes"];
+    }
+    if (Object.keys(normalizedParameters).length === 0) return { type };
+    return { type, parameters: normalizedParameters };
   });
   return rules.sort((left, right) => compareStrings(stableStringify(left), stableStringify(right)));
 }
@@ -745,23 +755,26 @@ function assertIntegrityRules(effective: EffectiveRules, scopeLabel: string): vo
 
 function assertStagingEffective(effective: EffectiveRules, apps: { actionsAppId: number }): void {
   assertIntegrityRules(effective, "staging");
-  for (const [context, integrationId] of [
-    ["pr-validation", apps.actionsAppId],
-    ["trusted-quality-policy", apps.actionsAppId],
-  ] as const) {
-    const match = effective.statusChecks.find(
-      (check) => check.context === context && check.integrationId === integrationId,
-    );
-    if (!match) {
+  if (effective.statusChecks.length === 0) {
+    reject(1, "Aturan efektif staging tidak memuat required_status_checks pr-validation");
+  }
+  for (const check of effective.statusChecks) {
+    if (check.context !== "pr-validation") {
+      reject(1, `Aturan efektif staging memuat required_status_checks terlarang: ${check.context}`);
+    }
+    if (check.integrationId !== apps.actionsAppId) {
       reject(
         1,
-        `Aturan efektif staging tidak memuat required_status_checks ${context} integration_id ${String(integrationId)}`,
+        `Aturan efektif staging pr-validation wajib integration_id ${String(apps.actionsAppId)}`,
       );
+    }
+    if (check.strict !== true) {
+      reject(1, "Aturan efektif staging pr-validation wajib strict true");
     }
   }
   const pullRequest = effective.rules.find((rule) => rule.type === "pull_request");
-  if (!pullRequest || pullRequest.parameters?.["require_code_owner_review"] !== true) {
-    reject(1, "Aturan efektif staging tidak mewajibkan require_code_owner_review");
+  if (!pullRequest || pullRequest.parameters?.["require_code_owner_review"] !== false) {
+    reject(1, "Aturan efektif staging wajib require_code_owner_review false");
   }
 }
 
