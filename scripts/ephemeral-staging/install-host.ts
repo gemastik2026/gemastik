@@ -1442,8 +1442,8 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     renameSync(stagingDir, releaseDir);
     releaseInstalled = true;
     if (contractUpdate !== null) {
-      writePreparedPreviewContract(contractUpdate);
       contractWritten = contractUpdate;
+      writePreparedPreviewContract(contractUpdate);
     }
   } catch (error) {
     rmSync(stagingDir, { recursive: true, force: true });
