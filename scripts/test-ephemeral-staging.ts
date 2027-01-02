@@ -2985,13 +2985,19 @@ void test("build-image dependency VM memakai output tanpa load dan metadata Buil
   assert.equal(dependencyVm.args.includes("--load"), false);
   const outputIndex = dependencyVm.args.indexOf("--output");
   assert.ok(outputIndex >= 0);
-  assert.equal(dependencyVm.args[outputIndex + 1], "type=image,push=false,store=false");
+  assert.deepEqual(dependencyVm.args.slice(outputIndex, outputIndex + 2), [
+    "--output",
+    "type=image,push=false,store=false",
+  ]);
   const metadataIndex = dependencyVm.args.indexOf("--metadata-file");
   assert.ok(metadataIndex >= 0);
-  const buildxMetadataPath = dependencyVm.args[metadataIndex + 1];
+  const buildxMetadataPath = dependencyVm.buildxMetadataPath;
   assert.ok(buildxMetadataPath);
   assert.notEqual(buildxMetadataPath, path.resolve("metadata.json"));
-  assert.equal(dependencyVm.buildxMetadataPath, buildxMetadataPath);
+  assert.deepEqual(dependencyVm.args.slice(metadataIndex, metadataIndex + 2), [
+    "--metadata-file",
+    buildxMetadataPath,
+  ]);
   const parsed = parseArgs(["--matrix-json", "{}", "--tag", "image:test", "--dependency-vm"]);
   assert.equal(parsed.dependencyVm, true);
   withTemp("ephemeral-buildx-metadata-", (root) => {
