@@ -2,8 +2,10 @@ import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "
 import path from "node:path";
 import {
   isRecord,
+  isUnknownArray,
   normalizeRelativePath,
   pathInside,
+  readRegularUtf8File,
   sha256File,
   sha256Text,
   stableDigest,
@@ -241,7 +243,10 @@ function parseInstructionTokens(rest: string): string[] {
     } catch {
       parsed = null;
     }
-    if (Array.isArray(parsed) && parsed.every((item): item is string => typeof item === "string")) {
+    if (
+      isUnknownArray(parsed) &&
+      parsed.every((item): item is string => typeof item === "string")
+    ) {
       return parsed;
     }
   }
@@ -347,35 +352,122 @@ function resolveContextRoot(root: string, options: ResolveBuildCacheInputsOption
   return resolved;
 }
 
-function globToRegExp(pattern: string): RegExp {
-  let expression = "^";
+type GlobToken =
+  | { kind: "literal"; code: number }
+  | { kind: "question" }
+  | { kind: "star" }
+  | { kind: "globstar" }
+  | {
+      kind: "class";
+      negated: boolean;
+      ranges: Array<{ start: number; end: number }>;
+    };
+
+function parseGlobClass(content: string): {
+  negated: boolean;
+  ranges: Array<{ start: number; end: number }>;
+} {
+  const negated = content.startsWith("^");
+  const body = negated ? content.slice(1) : content;
+  const ranges: Array<{ start: number; end: number }> = [];
+  let index = 0;
+  while (index < body.length) {
+    const start = body.charCodeAt(index);
+    if (index + 2 < body.length && body.charCodeAt(index + 1) === 45) {
+      const end = body.charCodeAt(index + 2);
+      if (start > end) throw new Error("Rentang kelas pola glob tidak valid");
+      ranges.push({ start, end });
+      index += 3;
+      continue;
+    }
+    ranges.push({ start, end: start });
+    index += 1;
+  }
+  return { negated, ranges };
+}
+
+function tokenizeGlob(pattern: string): GlobToken[] {
+  const tokens: GlobToken[] = [];
   for (let index = 0; index < pattern.length; index += 1) {
-    const character = pattern[index] ?? "";
-    if (character === "*") {
-      if (pattern[index + 1] === "*") {
-        expression += ".*";
+    const code = pattern.charCodeAt(index);
+    if (code === 42) {
+      if (pattern.charCodeAt(index + 1) === 42) {
+        tokens.push({ kind: "globstar" });
         index += 1;
       } else {
-        expression += "[^/]*";
+        tokens.push({ kind: "star" });
       }
       continue;
     }
-    if (character === "?") {
-      expression += "[^/]";
+    if (code === 63) {
+      tokens.push({ kind: "question" });
       continue;
     }
-    if (character === "[") {
+    if (code === 91) {
       const end = pattern.indexOf("]", index + 1);
       if (end > index + 1) {
-        const content = pattern.slice(index + 1, end).replace(/\\/g, "\\\\");
-        expression += `[${content}]`;
+        tokens.push({
+          kind: "class",
+          ...parseGlobClass(pattern.slice(index + 1, end)),
+        });
         index = end;
         continue;
       }
     }
-    expression += character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    tokens.push({ kind: "literal", code });
   }
-  return new RegExp(`${expression}$`);
+  return tokens;
+}
+
+function isRegexDotCharacter(code: number): boolean {
+  return code !== 0x0a && code !== 0x0d && code !== 0x2028 && code !== 0x2029;
+}
+
+function matchesGlobToken(token: GlobToken, code: number): boolean {
+  if (token.kind === "literal") return token.code === code;
+  if (token.kind === "question") return code !== 47;
+  if (token.kind === "class") {
+    const matched = token.ranges.some((range) => code >= range.start && code <= range.end);
+    return token.negated ? !matched : matched;
+  }
+  return false;
+}
+
+function globMatches(tokens: readonly GlobToken[], value: string): boolean {
+  let next = new Array<boolean>(value.length + 1).fill(false);
+  next[value.length] = true;
+  for (let tokenIndex = tokens.length - 1; tokenIndex >= 0; tokenIndex -= 1) {
+    const token = tokens[tokenIndex];
+    if (!token) continue;
+    const current = new Array<boolean>(value.length + 1).fill(false);
+    if (token.kind === "star") {
+      for (let index = value.length; index >= 0; index -= 1) {
+        current[index] =
+          next[index] === true ||
+          (index < value.length && value.charCodeAt(index) !== 47 && current[index + 1] === true);
+      }
+    } else if (token.kind === "globstar") {
+      for (let index = value.length; index >= 0; index -= 1) {
+        current[index] =
+          next[index] === true ||
+          (index < value.length &&
+            isRegexDotCharacter(value.charCodeAt(index)) &&
+            current[index + 1] === true);
+      }
+    } else {
+      for (let index = value.length - 1; index >= 0; index -= 1) {
+        current[index] =
+          next[index + 1] === true && matchesGlobToken(token, value.charCodeAt(index));
+      }
+    }
+    next = current;
+  }
+  return next[0] === true;
+}
+
+function compileGlobMatcher(pattern: string): (value: string) => boolean {
+  const tokens = tokenizeGlob(pattern);
+  return (value) => globMatches(tokens, value);
 }
 
 function listContextEntries(root: string, relative = ""): string[] {
@@ -450,10 +542,8 @@ function collectContextSource(
   }
   const relativePattern = normalizeRelativePath(targetPath);
   const pattern = relativePattern === "." ? "**" : relativePattern;
-  const matcher = globToRegExp(pattern);
-  const matches = listContextEntries(contextRoot).filter(
-    (entry) => entry !== "" && matcher.test(entry),
-  );
+  const matcher = compileGlobMatcher(pattern);
+  const matches = listContextEntries(contextRoot).filter((entry) => entry !== "" && matcher(entry));
   if (matches.length === 0) {
     throw new Error(`Sumber ${label} tidak cocok dengan berkas apa pun: ${sourceInput}`);
   }
@@ -676,15 +766,8 @@ export function resolveBuildCacheInputs(
   if (!pathInside(root, dockerfilePath)) {
     throw new Error("Dockerfile cache build keluar dari root yang diizinkan");
   }
-  if (!existsSync(dockerfilePath)) {
-    throw new Error(`Dockerfile cache build tidak ditemukan: ${dockerfileRelative}`);
-  }
-  const dockerfileStat = lstatSync(dockerfilePath);
-  if (dockerfileStat.isSymbolicLink() || !dockerfileStat.isFile()) {
-    throw new Error(`Dockerfile cache build harus berkas reguler: ${dockerfileRelative}`);
-  }
   const contextRoot = resolveContextRoot(root, options);
-  const dockerfileSource = readFileSync(dockerfilePath, "utf8");
+  const dockerfileSource = readRegularUtf8File(dockerfilePath);
   const targetValue = (options.target ?? "").trim().toLowerCase();
   const target = targetValue === "" || targetValue === "final" ? "final" : targetValue;
   const baseImage = resolveBaseImageReference(dockerfileSource, target);
@@ -911,7 +994,7 @@ export function assertReviewedMineruDependencyInputs(
       "Base image dependensi MinerU wajib vllm/vllm-openai dengan tag spesifik dan digest sha256",
     );
   }
-  const source = readFileSync(path.join(root, dockerfile), "utf8").replace(/\r\n/g, "\n");
+  const source = readRegularUtf8File(path.join(root, dockerfile)).replace(/\r\n/g, "\n");
   const prefix = source.split(/^FROM dependencies AS runtime$/m, 2)[0];
   const reviewedPrefix = prefix?.replace(
     `FROM ${options.input.baseImage} AS dependencies\n`,
@@ -936,13 +1019,9 @@ export function assertReviewedMineruDependencyInputs(
     throw new Error("requirements.lock MinerU wajib masuk sebagai masukan terkunci");
   }
   const requirementsFile = path.resolve(root, ...requirementsRelative.split("/"));
-  if (!pathInside(root, requirementsFile) || !existsSync(requirementsFile)) {
+  if (!pathInside(root, requirementsFile)) {
     throw new Error("requirements.lock MinerU tidak ditemukan");
   }
-  const stat = lstatSync(requirementsFile);
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    throw new Error("requirements.lock MinerU harus berkas reguler tanpa symlink");
-  }
-  validateIntegrityLockedRequirementsText(readFileSync(requirementsFile, "utf8"));
+  validateIntegrityLockedRequirementsText(readRegularUtf8File(requirementsFile));
   return REVIEWED_MINERU_DEPENDENCY_RECIPE_SHA256;
 }

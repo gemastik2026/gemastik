@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import {
@@ -14,6 +14,7 @@ import {
   isUnknownArray,
   normalizeRelativePath,
   readJsonFile,
+  readRegularUtf8File,
   sha256File,
   stableDigest,
 } from "./util.ts";
@@ -223,16 +224,14 @@ function requireRevision(value: unknown, label: string): string {
 function readCandidateText(root: string, relativeInput: string): string {
   const relative = normalizeRelativePath(relativeInput);
   const file = path.join(root, ...relative.split("/"));
-  let stat: ReturnType<typeof lstatSync>;
   try {
-    stat = lstatSync(file);
-  } catch {
-    fail(`Berkas kandidat AI tidak ditemukan: ${relative}`);
+    return readRegularUtf8File(file);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      fail(`Berkas kandidat AI tidak ditemukan: ${relative}`);
+    }
+    fail(`Berkas kandidat AI tidak dapat dibaca sebagai berkas reguler: ${relative}`);
   }
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    fail(`Berkas kandidat AI harus berupa berkas reguler: ${relative}`);
-  }
-  return readFileSync(file, "utf8");
 }
 
 function cloneJsonRecord(value: unknown, label: string): Record<string, unknown> {

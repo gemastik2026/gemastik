@@ -26,7 +26,7 @@ import {
   saveServerInventory,
 } from "./installation-inventory.ts";
 import { PreviewQueueStore } from "./preview-queue.ts";
-import { isRecord, readJsonFile } from "./util.ts";
+import { isRecord, isUnknownArray, readJsonFile } from "./util.ts";
 
 function installTestRelease(options: InstallHostOptions) {
   return installHostRelease({
@@ -713,8 +713,9 @@ void test("migrasi mengganti unit systemd terkelola, memuat ulang daemon, dan me
     const manifest = readJsonFile(path.join(backupDir, "backup-manifest.json"));
     assert.ok(isRecord(manifest));
     assert.match(String(manifest["planDigest"]), /^[0-9a-f]{64}$/);
-    assert.ok(Array.isArray(manifest["files"]));
-    const unitEntry = manifest["files"].find(
+    const manifestFiles = manifest["files"];
+    assert.ok(isUnknownArray(manifestFiles));
+    const unitEntry = manifestFiles.find(
       (entry): entry is Record<string, unknown> =>
         isRecord(entry) && entry["target"] === path.resolve(supervisorTarget),
     );

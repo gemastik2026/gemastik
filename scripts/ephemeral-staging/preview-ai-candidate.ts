@@ -1,25 +1,5 @@
 import { isRecord } from "./util.ts";
 
-/**
- * Kontrak runtime AI kandidat terisolasi untuk preview dengan profil AI yang
- * berbeda dari manifest layanan host.
- *
- * Provider berjalan di bawah siklus hidup sesi preview supervisor dan tidak
- * boleh menyentuh layanan AI host aktif. Implementasi wajib:
- * - tidak menjalankan kode kandidat melalui Docker daemon host;
- * - tidak menerima atau memakai kredensial produksi dari environment host;
- * - membangun/menyiapkan image kandidat lewat cache dua tingkat tanpa
- *   menjalankan fixture, mock, atau test runner pada host aktif;
- * - menolak start bila isolasi tidak dapat dibuktikan, bukan memakai layanan
- *   host sebagai fallback;
- * - menaruh seluruh sumber daya sementara di bawah `workspaceDir` yang memang
- *   berada di direktori runtime sesi, dan membersihkan semuanya secara
- *   idempoten pada `close()`.
- *
- * Permintaan sengaja hanya membawa identitas sesi, kunci profil terverifikasi,
- * arsip source kandidat, dan ruang kerja; jangan menambahkan environment host,
- * token, atau path kredensial ke kontrak ini.
- */
 export interface PreviewCandidateAiRuntimeRequest {
   sessionId: number;
   generation: number;

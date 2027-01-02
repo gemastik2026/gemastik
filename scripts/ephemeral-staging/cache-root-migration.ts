@@ -46,6 +46,7 @@ import {
   pathInside,
   randomToken,
   readJsonFile,
+  readRegularUtf8File,
   safeJoin,
   sha256File,
   sha256Text,
@@ -458,19 +459,12 @@ function buildPlan(input: {
       "relays",
       unit.name,
     );
-    if (!existsSync(template)) {
-      throw new Error(`Template unit systemd tidak ditemukan: ${unit.name}`);
-    }
-    const stat = lstatSync(template);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      throw new Error(`Template unit systemd tidak aman: ${unit.name}`);
-    }
     const before = existsSync(unit.target) ? readFileSync(unit.target, "utf8") : "";
     files.push({
       name: unit.name,
       target: unit.target,
       before,
-      after: readFileSync(template, "utf8"),
+      after: readRegularUtf8File(template),
       mode: 0o644,
     });
   }
@@ -1120,7 +1114,7 @@ function defaultRunner(command: string, args: readonly string[]): Promise<Comman
         return;
       }
       const rawCode = (error as { code?: unknown }).code;
-      const code = typeof rawCode === "number" ? rawCode : typeof rawCode === "string" ? 1 : 1;
+      const code = typeof rawCode === "number" ? rawCode : 1;
       resolve({ code, stdout, stderr: stderr || error.message });
     });
   });

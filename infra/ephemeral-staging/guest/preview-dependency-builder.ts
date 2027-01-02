@@ -1,7 +1,9 @@
 import { execFile, execFileSync } from "node:child_process";
 import {
   closeSync,
+  constants,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -130,10 +132,37 @@ function parseArgs(argv: string[]): {
 
 function parseRequest(seedDir: string): Request {
   const file = path.join(seedDir, "request.json");
-  if (!existsSync(file)) fail("Permintaan builder dependensi tidak ditemukan");
-  const stat = lstatSync(file);
-  if (stat.isSymbolicLink() || !stat.isFile()) fail("Permintaan builder dependensi tidak aman");
-  const parsed: unknown = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as unknown;
+  const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
+  const nonBlock = typeof constants.O_NONBLOCK === "number" ? constants.O_NONBLOCK : 0;
+  let fd: number | undefined;
+  let requestText = "";
+  try {
+    try {
+      fd = openSync(file, constants.O_RDONLY | noFollow | nonBlock);
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "ELOOP"
+      ) {
+        fail("Permintaan builder dependensi tidak aman");
+      }
+      fail("Permintaan builder dependensi tidak ditemukan");
+    }
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) fail("Permintaan builder dependensi tidak aman");
+    if (noFollow === 0) {
+      const linkStat = lstatSync(file);
+      if (!linkStat.isFile() || linkStat.dev !== stat.dev || linkStat.ino !== stat.ino) {
+        fail("Permintaan builder dependensi tidak aman");
+      }
+    }
+    requestText = readFileSync(fd, "utf8");
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  const parsed: unknown = JSON.parse(requestText.replace(/^\uFEFF/, "")) as unknown;
   if (!isRecord(parsed) || parsed["schemaVersion"] !== 1) {
     fail("Permintaan builder dependensi tidak valid");
   }

@@ -1,8 +1,10 @@
 import {
   closeSync,
+  constants,
   copyFileSync,
   cpSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
@@ -135,6 +137,27 @@ export function readJsonFile(file: string): unknown {
   const raw = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
   const parsed: unknown = JSON.parse(raw);
   return parsed;
+}
+
+export function readRegularUtf8File(file: string): string {
+  const noFollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
+  const nonBlock = typeof constants.O_NONBLOCK === "number" ? constants.O_NONBLOCK : 0;
+  const fd = openSync(file, constants.O_RDONLY | noFollow | nonBlock);
+  try {
+    const opened = fstatSync(fd);
+    const named = noFollow === 0 ? lstatSync(file) : opened;
+    if (
+      !opened.isFile() ||
+      !named.isFile() ||
+      opened.dev !== named.dev ||
+      opened.ino !== named.ino
+    ) {
+      throw new Error(`Berkas reguler tanpa symlink diwajibkan: ${file}`);
+    }
+    return readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function pathInside(root: string, candidate: string): boolean {
