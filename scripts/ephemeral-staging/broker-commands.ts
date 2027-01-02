@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import { verifyRunnerAssignmentEvidenceFile } from "./assignment.ts";
 import type { RunnerProvisioningPayload, SignedRunnerProvisioningRecord } from "./assignment.ts";
 import { writeRunnerProvisioningRecord } from "./assignment.ts";
@@ -30,6 +31,8 @@ import type {
   ProvisionRequest,
   StagingEvidenceRequest,
 } from "./broker-request.ts";
+import { assertMaintenanceAllowsAdmission } from "./maintenance-lock.ts";
+import { releaseOciBuildRunLeases } from "./oci-build-cache.ts";
 import { PreviewQueueStore } from "./preview-queue.ts";
 import {
   BrokerStateStore,
@@ -178,6 +181,7 @@ export async function provisionBroker(
   const store = stateStore(context);
   const bindingDigest = requestBindingDigest(request);
 
+  assertMaintenanceAllowsAdmission(config.stateRoot, nowDate, "Provisioning nightly");
   assertQuarantineAbsent(config.stateRoot);
   withPreviewQueue(config, now, (queue) => {
     if (queue === null) return;
@@ -295,6 +299,7 @@ export async function launchJitRunner(
   const now = nowOf(context);
   const nowDate = now();
   const store = stateStore(context);
+  assertMaintenanceAllowsAdmission(config.stateRoot, nowDate, "Peluncuran JIT runner");
   const state = store.read(request.runKey);
   if (!state) fail("State provision broker tidak ditemukan untuk run ini");
   requireStateBinding(state, request);
@@ -735,6 +740,14 @@ export async function finalizeBroker(
   const existing = store.read(request.runKey);
   if (existing) requireStateBinding(existing, request);
 
+  const releaseCacheLeases = (): void => {
+    if (request.mode !== "warm" || config.cacheRoot === null) return;
+    try {
+      releaseOciBuildRunLeases(config.cacheRoot, request.runKey);
+    } catch (error) {
+      process.stderr.write(`Pelepasan lease cache OCI gagal: ${safeErrorMessage(error)}\n`);
+    }
+  };
   const existingEvidence = readExistingCleanupEvidence(
     config.stateRoot,
     request,
@@ -742,6 +755,7 @@ export async function finalizeBroker(
   );
   if (existingEvidence) {
     const payload = existingEvidence.evidence;
+    if (payload.ok) releaseCacheLeases();
     if (existing) {
       store.update(request.runKey, (current) => ({
         ...current,
@@ -789,6 +803,7 @@ export async function finalizeBroker(
     config.hostLockTtlMs,
     nowDate,
     now,
+    true,
   );
   let releaseLockOnExit = false;
   try {
@@ -865,6 +880,7 @@ export async function finalizeBroker(
     const evidence = signBrokerCleanupEvidence(payload, context.signingKey);
     const evidenceFile = brokerCleanupEvidenceFile(config.stateRoot, request.runKey);
     atomicWriteJson(evidenceFile, evidence, 0o600);
+    if (ok) releaseCacheLeases();
 
     if (existing) {
       store.update(request.runKey, (current) => ({

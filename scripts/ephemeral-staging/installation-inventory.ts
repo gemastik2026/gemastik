@@ -238,6 +238,7 @@ export function validateInstallationInventory(value: unknown): InstallationInven
     throw new Error("Metadata waktu atau SHA rilis tidak valid");
   }
   if (!isUnknownArray(value["assets"])) throw new Error("Daftar aset inventaris tidak valid");
+  const cacheRoots = new Set<string>();
   for (const asset of value["assets"]) {
     if (!isRecord(asset)) throw new Error("Aset inventaris tidak valid");
     for (const key of ["id", "kind", "scope", "name", "location", "owner", "function"]) {
@@ -255,6 +256,26 @@ export function validateInstallationInventory(value: unknown): InstallationInven
     if (!isScopeValue(asset["scope"])) {
       throw new Error("Scope aset inventaris tidak valid");
     }
+    if (
+      asset["scope"] === "server" &&
+      (asset["kind"] === "cache-root" ||
+        (asset["kind"] === "directory" && asset["name"] === "cache"))
+    ) {
+      const location = asset["location"];
+      if (
+        typeof location !== "string" ||
+        !path.isAbsolute(location) ||
+        location.split(/[\\/]+/).includes("..") ||
+        location === "/" ||
+        /^[A-Za-z]:[\\/]?$/.test(location)
+      ) {
+        throw new Error("Lokasi root cache inventaris tidak aman");
+      }
+      cacheRoots.add(path.resolve(location));
+    }
+  }
+  if (cacheRoots.size > 1) {
+    throw new Error("Inventaris memuat lebih dari satu root cache aktif");
   }
   assertNoSecrets(value);
   if (!isInstallationInventory(value)) {

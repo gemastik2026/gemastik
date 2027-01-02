@@ -17,7 +17,9 @@ import {
   type PreviewRuntimeAdapter,
 } from "./preview-runtime.ts";
 import { PreviewScheduler } from "./preview-scheduler.ts";
-import { isRecord } from "./util.ts";
+import { readMaintenanceState } from "./maintenance-lock.ts";
+import { reconcilePreviewPrivateCacheIndexes } from "./preview-cache-retention.ts";
+import { isRecord, pathInside, validateCacheRootPolicy } from "./util.ts";
 
 export interface PreviewSupervisorConfig {
   schemaVersion: 1;
@@ -25,6 +27,7 @@ export interface PreviewSupervisorConfig {
   contractFile: string;
   adapterModule: string | null;
   intervalMs: number;
+  cacheRoot?: string | undefined;
 }
 
 function fail(message: string): never {
@@ -47,6 +50,7 @@ export function validatePreviewSupervisorConfig(input: unknown): PreviewSupervis
     "contractFile",
     "adapterModule",
     "intervalMs",
+    "cacheRoot",
   ]);
   for (const key of Object.keys(input)) {
     if (!allowed.has(key))
@@ -57,15 +61,37 @@ export function validatePreviewSupervisorConfig(input: unknown): PreviewSupervis
     fail("intervalMs supervisor preview minimal 1000");
   }
   const adapter = input["adapterModule"];
+  const rawCacheRoot = input["cacheRoot"];
+  const stateRoot = requireAbsolute(input["stateRoot"], "stateRoot");
+  const cacheRoot =
+    rawCacheRoot === undefined
+      ? undefined
+      : validateCacheRootPolicy(rawCacheRoot, {
+          forbiddenPaths: [
+            "/mnt/model-storage/production",
+            "/mnt/model-storage/research",
+            "/mnt/model-storage/ci-cache",
+            "/srv/production",
+          ],
+        });
+  if (
+    cacheRoot !== undefined &&
+    (cacheRoot === stateRoot ||
+      pathInside(stateRoot, cacheRoot) ||
+      pathInside(cacheRoot, stateRoot))
+  ) {
+    fail("cacheRoot supervisor preview tidak boleh bertumpang tindih dengan stateRoot");
+  }
   return {
     schemaVersion: 1,
-    stateRoot: requireAbsolute(input["stateRoot"], "stateRoot"),
+    stateRoot,
     contractFile: requireAbsolute(input["contractFile"], "contractFile"),
     adapterModule:
       adapter === undefined || adapter === null || adapter === ""
         ? null
         : requireAbsolute(adapter, "adapterModule"),
     intervalMs,
+    ...(cacheRoot === undefined ? {} : { cacheRoot }),
   };
 }
 
@@ -308,6 +334,24 @@ export async function runPreviewSupervisor(options: {
     throw new Error("Kebijakan host preview wajib maxConcurrentRuns 1");
   }
   const runtime = await loadRuntimeAdapter(options.config);
+  let waitingForMaintenance = 0;
+  for (;;) {
+    const maintenance = readMaintenanceState(options.config.stateRoot, new Date());
+    if (!maintenance.active) break;
+    waitingForMaintenance += 1;
+    log(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        event: "supervisor_maintenance",
+        phase: maintenance.phase,
+        reason: maintenance.reason,
+      }),
+    );
+    if (options.maxCycles !== undefined && waitingForMaintenance >= options.maxCycles) return 0;
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, options.config.intervalMs);
+    });
+  }
   const queue = new PreviewQueueStore({ stateRoot: options.config.stateRoot });
   const api =
     options.api ??
@@ -319,6 +363,7 @@ export async function runPreviewSupervisor(options: {
     contract,
     runtime,
     stateRoot: options.config.stateRoot,
+    ...(options.config.cacheRoot !== undefined ? { cacheRoot: options.config.cacheRoot } : {}),
     authorizeActor: async (request) => {
       if (!contract.ownerActorIds.includes(request.actorId)) return false;
       const repository = queue.repositoryFullName(request.repositoryId);
@@ -332,8 +377,46 @@ export async function runPreviewSupervisor(options: {
       return permissionAllows(allowed, access.role);
     },
   });
+  const reconcilePrivateCache = async (): Promise<void> => {
+    if (!options.config.cacheRoot) return;
+    try {
+      const result = await reconcilePreviewPrivateCacheIndexes({
+        cacheRoot: options.config.cacheRoot,
+        repositoryId: contract.repositoryId,
+        fetchPullRequest: (scope) => api.getPullRequest(contract.repository, scope.pullNumber),
+        hasActivePreview: (scope) => {
+          const active = queue.getActiveSession();
+          return (
+            active !== null &&
+            active.kind === "preview" &&
+            active.repositoryId === scope.repositoryId &&
+            active.prNumber === scope.pullNumber
+          );
+        },
+      });
+      log(
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          event: "supervisor_cache_retention",
+          checked: result.checked,
+          removedEntryIds: result.removedEntryIds,
+          retained: result.retained,
+          errors: result.errors,
+        }),
+      );
+    } catch (error) {
+      log(
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          event: "supervisor_cache_retention_error",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  };
   try {
     const reconciled = await scheduler.reconcileAfterRestart();
+    await reconcilePrivateCache();
     log(
       JSON.stringify({
         timestamp: new Date().toISOString(),
@@ -351,6 +434,7 @@ export async function runPreviewSupervisor(options: {
     const pollOnce = async (): Promise<void> => {
       if (!isPollerApi(api)) return;
       const poll = await pollPreviewGitHub({ contract, queue, api });
+      await reconcilePrivateCache();
       log(
         JSON.stringify({
           timestamp: new Date().toISOString(),
@@ -364,6 +448,7 @@ export async function runPreviewSupervisor(options: {
       );
     };
     for (;;) {
+      const maintenanceState = readMaintenanceState(options.config.stateRoot, new Date());
       const tickOutcomePromise = scheduler.tick().then(
         (result) => ({ ok: true as const, result }),
         (error: unknown) => ({ ok: false as const, error }),
@@ -388,18 +473,22 @@ export async function runPreviewSupervisor(options: {
         ]);
         if (outcome === null) {
           pendingIntervals += 1;
-          if ((cycle + pendingIntervals) % pollEvery === 0) {
-            await pollOnce();
+          if (!maintenanceState.active) {
+            if ((cycle + pendingIntervals) % pollEvery === 0) {
+              await pollOnce();
+            }
+            await flushPreviewOutbox({ queue, contract, api });
           }
-          await flushPreviewOutbox({ queue, contract, api });
         }
       }
       if (!outcome.ok) throw outcome.error;
       const tick = outcome.result;
-      if (cycle % pollEvery === 0) {
+      if (!maintenanceState.active && cycle % pollEvery === 0) {
         await pollOnce();
       }
-      await flushPreviewOutbox({ queue, contract, api });
+      if (!maintenanceState.active) {
+        await flushPreviewOutbox({ queue, contract, api });
+      }
       log(
         JSON.stringify({
           timestamp: tick.now,

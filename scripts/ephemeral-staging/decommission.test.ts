@@ -25,6 +25,8 @@ import {
   type CommandResult,
   type DecommissionHost,
   type DecommissionPlan,
+  type RemoteApplyRequest,
+  type RemoteApplyResult,
   type RemoteObservation,
   type RemoteTransport,
 } from "./decommission.ts";
@@ -329,6 +331,8 @@ class FakeRemoteHost implements DecommissionHost {
   vms: Array<{ name: string; pid: number | null; path: string | null }> = [];
   legacy: RemoteObservation["legacy"] = [];
   activeSlot = { locked: false, lockOwner: null as string | null, activeSessions: [] as string[] };
+  maintenanceLock: { token: string; owner: string; runKey: string; planDigest: string } | null =
+    null;
   unreachable = false;
   applyCalls: Array<{
     installationId: string;
@@ -422,31 +426,81 @@ class FakeRemoteHost implements DecommissionHost {
         networks: this.docker.networks.map((item) => ({ ...item, labels: { ...item.labels } })),
       },
       aiPlane: this.aiPlane.map((item) => ({ ...item, labels: { ...item.labels } })),
-      activeSlot: {
-        locked: this.activeSlot.locked,
-        lockOwner: this.activeSlot.lockOwner,
-        activeSessions: [...this.activeSlot.activeSessions],
-      },
+      activeSlot: this.maintenanceLock
+        ? {
+            locked: true,
+            lockOwner: this.maintenanceLock.owner,
+            lockRunKey: this.maintenanceLock.runKey,
+            lockMaintenance: true,
+            activeSessions: [...this.activeSlot.activeSessions],
+          }
+        : {
+            locked: this.activeSlot.locked,
+            lockOwner: this.activeSlot.lockOwner,
+            activeSessions: [...this.activeSlot.activeSessions],
+          },
       errors: [],
     };
   }
 
-  async apply(request: {
-    installationId: string;
-    repository: string;
-    actions: Array<{ id: string; kind: string; target: string; owner: string }>;
-  }): Promise<{
-    results: Array<{
-      id: string;
-      status: "ok" | "noop" | "failed";
-      changed: boolean;
-      error?: string | undefined;
-    }>;
-  }> {
+  async apply(request: RemoteApplyRequest): Promise<RemoteApplyResult> {
     await Promise.resolve();
     if (this.unreachable) throw new Error("koneksi terputus");
     this.applyCalls.push(request);
     this.onApply?.(request);
+    const maintenance = request.maintenance;
+    if (maintenance) {
+      const lock = this.maintenanceLock;
+      const matches =
+        lock !== null &&
+        lock.token === maintenance.token &&
+        lock.owner === maintenance.owner &&
+        lock.runKey === maintenance.runKey;
+      if (maintenance.action === "release") {
+        if (lock === null) return { results: [], maintenance: { ok: true } };
+        if (!matches) {
+          return {
+            results: [],
+            maintenance: { ok: false, error: "Token pemeliharaan tidak cocok" },
+          };
+        }
+        this.maintenanceLock = null;
+        return { results: [], maintenance: { ok: true } };
+      }
+      if (maintenance.action === "acquire") {
+        if (lock !== null && !matches) {
+          return {
+            results: [],
+            maintenance: { ok: false, error: "Kunci host sedang dipegang proses lain" },
+          };
+        }
+        this.maintenanceLock = {
+          token: maintenance.token,
+          owner: maintenance.owner,
+          runKey: maintenance.runKey,
+          planDigest: maintenance.planDigest,
+        };
+        return { results: [], maintenance: { ok: true } };
+      }
+      if (!matches) {
+        const error = "Token atau identitas pemeliharaan tidak cocok";
+        if (maintenance.action === "verify") {
+          return {
+            results: request.actions.map((action) => ({
+              id: action.id,
+              status: "failed" as const,
+              changed: false,
+              error,
+            })),
+            maintenance: { ok: false, error },
+          };
+        }
+        return { results: [], maintenance: { ok: false, error } };
+      }
+      if (maintenance.action === "renew") {
+        return { results: [], maintenance: { ok: true } };
+      }
+    }
     if (this.failKindOnce && request.actions[0]?.kind === this.failKindOnce) {
       this.failKindOnce = null;
       throw new Error("koneksi terputus saat eksekusi");
@@ -492,14 +546,17 @@ class FakeRemoteHost implements DecommissionHost {
           return { id: action.id, status: "failed" as const, changed: false, error: "traversal" };
         }
         const roots = [
-          REMOTE_LAYOUT.installRoot,
-          REMOTE_LAYOUT.systemdUser,
-          REMOTE_LAYOUT.runtimeRoot,
+          this.layout.installRoot,
+          this.layout.systemdUser,
+          this.layout.runtimeRoot,
+          this.layout.cache,
         ];
         const inside =
-          action.target.startsWith(`${REMOTE_LAYOUT.installRoot}/`) ||
-          action.target.startsWith(`${REMOTE_LAYOUT.systemdUser}/`) ||
-          action.target.startsWith(`${REMOTE_LAYOUT.runtimeRoot}/`);
+          action.target.startsWith(`${this.layout.installRoot}/`) ||
+          action.target.startsWith(`${this.layout.systemdUser}/`) ||
+          action.target.startsWith(`${this.layout.runtimeRoot}/`) ||
+          action.target === this.layout.cache ||
+          action.target.startsWith(`${this.layout.cache}/`);
         if (!inside) {
           return {
             id: action.id,
@@ -587,7 +644,10 @@ class FakeRemoteHost implements DecommissionHost {
         error: `jenis aksi tidak didukung: ${action.kind}`,
       };
     });
-    return { results };
+    return {
+      results,
+      ...(maintenance?.action === "verify" ? { maintenance: { ok: true } } : {}),
+    };
   }
 }
 
@@ -1114,6 +1174,8 @@ function baseApplyOptions(
   return {
     plan,
     confirm: plan.installationId,
+    confirmGithub: String(plan.repositoryId),
+    confirmPersistentData: plan.installationId,
     host: plan.host,
     layout: fixture.layout,
     hostImpl: fixture.host,
@@ -1359,11 +1421,30 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
       }
     };
 
+    const noApprovals = await runCli(fixture, ["apply", "--plan", planPath, "--confirm", "inst-1"]);
+    assert.notEqual(noApprovals.code, 0);
+    assert.match(noApprovals.stderr, /--confirm-github/);
+    const onlyGithubApproved = await runCli(fixture, [
+      "apply",
+      "--plan",
+      planPath,
+      "--confirm",
+      "inst-1",
+      "--confirm-github",
+      String(REPOSITORY_ID),
+    ]);
+    assert.notEqual(onlyGithubApproved.code, 0);
+    assert.match(onlyGithubApproved.stderr, /--confirm-persistent-data/);
+    assert.equal(fixture.host.deletedOrder.length, 0);
     const applied = await runCli(fixture, [
       "apply",
       "--plan",
       planPath,
       "--confirm",
+      "inst-1",
+      "--confirm-github",
+      String(REPOSITORY_ID),
+      "--confirm-persistent-data",
       "inst-1",
       "--json",
     ]);
@@ -1490,6 +1571,42 @@ void test("apply: alur penuh hanya menghapus eksklusif proyek, idempoten, journa
     const unreachableResult = parseVerifyResultCli(unreachable.stdout);
     assert.equal(unreachableResult.status, "incomplete");
     assert.ok(unreachableResult.incomplete.some((item) => item.scope === "server"));
+  } finally {
+    cleanupFixture(fixture);
+  }
+});
+
+void test("inventaris dan decommission mengenali root cache kanonis di luar home", async () => {
+  const fixture = createFixture();
+  try {
+    const canonical = "/mnt/model-storage/gemastik-1004/cache";
+    fixture.host.layout = {
+      ...fixture.host.layout,
+      cache: canonical,
+    };
+    fixture.host.addDir(canonical);
+    fixture.host.addFile(`${canonical}/models/reranker.bin`, 2048);
+    fixture.inventory.assets.push(
+      asset({
+        id: "server-cache-root",
+        kind: "directory",
+        scope: "server",
+        name: "cache",
+        location: canonical,
+        sizeBytes: 2048,
+        cleanupAction: "hapus cache milik instalasi saat decommission",
+      }),
+    );
+    fixture.host.installation = fixture.inventory;
+    const plan = await createPlanForFixture(fixture);
+    const cacheActions = plan.actions.filter(
+      (action) => action.kind === "remove-path" && action.target === canonical,
+    );
+    assert.equal(cacheActions.length, 1);
+    const applied = await applyDecommission(baseApplyOptions(fixture, plan));
+    assert.equal(applied.ok, true);
+    assert.equal(fixture.host.files.has(canonical), false);
+    assert.equal(fixture.host.files.has(`${canonical}/models/reranker.bin`), false);
   } finally {
     cleanupFixture(fixture);
   }
@@ -1816,6 +1933,152 @@ void test("transport remote memakai skrip Python tetap via stdin tanpa perintah 
     const payload = parseTransportPayload(Buffer.from(payloadEncoded, "base64").toString("utf8"));
     assert.equal(payload.actions[0]?.target, "/home/faishal/.gemastik/logs/app.log");
     assert.throws(() => createRemoteHost("ai-server; rm -rf /", transport), /Alias host/);
+  } finally {
+    cleanupFixture(fixture);
+  }
+});
+
+void test("apply fail-closed bila respons lock pemeliharaan hilang", async () => {
+  const fixture = createFixture();
+  try {
+    const plan = await createPlanForFixture(fixture);
+    const host: DecommissionHost = {
+      probe: (request) => fixture.host.probe(request),
+      apply: (request) => {
+        if (request.maintenance) {
+          return Promise.resolve({
+            results: request.actions.map((action) => ({
+              id: action.id,
+              status: "failed" as const,
+              changed: false,
+              error: "respons hilang",
+            })),
+          });
+        }
+        return fixture.host.apply(request);
+      },
+    };
+    await assert.rejects(
+      applyDecommission(baseApplyOptions(fixture, plan, { hostImpl: host })),
+      /Respons lock pemeliharaan tidak tersedia/,
+    );
+    assert.equal(fixture.host.files.has(`${REMOTE_LAYOUT.logs}/app.log`), true);
+    assert.equal(fixture.host.deletedOrder.length, 0);
+  } finally {
+    cleanupFixture(fixture);
+  }
+});
+
+void test("apply tidak mengambil alih lock pemeliharaan milik token lain dan menolak apply paralel", async () => {
+  const fixture = createFixture();
+  try {
+    const plan = await createPlanForFixture(fixture);
+    const reportDir = fixture.layout.installationReportDir(plan.installationId);
+    mkdirSync(reportDir, { recursive: true });
+    writeFileSync(
+      path.join(reportDir, "maintenance-fence.json"),
+      JSON.stringify({ token: "a".repeat(32) }),
+    );
+    fixture.host.maintenanceLock = {
+      token: "b".repeat(32),
+      owner: `decommission:${plan.installationId}`,
+      runKey: `maintenance:${plan.installationId}`,
+      planDigest: "c".repeat(64),
+    };
+    await assert.rejects(
+      applyDecommission(baseApplyOptions(fixture, plan)),
+      /Lock pemeliharaan gagal/,
+    );
+    assert.equal(fixture.host.maintenanceLock.token, "b".repeat(32));
+    assert.equal(fixture.host.deletedOrder.length, 0);
+
+    fixture.host.maintenanceLock = null;
+    let releaseGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    let entered = false;
+    let notifyEntered: () => void = () => undefined;
+    const enteredPromise = new Promise<void>((resolve) => {
+      notifyEntered = resolve;
+    });
+    const slowHost: DecommissionHost = {
+      probe: (request) => fixture.host.probe(request),
+      apply: async (request) => {
+        if (request.maintenance?.action === "acquire" && !entered) {
+          entered = true;
+          notifyEntered();
+          await gate;
+        }
+        return fixture.host.apply(request);
+      },
+    };
+    const first = applyDecommission(baseApplyOptions(fixture, plan, { hostImpl: slowHost }));
+    await enteredPromise;
+    await assert.rejects(
+      applyDecommission(baseApplyOptions(fixture, plan, { hostImpl: slowHost })),
+      /Apply lain/,
+    );
+    releaseGate();
+    const result = await first;
+    assert.equal(result.ok, true);
+  } finally {
+    cleanupFixture(fixture);
+  }
+});
+
+void test("resume journal all-noop melepas lock pemeliharaan milik sendiri", async () => {
+  const fixture = createFixture();
+  try {
+    const plan = await createPlanForFixture(fixture);
+    saveLaptopInventoryCopy(fixture.layout, fixture.inventory);
+    let failReleaseOnce = true;
+    const host: DecommissionHost = {
+      probe: (request) => fixture.host.probe(request),
+      apply: async (request) => {
+        if (request.maintenance?.action === "release" && failReleaseOnce) {
+          failReleaseOnce = false;
+          throw new Error("koneksi terputus saat release");
+        }
+        return fixture.host.apply(request);
+      },
+    };
+    await assert.rejects(
+      applyDecommission(baseApplyOptions(fixture, plan, { hostImpl: host })),
+      /koneksi terputus saat release/,
+    );
+    assert.equal(fixture.host.maintenanceLock?.token !== undefined, true);
+    const journalBefore = readJournal(fixture.layout, plan.installationId);
+    const resumed = await applyDecommission(baseApplyOptions(fixture, plan, { hostImpl: host }));
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.mutations, 0);
+    assert.equal(fixture.host.maintenanceLock, null);
+    assert.equal(readJournal(fixture.layout, plan.installationId).length, journalBefore.length);
+  } finally {
+    cleanupFixture(fixture);
+  }
+});
+
+void test("apply melepas lock pemeliharaan bila slot muncul setelah akuisisi", async () => {
+  const fixture = createFixture();
+  try {
+    const plan = await createPlanForFixture(fixture);
+    const host: DecommissionHost = {
+      probe: (request) => fixture.host.probe(request),
+      apply: async (request) => {
+        const response = await fixture.host.apply(request);
+        if (request.maintenance?.action === "acquire") {
+          fixture.host.activeSlot.activeSessions = ["preview:9:ready"];
+        }
+        return response;
+      },
+    };
+    await assert.rejects(
+      applyDecommission(baseApplyOptions(fixture, plan, { hostImpl: host })),
+      /setelah pengambilan lock/,
+    );
+    assert.equal(fixture.host.maintenanceLock, null);
+    assert.equal(fixture.host.deletedOrder.length, 0);
   } finally {
     cleanupFixture(fixture);
   }

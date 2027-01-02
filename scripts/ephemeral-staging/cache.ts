@@ -4,11 +4,19 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
+  catalogBlobUsage,
+  inspectOciBuildCache,
+  ociBuildCacheStoreRoot,
+  openOciBuildCache,
+} from "./oci-build-cache.ts";
+import type { OciBuildCache, OciCacheCatalog, OciCacheEntry } from "./oci-build-cache.ts";
+import {
   atomicWriteJson,
   ensureDir,
   isRecord,
   isUnknownArray,
   movePath,
+  nearestExistingAncestor,
   normalizeRelativePath,
   pathInside,
   randomToken,
@@ -20,6 +28,7 @@ import {
   sha256Text,
   stableDigest,
   treeSize,
+  validateCacheRootPolicy,
   withFileLock,
 } from "./util.ts";
 
@@ -29,6 +38,7 @@ export const DEFAULT_MODEL_STORAGE_ROOT = "/mnt/model-storage";
 export const CACHE_QUOTA_BYTES = 200 * GIB;
 export const CACHE_EVICTION_START_RATIO = 0.8;
 export const MIN_MODEL_STORAGE_FREE_BYTES = 120 * GIB;
+export const DEFAULT_OCI_PRIVATE_QUOTA_BYTES = 5 * GIB;
 
 export type CacheClass = "models" | "oci" | "pip" | "npm" | "playwright" | "trivy";
 
@@ -668,12 +678,28 @@ export interface CacheEntryInfo {
   valid: boolean;
 }
 
+export interface OciCacheInventory {
+  storeRoot: string;
+  present: boolean;
+  physicalBytes: number;
+  sharedBytes: number;
+  privateBytes: number;
+  privateBytesByScope: Record<string, number>;
+  uniqueBlobBytes: number;
+  entryCount: number;
+  sharedEntryCount: number;
+  privateEntryCount: number;
+  leaseCount: number;
+  catalogValid: boolean;
+}
+
 export interface CacheStats {
   cacheRoot: string;
   totalBytes: number;
   byClass: Record<CacheClass, number>;
   entryCount: number;
   entries: CacheEntryInfo[];
+  oci: OciCacheInventory;
   plugin: {
     quotaBytes: number;
     evictionStartBytes: number;
@@ -683,6 +709,88 @@ export interface CacheStats {
 
 function emptyClassTotals(): Record<CacheClass, number> {
   return { models: 0, oci: 0, pip: 0, npm: 0, playwright: 0, trivy: 0 };
+}
+
+const OCI_BLOB_PATH_PATTERN = /^blobs\/sha256\/([0-9a-f]{64})$/;
+
+function allocatedFileBytes(stat: { size: number; blocks: number }): number {
+  return stat.blocks > 0 ? stat.blocks * 512 : stat.size;
+}
+
+function openFileTreeSize(
+  root: string,
+  seenInodes = new Map<string, number>(),
+  blobSizes?: Map<string, number>,
+  relative = "",
+): number {
+  if (!existsSync(root)) return 0;
+  const stat = lstatSync(root);
+  if (stat.isSymbolicLink()) return 0;
+  if (stat.isFile()) {
+    const inodeKey = stat.ino !== 0 ? `${String(stat.dev)}:${String(stat.ino)}` : root;
+    if (seenInodes.has(inodeKey)) return 0;
+    seenInodes.set(inodeKey, stat.size);
+    if (blobSizes !== undefined) {
+      const match = OCI_BLOB_PATH_PATTERN.exec(relative);
+      if (match?.[1] !== undefined) blobSizes.set(match[1], stat.size);
+    }
+    return allocatedFileBytes(stat);
+  }
+  if (!stat.isDirectory()) return 0;
+  let total = 0;
+  for (const name of readdirSorted(root)) {
+    total += openFileTreeSize(
+      path.join(root, name),
+      seenInodes,
+      blobSizes,
+      relative === "" ? name : `${relative}/${name}`,
+    );
+  }
+  return total;
+}
+
+export function inspectOciCacheInventory(cacheRoot: string): OciCacheInventory {
+  const storeRoot = ociBuildCacheStoreRoot(cacheRoot);
+  const inventory: OciCacheInventory = {
+    storeRoot,
+    present: existsSync(storeRoot),
+    physicalBytes: 0,
+    sharedBytes: 0,
+    privateBytes: 0,
+    privateBytesByScope: {},
+    uniqueBlobBytes: 0,
+    entryCount: 0,
+    sharedEntryCount: 0,
+    privateEntryCount: 0,
+    leaseCount: 0,
+    catalogValid: true,
+  };
+  if (!inventory.present) return inventory;
+  let catalog: OciCacheCatalog | null = null;
+  try {
+    catalog = inspectOciBuildCache(cacheRoot).catalog;
+  } catch {
+    inventory.catalogValid = false;
+  }
+  const blobSizes = new Map<string, number>();
+  inventory.physicalBytes = openFileTreeSize(
+    storeRoot,
+    new Map(),
+    catalog === null ? undefined : blobSizes,
+  );
+  if (catalog === null) return inventory;
+  const usage = catalogBlobUsage(catalog, blobSizes);
+  return {
+    ...inventory,
+    sharedBytes: usage.sharedBytes,
+    privateBytes: usage.privateBytes,
+    privateBytesByScope: Object.fromEntries(usage.privateBytesByScope),
+    uniqueBlobBytes: usage.totalBytes,
+    entryCount: catalog.entries.length,
+    sharedEntryCount: catalog.entries.filter((entry) => entry.scope.kind === "shared").length,
+    privateEntryCount: catalog.entries.filter((entry) => entry.scope.kind === "private").length,
+    leaseCount: catalog.leases.length,
+  };
 }
 
 export function scanCache(cacheRoot: string): CacheStats {
@@ -721,6 +829,8 @@ export function scanCache(cacheRoot: string): CacheStats {
       });
     }
   }
+  const oci = inspectOciCacheInventory(cacheRoot);
+  byClass.oci += oci.physicalBytes;
   const totalBytes = Object.values(byClass).reduce((total, value) => total + value, 0);
   return {
     cacheRoot,
@@ -728,6 +838,7 @@ export function scanCache(cacheRoot: string): CacheStats {
     byClass,
     entryCount: entries.length,
     entries: entries.sort((left, right) => left.lastAccessedAt.localeCompare(right.lastAccessedAt)),
+    oci,
     plugin: {
       quotaBytes: CACHE_QUOTA_BYTES,
       evictionStartBytes: Math.floor(CACHE_QUOTA_BYTES * CACHE_EVICTION_START_RATIO),
@@ -744,6 +855,8 @@ export interface EvictionOptions {
   protectedTags?: string[] | undefined;
   activeRuns?: string[] | undefined;
   protectedKeys?: string[] | undefined;
+  ociPrivateQuotaBytes?: number | undefined;
+  ociPrivateQuotas?: ReadonlyMap<string, number> | Record<string, number> | undefined;
   now?: (() => Date) | undefined;
 }
 
@@ -764,6 +877,14 @@ export interface EvictionResult {
   protectedBytes: number;
   started: boolean;
   warnings: string[];
+  oci?: {
+    physicalBytesBefore: number;
+    physicalBytesAfter: number;
+    privateBytesBefore: number;
+    privateBytesAfter: number;
+    removedEntryIds: string[];
+    removedBlobDigests: string[];
+  };
 }
 
 export function isCacheEntryProtected(
@@ -795,40 +916,217 @@ export function evictCache(options: EvictionOptions): EvictionResult {
   const evicted: EvictedEntry[] = [];
   const warnings: string[] = [];
   const startThreshold = Math.floor(quotaBytes * ratio);
-  let total = totalBefore;
   const byClass = { ...stats.byClass };
   let protectedBytes = 0;
-  const sorted = [...stats.entries].sort((left, right) =>
+  const legacyEntries = [...stats.entries].sort((left, right) =>
     left.lastAccessedAt.localeCompare(right.lastAccessedAt),
   );
-  for (const entry of sorted) {
-    if (isCacheEntryProtected(entry, protectedTags, protectedKeys))
+  for (const entry of legacyEntries) {
+    if (isCacheEntryProtected(entry, protectedTags, protectedKeys)) {
       protectedBytes += entry.sizeBytes;
+    }
   }
   let started = totalBefore > startThreshold;
-
-  for (const entry of sorted) {
-    if (isCacheEntryProtected(entry, protectedTags, protectedKeys)) continue;
-    const overallOver = total > startThreshold;
-    const classOver = byClass[entry.className] > classQuotas[entry.className];
-    if (!overallOver && !classOver) continue;
+  const storeRoot = ociBuildCacheStoreRoot(options.cacheRoot);
+  let ociCache: OciBuildCache | null = null;
+  let ociInventory = stats.oci;
+  const ociPhysicalBefore = ociInventory.physicalBytes;
+  const ociPrivateBefore = ociInventory.privateBytes;
+  let ociPhysical = ociPhysicalBefore;
+  const legacyByClass: Record<CacheClass, number> = { ...stats.byClass };
+  legacyByClass.oci = Math.max(0, legacyByClass.oci - ociPhysicalBefore);
+  const ociRemovedEntryIds: string[] = [];
+  const ociRemovedBlobDigests: string[] = [];
+  const addOciEvictedEntries = (removedEntryIds: readonly string[], freedBytes: number): void => {
+    if (removedEntryIds.length === 0) return;
+    const sizeBytes = removedEntryIds.length === 1 ? Math.max(0, freedBytes) : 0;
+    for (const id of removedEntryIds) {
+      evicted.push({
+        className: "oci",
+        key: `oci:${id}`,
+        path: storeRoot,
+        sizeBytes,
+      });
+    }
+  };
+  if (ociInventory.present) {
     try {
-      removeDirectory(entry.path);
+      ociCache = openOciBuildCache({ cacheRoot: options.cacheRoot, now: options.now });
     } catch (error) {
       warnings.push(
-        `Gagal menghapus cache ${entry.key}: ${error instanceof Error ? error.message : String(error)}`,
+        `Katalog cache OCI tidak dapat dibuka untuk eviction: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  const refreshOciInventory = (): OciCacheInventory => {
+    ociInventory = inspectOciCacheInventory(options.cacheRoot);
+    return ociInventory;
+  };
+  const readOciCatalog = (): OciCacheCatalog | null => {
+    if (ociCache === null) return null;
+    try {
+      return ociCache.catalog();
+    } catch (error) {
+      warnings.push(
+        `Katalog cache OCI tidak dapat dibaca untuk eviction: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  };
+  let catalog = readOciCatalog();
+  const protectedOciEntryIds = new Set<string>();
+  for (const entry of catalog?.entries ?? []) {
+    if (protectedKeys.has(entry.compatibilityKey)) protectedOciEntryIds.add(entry.id);
+  }
+
+  if (ociCache !== null) {
+    const explicitQuotas = new Map<string, number>();
+    if (options.ociPrivateQuotas instanceof Map) {
+      for (const [key, value] of options.ociPrivateQuotas as ReadonlyMap<string, number>) {
+        explicitQuotas.set(key, value);
+      }
+    } else if (isRecord(options.ociPrivateQuotas)) {
+      for (const [key, value] of Object.entries(options.ociPrivateQuotas)) {
+        if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+          explicitQuotas.set(key, value);
+        }
+      }
+    }
+    const defaultPrivateQuota = options.ociPrivateQuotaBytes ?? DEFAULT_OCI_PRIVATE_QUOTA_BYTES;
+    for (const [key, scopeBytes] of Object.entries(ociInventory.privateBytesByScope)) {
+      if (scopeBytes > 0 && !explicitQuotas.has(key)) {
+        explicitQuotas.set(key, defaultPrivateQuota);
+      }
+    }
+    if (explicitQuotas.size > 0) {
+      try {
+        const result = ociCache.evict({
+          maxPrivateBytes: explicitQuotas,
+          protectedTags: [...protectedTags],
+          protectedEntryIds: [...protectedOciEntryIds],
+        });
+        if (result.removedEntryIds.length > 0) {
+          ociRemovedEntryIds.push(...result.removedEntryIds);
+          ociRemovedBlobDigests.push(...result.removedBlobDigests);
+          refreshOciInventory();
+          catalog = readOciCatalog();
+          const newPhysical = ociInventory.physicalBytes;
+          const delta = Math.max(0, ociPhysical - newPhysical);
+          ociPhysical = newPhysical;
+          addOciEvictedEntries(result.removedEntryIds, delta);
+          started = true;
+        }
+      } catch (error) {
+        warnings.push(
+          `Gagal menerapkan kuota privat cache OCI: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }
+
+  byClass.oci = legacyByClass.oci + ociPhysical;
+  let total = Object.entries(legacyByClass).reduce(
+    (sum, [className, value]) =>
+      className === "oci" ? sum + legacyByClass.oci + ociPhysical : sum + value,
+    0,
+  );
+  const leasedOciEntryIds = new Set<string>((catalog?.leases ?? []).map((lease) => lease.entryId));
+  const isOciEntryProtected = (entry: OciCacheEntry): boolean =>
+    protectedKeys.has(entry.compatibilityKey) ||
+    entry.protectedBy.some((tag) => protectedTags.has(tag)) ||
+    leasedOciEntryIds.has(entry.id);
+  const ociEntryIds = new Set<string>((catalog?.entries ?? []).map((entry) => entry.id));
+  const candidates: Array<
+    | { kind: "legacy"; at: string; key: string; entry: CacheEntryInfo }
+    | { kind: "oci"; at: string; key: string; entry: OciCacheEntry }
+  > = [
+    ...legacyEntries.map((entry) => ({
+      kind: "legacy" as const,
+      at: entry.lastAccessedAt,
+      key: entry.key,
+      entry,
+    })),
+    ...(catalog?.entries ?? []).map((entry) => ({
+      kind: "oci" as const,
+      at: entry.lastAccessedAt,
+      key: entry.compatibilityKey,
+      entry,
+    })),
+  ].sort((left, right) => left.at.localeCompare(right.at) || left.key.localeCompare(right.key));
+  for (const candidate of candidates) {
+    const className = candidate.kind === "legacy" ? candidate.entry.className : "oci";
+    const overallOver = total > startThreshold;
+    const classOver = byClass[className] > classQuotas[className];
+    if (!overallOver && !classOver) continue;
+    if (candidate.kind === "legacy") {
+      const entry = candidate.entry;
+      if (isCacheEntryProtected(entry, protectedTags, protectedKeys)) continue;
+      try {
+        removeDirectory(entry.path);
+      } catch (error) {
+        warnings.push(
+          `Gagal menghapus cache ${entry.key}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        continue;
+      }
+      evicted.push({
+        className: entry.className,
+        key: entry.key,
+        path: entry.path,
+        sizeBytes: entry.sizeBytes,
+      });
+      total -= entry.sizeBytes;
+      byClass[entry.className] -= entry.sizeBytes;
+      if (entry.className === "oci") {
+        legacyByClass.oci = Math.max(0, legacyByClass.oci - entry.sizeBytes);
+      }
+      started = true;
+      continue;
+    }
+    const entry = candidate.entry;
+    if (
+      ociCache === null ||
+      catalog === null ||
+      !ociEntryIds.has(entry.id) ||
+      isOciEntryProtected(entry)
+    ) {
+      continue;
+    }
+    const protectedEntryIds = [...ociEntryIds].filter((id) => id !== entry.id);
+    let result: ReturnType<OciBuildCache["evict"]>;
+    try {
+      result = ociCache.evict({
+        maxTotalBytes: 0,
+        protectedTags: [...protectedTags],
+        protectedEntryIds,
+      });
+    } catch (error) {
+      warnings.push(
+        `Gagal mengevakuasi cache OCI: ${error instanceof Error ? error.message : String(error)}`,
       );
       continue;
     }
+    if (!result.removedEntryIds.includes(entry.id)) continue;
+    ociEntryIds.delete(entry.id);
+    ociRemovedEntryIds.push(entry.id);
+    ociRemovedBlobDigests.push(...result.removedBlobDigests);
+    refreshOciInventory();
+    const afterPhysical = ociInventory.physicalBytes;
+    const delta = Math.max(0, ociPhysical - afterPhysical);
+    ociPhysical = afterPhysical;
     evicted.push({
-      className: entry.className,
-      key: entry.key,
-      path: entry.path,
-      sizeBytes: entry.sizeBytes,
+      className: "oci",
+      key: `oci:${entry.id}`,
+      path: storeRoot,
+      sizeBytes: delta,
     });
-    total -= entry.sizeBytes;
-    byClass[entry.className] -= entry.sizeBytes;
+    total = Math.max(0, total - delta);
+    byClass.oci = Math.max(0, byClass.oci - delta);
     started = true;
+  }
+  if (ociInventory.present) {
+    byClass.oci = legacyByClass.oci + ociInventory.physicalBytes;
+    total = Object.values(byClass).reduce((sum, value) => sum + value, 0);
   }
 
   for (const className of CACHE_CLASSES) {
@@ -844,9 +1142,10 @@ export function evictCache(options: EvictionOptions): EvictionResult {
       `Total cache masih di atas ambang LRU setelah melindungi artefak: ${String(total)} > ${String(startThreshold)}`,
     );
   }
+  const ociPhysicalAfter = ociInventory.present ? ociInventory.physicalBytes : 0;
   return {
     evicted,
-    freedBytes: totalBefore - total,
+    freedBytes: Math.max(0, totalBefore - total),
     totalBytesBefore: totalBefore,
     totalBytesAfter: total,
     byClassBefore: before,
@@ -854,6 +1153,14 @@ export function evictCache(options: EvictionOptions): EvictionResult {
     protectedBytes,
     started,
     warnings,
+    oci: {
+      physicalBytesBefore: ociPhysicalBefore,
+      physicalBytesAfter: ociPhysicalAfter,
+      privateBytesBefore: ociPrivateBefore,
+      privateBytesAfter: ociInventory.privateBytes,
+      removedEntryIds: [...new Set(ociRemovedEntryIds)],
+      removedBlobDigests: [...new Set(ociRemovedBlobDigests)],
+    },
   };
 }
 
@@ -866,12 +1173,13 @@ export interface DiskSpaceSample {
 export type DiskSpaceProbe = (directory: string) => DiskSpaceSample;
 
 export const defaultDiskSpaceProbe: DiskSpaceProbe = (directory) => {
-  const stats = statfsSync(directory);
+  const target = nearestExistingAncestor(directory);
+  const stats = statfsSync(target);
   const blockSize = stats.bsize;
   return {
     freeBytes: stats.bavail * blockSize,
     totalBytes: stats.blocks * blockSize,
-    path: directory,
+    path: target,
   };
 };
 
@@ -886,6 +1194,8 @@ export interface EnsureCacheCapacityOptions {
   protectedTags?: string[] | undefined;
   activeRuns?: string[] | undefined;
   protectedKeys?: string[] | undefined;
+  ociPrivateQuotaBytes?: number | undefined;
+  ociPrivateQuotas?: ReadonlyMap<string, number> | Record<string, number> | undefined;
   mode?: "warm" | "cold" | undefined;
   probe?: DiskSpaceProbe | undefined;
 }
@@ -895,53 +1205,146 @@ export interface EnsureCacheCapacityResult {
   reason?: string | undefined;
   eviction?: EvictionResult | undefined;
   disk?: DiskSpaceSample | undefined;
+  modelDisk?: DiskSpaceSample | undefined;
   requiredFreeBytes: number;
+}
+
+function mergeEvictionResults(first: EvictionResult, second: EvictionResult): EvictionResult {
+  const mergedOci =
+    first.oci && second.oci
+      ? {
+          physicalBytesBefore: first.oci.physicalBytesBefore,
+          physicalBytesAfter: second.oci.physicalBytesAfter,
+          privateBytesBefore: first.oci.privateBytesBefore,
+          privateBytesAfter: second.oci.privateBytesAfter,
+          removedEntryIds: [
+            ...new Set([...first.oci.removedEntryIds, ...second.oci.removedEntryIds]),
+          ],
+          removedBlobDigests: [
+            ...new Set([...first.oci.removedBlobDigests, ...second.oci.removedBlobDigests]),
+          ],
+        }
+      : (second.oci ?? first.oci);
+  return {
+    evicted: [...first.evicted, ...second.evicted],
+    freedBytes: Math.max(0, first.totalBytesBefore - second.totalBytesAfter),
+    totalBytesBefore: first.totalBytesBefore,
+    totalBytesAfter: second.totalBytesAfter,
+    byClassBefore: first.byClassBefore,
+    byClassAfter: second.byClassAfter,
+    protectedBytes: second.protectedBytes,
+    started: first.started || second.started,
+    warnings: [...new Set([...first.warnings, ...second.warnings])],
+    ...(mergedOci ? { oci: mergedOci } : {}),
+  };
+}
+
+function sameFilesystem(left: string, right: string): boolean {
+  try {
+    return statSync(left).dev === statSync(right).dev;
+  } catch {
+    return false;
+  }
 }
 
 export function ensureCacheCapacity(
   options: EnsureCacheCapacityOptions,
 ): EnsureCacheCapacityResult {
-  const modelStorageRoot = options.modelStorageRoot ?? DEFAULT_MODEL_STORAGE_ROOT;
+  const cacheRoot = validateCacheRootPolicy(options.cacheRoot);
+  const modelStorageRoot = path.resolve(options.modelStorageRoot ?? DEFAULT_MODEL_STORAGE_ROOT);
   const minFreeBytes = options.minFreeBytes ?? MIN_MODEL_STORAGE_FREE_BYTES;
   const reservedTempBytes = options.reservedTempBytes ?? 0;
   const probe = options.probe ?? defaultDiskSpaceProbe;
+  const cacheProbePath = nearestExistingAncestor(cacheRoot);
+  const modelProbePath = nearestExistingAncestor(modelStorageRoot);
+  const checkModelStorage = !sameFilesystem(cacheProbePath, modelProbePath);
+  const readDisks = (): { disk: DiskSpaceSample; modelDisk?: DiskSpaceSample } => {
+    const disk = probe(cacheProbePath);
+    if (!checkModelStorage) return { disk };
+    const modelDisk = probe(modelProbePath);
+    return { disk, modelDisk };
+  };
+  const effectiveFree = (samples: { disk: DiskSpaceSample; modelDisk?: DiskSpaceSample }): number =>
+    Math.min(samples.disk.freeBytes, samples.modelDisk?.freeBytes ?? samples.disk.freeBytes);
   let eviction: EvictionResult | undefined;
   if (options.mode !== "cold") {
     eviction = evictCache({
-      cacheRoot: options.cacheRoot,
+      cacheRoot,
       quotaBytes: options.quotaBytes,
       evictionStartRatio: options.evictionStartRatio,
       classQuotas: options.classQuotas,
       protectedTags: options.protectedTags,
       activeRuns: options.activeRuns,
       protectedKeys: options.protectedKeys,
+      ociPrivateQuotaBytes: options.ociPrivateQuotaBytes,
+      ociPrivateQuotas: options.ociPrivateQuotas,
     });
   }
-  let disk: DiskSpaceSample;
+  let samples: { disk: DiskSpaceSample; modelDisk?: DiskSpaceSample };
   try {
-    disk = probe(modelStorageRoot);
+    samples = readDisks();
   } catch (error) {
     return {
       ok: false,
-      reason: `Tidak dapat membaca ruang disk ${modelStorageRoot}: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `Tidak dapat membaca ruang disk ${cacheProbePath}: ${error instanceof Error ? error.message : String(error)}`,
       ...(eviction ? { eviction } : {}),
       requiredFreeBytes: minFreeBytes + reservedTempBytes,
     };
   }
   const requiredFreeBytes = minFreeBytes + reservedTempBytes;
-  if (disk.freeBytes < requiredFreeBytes) {
+  if (effectiveFree(samples) < requiredFreeBytes && options.mode !== "cold" && eviction) {
+    for (;;) {
+      const free = effectiveFree(samples);
+      if (free >= requiredFreeBytes) break;
+      const deficit = requiredFreeBytes - free;
+      const targetQuota = Math.max(0, eviction.totalBytesAfter - deficit);
+      const extra = evictCache({
+        cacheRoot,
+        quotaBytes: targetQuota,
+        evictionStartRatio: 1,
+        classQuotas: options.classQuotas,
+        protectedTags: options.protectedTags,
+        activeRuns: options.activeRuns,
+        protectedKeys: options.protectedKeys,
+        ociPrivateQuotaBytes: options.ociPrivateQuotaBytes,
+        ociPrivateQuotas: options.ociPrivateQuotas,
+      });
+      if (extra.evicted.length === 0 || extra.totalBytesAfter >= eviction.totalBytesAfter) {
+        break;
+      }
+      eviction = mergeEvictionResults(eviction, extra);
+      try {
+        samples = readDisks();
+      } catch (error) {
+        return {
+          ok: false,
+          reason: `Tidak dapat membaca ruang disk ${cacheProbePath}: ${error instanceof Error ? error.message : String(error)}`,
+          eviction,
+          requiredFreeBytes,
+        };
+      }
+    }
+  }
+  const free = effectiveFree(samples);
+  if (free < requiredFreeBytes) {
+    const limiting =
+      samples.modelDisk !== undefined && samples.modelDisk.freeBytes < samples.disk.freeBytes
+        ? samples.modelDisk
+        : samples.disk;
     return {
       ok: false,
-      reason: `Ruang model disk tidak cukup: bebas ${String(disk.freeBytes)} byte < wajib ${String(requiredFreeBytes)} byte setelah memperhitungkan pekerjaan sementara`,
+      reason: `Ruang model disk tidak cukup: bebas ${String(free)} byte pada ${limiting.path} < wajib ${String(requiredFreeBytes)} byte setelah memperhitungkan pekerjaan sementara`,
       eviction,
-      disk,
+      disk: samples.disk,
+      ...(samples.modelDisk ? { modelDisk: samples.modelDisk } : {}),
       requiredFreeBytes,
     };
   }
   return {
     ok: true,
     eviction,
-    disk,
+    disk: samples.disk,
+    ...(samples.modelDisk ? { modelDisk: samples.modelDisk } : {}),
     requiredFreeBytes,
   };
 }
@@ -956,12 +1359,16 @@ export interface PeakDiskUsage {
 
 export function recordDiskUsageSample(options: {
   stateFile: string;
+  cacheRoot?: string | undefined;
   modelStorageRoot?: string | undefined;
   probe?: DiskSpaceProbe | undefined;
   now?: (() => Date) | undefined;
 }): PeakDiskUsage {
   const probe = options.probe ?? defaultDiskSpaceProbe;
-  const sample = probe(options.modelStorageRoot ?? DEFAULT_MODEL_STORAGE_ROOT);
+  const target = options.cacheRoot
+    ? validateCacheRootPolicy(options.cacheRoot)
+    : (options.modelStorageRoot ?? DEFAULT_MODEL_STORAGE_ROOT);
+  const sample = probe(nearestExistingAncestor(target));
   const now = options.now ?? (() => new Date());
   let current: PeakDiskUsage = {
     schemaVersion: 1,
@@ -1239,6 +1646,10 @@ export interface BuildCacheProvenance {
         platform: string;
         baseImage: string;
         builderVersion: string;
+        stage?: "dependencies" | "runtime" | undefined;
+        dependencyKey?: string | undefined;
+        runtimeFamilyKey?: string | undefined;
+        runtimeExactKey?: string | undefined;
       }
     | undefined;
 }

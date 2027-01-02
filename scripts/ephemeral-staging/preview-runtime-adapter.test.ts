@@ -19,6 +19,7 @@ import {
   validatePreviewVmSpec,
 } from "./preview-runtime-adapter.ts";
 import type {
+  IsolatedPreviewRuntimeOptions,
   PreviewHostLauncherConfig,
   PreviewProcessController,
   PreviewRuntimeProbes,
@@ -70,7 +71,15 @@ function fakeProcessController(): FakeProcessController {
   };
 }
 
-function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } = {}): {
+function setup(
+  options: {
+    probes?: PreviewRuntimeProbes;
+    qemuSha256?: string;
+    resolveHostAi?: IsolatedPreviewRuntimeOptions["resolveHostAi"];
+    candidateAiRuntime?: IsolatedPreviewRuntimeOptions["candidateAiRuntime"];
+    startAiGateway?: IsolatedPreviewRuntimeOptions["startAiGateway"];
+  } = {},
+): {
   root: string;
   stateRoot: string;
   queue: PreviewQueueStore;
@@ -183,7 +192,14 @@ function setup(options: { probes?: PreviewRuntimeProbes; qemuSha256?: string } =
     probes,
     startChannelBridge: ({ listenUrl }) =>
       Promise.resolve({ target: listenUrl, close: () => Promise.resolve() }),
-    startAiGateway: () => Promise.resolve({ close: () => Promise.resolve() }),
+    startAiGateway:
+      options.startAiGateway ?? (() => Promise.resolve({ close: () => Promise.resolve() })),
+    resolveHostAi:
+      options.resolveHostAi ??
+      (() => Promise.resolve({ ok: true, mode: "host", profileKey: "a".repeat(64) })),
+    ...(options.candidateAiRuntime !== undefined
+      ? { candidateAiRuntime: options.candidateAiRuntime }
+      : {}),
     startEgressControl: ({ sealFile }) => {
       writeFileSync(sealFile, "sealed\\n", "utf8");
       return Promise.resolve({ seal: () => Promise.resolve(), close: () => Promise.resolve() });
@@ -274,6 +290,14 @@ void test("konfigurasi launcher preview ketat dan menolak kanal JIT atau path re
           platformTarget: "https://publik.example.com",
         }),
       /kanal privat/,
+    );
+    assert.throws(
+      () =>
+        validatePreviewHostLauncherConfig({
+          ...ctx.config,
+          aiHostManifest: "relatif/ai-host-manifest.json",
+        }),
+      /absolut/,
     );
   } finally {
     ctx.close();
@@ -505,6 +529,290 @@ void test("adapter gagal tertutup untuk digest salah, probe gagal, dan kunci hos
     assert.match(wrongOwner.failureReason ?? "", /kunci host/i);
   } finally {
     failingProbe.close();
+  }
+});
+
+void test("adapter menolak preview sebelum QEMU bila cocok layanan AI host gagal", async () => {
+  let seenManifestPath = "";
+  const ctx = setup({
+    resolveHostAi: ({ manifestPath }) => {
+      seenManifestPath = manifestPath;
+      return Promise.resolve({
+        ok: false,
+        reason: "Kandidat AI berbeda dari manifest layanan AI host",
+      });
+    },
+  });
+  try {
+    const result = await ctx.adapter.start({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.failureReason ?? "", /berbeda dari manifest layanan AI host/);
+    assert.equal(
+      seenManifestPath,
+      path.join(path.dirname(ctx.stateRoot), "config", "ai-host-manifest.json"),
+    );
+    assert.equal(ctx.processController.spawned.length, 0);
+    const inspection = await ctx.adapter.inspect({ contract: CONTRACT, stateRoot: ctx.stateRoot });
+    assert.equal(inspection.empty, true);
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("mismatch tanpa provider runtime AI kandidat tetap gagal tertutup sebelum QEMU", async () => {
+  const ctx = setup({
+    resolveHostAi: () =>
+      Promise.resolve({
+        ok: false,
+        mode: "isolated-candidate",
+        profileKey: "b".repeat(64),
+        hostProfileKey: "a".repeat(64),
+        reason: "Kandidat AI berbeda dari manifest layanan AI host",
+      }),
+  });
+  try {
+    const result = await ctx.adapter.start({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.failureReason ?? "", /berbeda dari manifest layanan AI host/);
+    assert.equal(ctx.processController.spawned.length, 0);
+    const inspection = await ctx.adapter.inspect({ contract: CONTRACT, stateRoot: ctx.stateRoot });
+    assert.equal(inspection.empty, true);
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("runtime AI kandidat terisolasi dijalankan lewat gateway dan dibersihkan bersama sesi", async () => {
+  const candidateProfileKey = "b".repeat(64);
+  const hostProfileKey = "a".repeat(64);
+  const seenRequests: Array<Record<string, unknown>> = [];
+  let candidateClosed = 0;
+  const gatewayConfigs: Array<
+    Parameters<NonNullable<IsolatedPreviewRuntimeOptions["startAiGateway"]>>[0]
+  > = [];
+  let gatewayClosed = 0;
+  const ctx = setup({
+    resolveHostAi: () =>
+      Promise.resolve({
+        ok: false,
+        mode: "isolated-candidate",
+        profileKey: candidateProfileKey,
+        hostProfileKey,
+        reason: "Kandidat AI berbeda dari manifest layanan AI host",
+      }),
+    candidateAiRuntime: {
+      start(request) {
+        seenRequests.push({ ...request });
+        return Promise.resolve({
+          rerankBaseUrl: "http://127.0.0.1:28001",
+          mineruBaseUrl: "http://127.0.0.1:28000",
+          close() {
+            candidateClosed += 1;
+            return Promise.resolve();
+          },
+        });
+      },
+    },
+    startAiGateway: (config) => {
+      gatewayConfigs.push(config);
+      return Promise.resolve({
+        close() {
+          gatewayClosed += 1;
+          return Promise.resolve();
+        },
+      });
+    },
+  });
+  try {
+    const started = await ctx.adapter.start({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(started.ok, true, started.failureReason);
+    assert.equal(seenRequests.length, 1);
+    const request = seenRequests[0];
+    assert.ok(request);
+    assert.equal(request["sessionId"], ctx.session.id);
+    assert.equal(request["generation"], ctx.session.generation);
+    assert.equal(request["repositoryId"], ctx.session.repositoryId);
+    assert.equal(request["prNumber"], 142);
+    assert.equal(request["candidateSha"], SHA);
+    assert.equal(request["candidateProfileKey"], candidateProfileKey);
+    assert.equal(request["hostProfileKey"], hostProfileKey);
+    assert.equal(
+      request["workspaceDir"],
+      path.join(
+        ctx.config.workRoot,
+        `gemastik-preview-142-${String(ctx.session.generation)}-${SHA.slice(0, 8)}`,
+        "candidate-ai",
+      ),
+    );
+    assert.equal(typeof request["sourceArchivePath"], "string");
+    assert.deepEqual(Object.keys(request).sort(), [
+      "candidateProfileKey",
+      "candidateSha",
+      "generation",
+      "hostProfileKey",
+      "prNumber",
+      "repositoryId",
+      "sessionId",
+      "sourceArchivePath",
+      "workspaceDir",
+    ]);
+    assert.equal(gatewayConfigs.length, 1);
+    const gatewayConfig = gatewayConfigs[0];
+    assert.ok(gatewayConfig);
+    assert.equal(gatewayConfig.ollamaBaseUrl, ctx.config.aiOllamaBaseUrl);
+    assert.equal(gatewayConfig.rerankBaseUrl, "http://127.0.0.1:28001");
+    assert.equal(gatewayConfig.mineruBaseUrl, "http://127.0.0.1:28000");
+    assert.equal(ctx.config.aiRerankBaseUrl, "http://127.0.0.1:8001");
+    assert.equal(ctx.config.aiMineruBaseUrl, "http://127.0.0.1:8000");
+    const stopped = await ctx.adapter.stop({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(stopped.ok, true, stopped.residue.join("; "));
+    assert.equal(stopped.verifiedEmpty, true);
+    assert.equal(candidateClosed, 1);
+    assert.equal(gatewayClosed, 1);
+    const inspection = await ctx.adapter.inspect({ contract: CONTRACT, stateRoot: ctx.stateRoot });
+    assert.equal(inspection.empty, true);
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("jalur host normal tetap memakai layanan AI host tanpa runtime kandidat", async () => {
+  let candidateStarted = false;
+  const gatewayConfigs: Array<
+    Parameters<NonNullable<IsolatedPreviewRuntimeOptions["startAiGateway"]>>[0]
+  > = [];
+  const ctx = setup({
+    candidateAiRuntime: {
+      start() {
+        candidateStarted = true;
+        return Promise.reject(new Error("runtime kandidat tidak boleh dipakai saat cocok"));
+      },
+    },
+    startAiGateway: (config) => {
+      gatewayConfigs.push(config);
+      return Promise.resolve({ close: () => Promise.resolve() });
+    },
+  });
+  try {
+    const started = await ctx.adapter.start({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(started.ok, true, started.failureReason);
+    assert.equal(candidateStarted, false);
+    assert.equal(gatewayConfigs.length, 1);
+    const gatewayConfig = gatewayConfigs[0];
+    assert.ok(gatewayConfig);
+    assert.equal(gatewayConfig.ollamaBaseUrl, ctx.config.aiOllamaBaseUrl);
+    assert.equal(gatewayConfig.rerankBaseUrl, ctx.config.aiRerankBaseUrl);
+    assert.equal(gatewayConfig.mineruBaseUrl, ctx.config.aiMineruBaseUrl);
+    const stopped = await ctx.adapter.stop({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(stopped.ok, true, stopped.residue.join("; "));
+  } finally {
+    ctx.close();
+  }
+});
+
+void test("handle runtime AI kandidat yang menunjuk layanan host ditolak dan dibersihkan", async () => {
+  let candidateClosed = 0;
+  let gatewayStarted = false;
+  const ctx = setup({
+    resolveHostAi: () =>
+      Promise.resolve({
+        ok: false,
+        mode: "isolated-candidate",
+        profileKey: "b".repeat(64),
+        hostProfileKey: "a".repeat(64),
+        reason: "Kandidat AI berbeda dari manifest layanan AI host",
+      }),
+    candidateAiRuntime: {
+      start() {
+        return Promise.resolve({
+          rerankBaseUrl: "http://127.0.0.1:8001",
+          mineruBaseUrl: "http://127.0.0.1:28000",
+          close() {
+            candidateClosed += 1;
+            return Promise.resolve();
+          },
+        });
+      },
+    },
+    startAiGateway: () => {
+      gatewayStarted = true;
+      return Promise.resolve({ close: () => Promise.resolve() });
+    },
+  });
+  try {
+    const result = await ctx.adapter.start({
+      session: ctx.session,
+      contract: CONTRACT,
+      hostLock: {
+        lockFile: path.join(ctx.stateRoot, "host.lock"),
+        runKey: ctx.session.hostLockRunKey,
+        owner: ctx.session.hostLockOwner,
+        expiresAt: 0,
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.failureReason ?? "", /tidak boleh menunjuk layanan AI host/);
+    assert.equal(candidateClosed, 1);
+    assert.equal(gatewayStarted, false);
+    assert.equal(ctx.processController.spawned.length, 0);
+    const inspection = await ctx.adapter.inspect({ contract: CONTRACT, stateRoot: ctx.stateRoot });
+    assert.equal(inspection.empty, true);
+  } finally {
+    ctx.close();
   }
 });
 

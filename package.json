@@ -116,6 +116,8 @@
     "test:nest-modules": "node --test scripts/test-nest-modules.ts",
     "infra:decommission": "node scripts/ephemeral-staging/decommission.ts",
     "infra:install": "node scripts/ephemeral-staging/install-host.ts",
+    "infra:ai-host-manifest": "node scripts/ephemeral-staging/ai-host-manifest.ts",
+    "infra:migrate-cache-root": "node scripts/ephemeral-staging/cache-root-migration.ts",
     "postinstall": "node scripts/ci/patch-vendor-types.ts"
   },
   "engines": {

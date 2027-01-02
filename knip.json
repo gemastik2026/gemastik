@@ -37,6 +37,7 @@
         "provisioning/install-verifier-app.ts",
         "provisioning/install-preview-app.ts",
         "guest/preview-controller.ts",
+        "guest/preview-dependency-builder.ts",
         "guest/preview-http-relay.ts",
         "guest/preview-seed.ts",
         "guest/preview-ai-relay.ts",

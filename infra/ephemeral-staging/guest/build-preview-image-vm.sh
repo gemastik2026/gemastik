@@ -33,6 +33,16 @@ if [ -d "$ROOT" ]; then
 fi
 mkdir -p "$SHARE_DIR/out" "$SHARE_DIR/guest" "$OUTPUT_DIR"
 cp -a "$SCRIPT_DIR/." "$SHARE_DIR/guest/"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+mkdir -p "$SHARE_DIR/guest/vendor/scripts/ci" "$SHARE_DIR/guest/vendor/scripts/ephemeral-staging"
+for controller_file in \
+  scripts/ci/build-image.ts \
+  scripts/ci/build-cache-inputs.ts \
+  scripts/ephemeral-staging/cache.ts \
+  scripts/ephemeral-staging/oci-build-cache.ts \
+  scripts/ephemeral-staging/util.ts; do
+  cp -a "$REPO_ROOT/$controller_file" "$SHARE_DIR/guest/vendor/$controller_file"
+done
 
 cat > "$ROOT/user-data" <<'YAML'
 #cloud-config

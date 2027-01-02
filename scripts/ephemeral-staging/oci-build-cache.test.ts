@@ -15,6 +15,7 @@ import test from "node:test";
 import {
   OciBuildCacheError,
   OciBuildCachePolicyError,
+  createTrustedSharedPublicationMarker,
   openOciBuildCache,
 } from "./oci-build-cache.ts";
 import type { OciCacheScope } from "./oci-build-cache.ts";
@@ -56,6 +57,23 @@ const SHARED: OciCacheScope = { kind: "shared" };
 const PRIVATE_ONE: OciCacheScope = { kind: "private", repositoryId: 1279226035, pullNumber: 1 };
 const PRIVATE_TWO: OciCacheScope = { kind: "private", repositoryId: 1279226035, pullNumber: 2 };
 
+function trustedShared(key: string): {
+  stage: "dependencies";
+  provenance: { trustedPublication: ReturnType<typeof createTrustedSharedPublicationMarker> };
+} {
+  return {
+    stage: "dependencies",
+    provenance: {
+      trustedPublication: createTrustedSharedPublicationMarker({
+        source: "preview-isolated-builder",
+        compatibilityKey: key,
+        controller: "test-controller",
+        isolation: "test-isolation",
+      }),
+    },
+  };
+}
+
 void test("cache build OCI menduplikasi blob lintas shared dan private", () => {
   withTemp("oci-build-cache-", (root) => {
     const cacheRoot = path.join(root, "cache");
@@ -67,6 +85,7 @@ void test("cache build OCI menduplikasi blob lintas shared dan private", () => {
     const shared = first.publish({
       scope: SHARED,
       compatibilityKey: "key-a",
+      ...trustedShared("key-a"),
       exportDir,
       expected: expected("100"),
     });
@@ -102,6 +121,7 @@ void test("cache build OCI mengisolasi indeks privat dan mematuhi lease saat hap
     cache.publish({
       scope: SHARED,
       compatibilityKey: "key-shared",
+      ...trustedShared("key-shared"),
       exportDir,
       expected: expected(),
     });
@@ -115,6 +135,7 @@ void test("cache build OCI mengisolasi indeks privat dan mematuhi lease saat hap
     const sharedResult = cache.materialize({
       scope: SHARED,
       compatibilityKey: "key-shared",
+      stage: "dependencies",
       runId: "run-1",
       destinationDir: sharedDir,
     });
@@ -143,6 +164,7 @@ void test("cache build OCI mengisolasi indeks privat dan mematuhi lease saat hap
     const otherKey = cache.materialize({
       scope: SHARED,
       compatibilityKey: "key-privat",
+      stage: "dependencies",
       runId: "run-4",
       destinationDir: path.join(root, "materialized-key"),
     });
@@ -165,6 +187,7 @@ void test("cache build OCI mengisolasi indeks privat dan mematuhi lease saat hap
     const sharedStillWorks = cache.materialize({
       scope: SHARED,
       compatibilityKey: "key-shared",
+      stage: "dependencies",
       runId: "run-6",
       destinationDir: path.join(root, "materialized-shared-2"),
     });
@@ -183,6 +206,7 @@ void test("cache build OCI mengevakuasi LRU dengan proteksi lease dan kuota", ()
     cache.publish({
       scope: SHARED,
       compatibilityKey: "key-1",
+      ...trustedShared("key-1"),
       exportDir: exportOne,
       expected: expected("1"),
     });
@@ -196,6 +220,7 @@ void test("cache build OCI mengevakuasi LRU dengan proteksi lease dan kuota", ()
     const leased = cache.materialize({
       scope: SHARED,
       compatibilityKey: "key-1",
+      stage: "dependencies",
       runId: "run-active",
       destinationDir: path.join(root, "materialized-lease"),
     });
@@ -223,6 +248,7 @@ void test("cache build OCI menolak ekspor tidak aman dan menangani blob rusak", 
         cache.publish({
           scope: SHARED,
           compatibilityKey: "key-bad",
+          ...trustedShared("key-bad"),
           exportDir: secretExport,
           expected: expected(),
         }),
@@ -246,6 +272,7 @@ void test("cache build OCI menolak ekspor tidak aman dan menangani blob rusak", 
           cache.publish({
             scope: SHARED,
             compatibilityKey: "key-symlink",
+            ...trustedShared("key-symlink"),
             exportDir: symlinkExport,
             expected: expected(),
           }),
@@ -257,6 +284,7 @@ void test("cache build OCI menolak ekspor tidak aman dan menangani blob rusak", 
         cache.publish({
           scope: SHARED,
           compatibilityKey: "key-bad-expected",
+          ...trustedShared("key-bad-expected"),
           exportDir: writeExport(root, "export-valid", { ["8".repeat(64)]: "layer" }),
           expected: { ...expected(), imageDigest: "sha256:pendek" },
         }),
@@ -266,6 +294,7 @@ void test("cache build OCI menolak ekspor tidak aman dan menangani blob rusak", 
     const published = cache.publish({
       scope: SHARED,
       compatibilityKey: "key-corrupt",
+      ...trustedShared("key-corrupt"),
       exportDir: validExport,
       expected: expected(),
     });
@@ -276,6 +305,7 @@ void test("cache build OCI menolak ekspor tidak aman dan menangani blob rusak", 
     const missing = cache.materialize({
       scope: SHARED,
       compatibilityKey: "key-corrupt",
+      stage: "dependencies",
       runId: "run-corrupt",
       destinationDir: path.join(root, "materialized-corrupt"),
     });
@@ -293,6 +323,7 @@ void test("cache build OCI memulihkan blob yatim dan menolak katalog tidak valid
     cache.publish({
       scope: SHARED,
       compatibilityKey: "key-recover",
+      ...trustedShared("key-recover"),
       exportDir,
       expected: expected(),
     });

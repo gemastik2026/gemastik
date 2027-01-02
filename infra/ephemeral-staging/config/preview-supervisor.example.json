@@ -3,5 +3,6 @@
   "stateRoot": "/home/faishal/.gemastik/state",
   "contractFile": "/home/faishal/.gemastik/config/preview-contract.json",
   "adapterModule": "/home/faishal/.gemastik/current/lib/scripts/ephemeral-staging/preview-host-adapter.ts",
-  "intervalMs": 10000
+  "intervalMs": 10000,
+  "cacheRoot": "/mnt/model-storage/gemastik-1004/cache"
 }

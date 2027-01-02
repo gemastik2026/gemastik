@@ -19,6 +19,7 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=%h/.gemastik/state %h/.gemastik/runs %h/.gemastik/logs %h/.gemastik/images %h/.gemastik/cache %h/.gemastik/backups
+ReadWritePaths=-/mnt/model-storage/gemastik-%U/cache -/mnt/model-storage/gemastik-%U/previews
 
 [Install]
 WantedBy=default.target

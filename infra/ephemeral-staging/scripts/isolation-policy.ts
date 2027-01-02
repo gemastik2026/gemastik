@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { validateCacheRootPolicy } from "../../../scripts/ephemeral-staging/util.ts";
 import {
   fail,
   isRecord,
@@ -54,11 +55,19 @@ export function validateBindMount(input: BindMountInput, policyInput: unknown): 
   const hostSource = requireString(input.source, "bind.source");
   const containerTarget = requireString(input.target, "bind.target");
   const runRoot = resolve(requireString(policy["runRoot"], "runRoot"));
-  const cacheRoot = resolve(requireString(policy["cacheRoot"], "cacheRoot"));
+  const cacheRoot = validateCacheRootPolicy(requireString(policy["cacheRoot"], "cacheRoot"), {
+    forbiddenPaths: ["/srv/production", "/mnt/model-storage/production"],
+  });
   const allowedCacheRoots = requireArray(
     policy["allowedReadOnlyCacheRoots"] ?? [cacheRoot],
     "allowedReadOnlyCacheRoots",
-  ).map((entry) => resolve(requireString(entry, "allowedReadOnlyCacheRoot")));
+  ).map((entry) => {
+    const resolved = resolve(requireString(entry, "allowedReadOnlyCacheRoot"));
+    if (!isWithin(cacheRoot, resolved)) {
+      fail(`allowedReadOnlyCacheRoots keluar dari cacheRoot: ${resolved}`);
+    }
+    return resolved;
+  });
   const forbiddenRoots = requireArray(policy["forbiddenBindRoots"] ?? [], "forbiddenBindRoots").map(
     (entry) => resolve(requireString(entry, "forbiddenBindRoot")),
   );

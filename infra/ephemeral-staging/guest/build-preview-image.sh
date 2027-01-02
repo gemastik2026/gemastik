@@ -117,9 +117,12 @@ BIND_MOUNTS+=("$MNT/sys")
 
 echo "== install preview guest runtime =="
 install -d -o root -g root -m 0755 "$MNT/opt/gemastik-preview" "$MNT/opt/gemastik-preview/bin" "$MNT/opt/gemastik-preview/source" "$MNT/etc/gemastik-preview"
+install -d -o root -g root -m 0755 "$MNT/opt/gemastik-preview/bin/scripts/ci" "$MNT/opt/gemastik-preview/bin/scripts/ephemeral-staging"
 install -o root -g root -m 0755 "$SCRIPT_DIR/preview-guest-init.sh" "$MNT/opt/gemastik-preview/bin/preview-init.sh"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-bootstrap.ts" "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-controller.ts" "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
+install -o root -g root -m 0644 "$SCRIPT_DIR/preview-dependency-builder.ts" "$MNT/opt/gemastik-preview/bin/preview-dependency-builder.ts"
+install -o root -g root -m 0644 "$SCRIPT_DIR/preview-cache-format.ts" "$MNT/opt/gemastik-preview/bin/preview-cache-format.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-seed.ts" "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.yml" "$MNT/opt/gemastik-preview/compose.preview.yml"
 install -o root -g root -m 0644 "$SCRIPT_DIR/compose.preview.override.yml" "$MNT/opt/gemastik-preview/compose.preview.override.yml"
@@ -127,6 +130,21 @@ install -o root -g root -m 0644 "$SCRIPT_DIR/preview-http-relay.ts" "$MNT/opt/ge
 install -o root -g root -m 0644 "$SCRIPT_DIR/preview-ai-relay.ts" "$MNT/opt/gemastik-preview/bin/preview-ai-relay.ts"
 install -o root -g root -m 0644 "$SCRIPT_DIR/gemastik-preview-guest.service" "$MNT/etc/systemd/system/gemastik-preview-guest.service"
 ln -sf /etc/systemd/system/gemastik-preview-guest.service "$MNT/etc/systemd/system/multi-user.target.wants/gemastik-preview-guest.service"
+
+REPO_ROOT_FALLBACK="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+for controller_file in \
+  scripts/ci/build-image.ts \
+  scripts/ci/build-cache-inputs.ts \
+  scripts/ephemeral-staging/cache.ts \
+  scripts/ephemeral-staging/oci-build-cache.ts \
+  scripts/ephemeral-staging/util.ts; do
+  source_file="$SCRIPT_DIR/vendor/$controller_file"
+  if [ ! -f "$source_file" ]; then
+    source_file="$REPO_ROOT_FALLBACK/$controller_file"
+  fi
+  test -f "$source_file"
+  install -o root -g root -m 0644 "$source_file" "$MNT/opt/gemastik-preview/bin/$controller_file"
+done
 
 install -d -o root -g root -m 0755 "$MNT/opt/node22.24.0"
 tar -xJf "$NODE_TAR" -C "$MNT/opt/node22.24.0" --strip-components=1 --no-same-owner
@@ -149,7 +167,7 @@ printf '{}\n' > "$MNT/etc/docker/daemon.json"
 KERNEL_VERSION="$(basename "$(ls -d "$MNT"/usr/lib/modules/* 2>/dev/null | head -n1)")"
 test -n "$KERNEL_VERSION"
 chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get update
-chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 jq "linux-modules-extra-${KERNEL_VERSION}"
+chroot "$MNT" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 docker-buildx jq "linux-modules-extra-${KERNEL_VERSION}"
 test -n "$(find "$MNT/usr/lib/modules/$KERNEL_VERSION" -name 'qemu_fw_cfg.ko*' -print -quit)"
 install -d -o root -g root -m 0755 "$MNT/etc/systemd/system/docker.service.d" "$MNT/etc/apt/apt.conf.d"
 cat > "$MNT/etc/systemd/system/docker.service.d/http-proxy.conf" <<'EOF'
@@ -188,9 +206,16 @@ test -f "$MNT/opt/gemastik-preview/bin/preview-seed.ts"
 test -f "$MNT/opt/gemastik-preview/compose.preview.yml"
 test -f "$MNT/opt/gemastik-preview/compose.preview.override.yml"
 test -f "$MNT/opt/gemastik-preview/bin/preview-controller.ts"
+test -f "$MNT/opt/gemastik-preview/bin/preview-dependency-builder.ts"
+test -f "$MNT/opt/gemastik-preview/bin/preview-cache-format.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-bootstrap.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-http-relay.ts"
 test -f "$MNT/opt/gemastik-preview/bin/preview-ai-relay.ts"
+test -f "$MNT/opt/gemastik-preview/bin/scripts/ci/build-image.ts"
+test -f "$MNT/opt/gemastik-preview/bin/scripts/ci/build-cache-inputs.ts"
+test -f "$MNT/opt/gemastik-preview/bin/scripts/ephemeral-staging/cache.ts"
+test -f "$MNT/opt/gemastik-preview/bin/scripts/ephemeral-staging/oci-build-cache.ts"
+test -f "$MNT/opt/gemastik-preview/bin/scripts/ephemeral-staging/util.ts"
 test -L "$MNT/etc/systemd/system/multi-user.target.wants/gemastik-preview-guest.service"
 test -e "$MNT/etc/cloud/cloud-init.disabled"
 test -f "$MNT/etc/udev/rules.d/71-gemastik-preview-ports.rules"
@@ -261,6 +286,8 @@ manifest = {
         "previewComposeOverride": {"path": "/opt/gemastik-preview/compose.preview.override.yml", "sha256": sha(os.path.join(script_dir, "compose.preview.override.yml"))},
         "previewBootstrap": {"path": "/opt/gemastik-preview/bin/preview-bootstrap.ts", "sha256": sha(os.path.join(script_dir, "preview-bootstrap.ts"))},
         "previewController": {"path": "/opt/gemastik-preview/bin/preview-controller.ts", "sha256": sha(os.path.join(script_dir, "preview-controller.ts"))},
+        "previewDependencyBuilder": {"path": "/opt/gemastik-preview/bin/preview-dependency-builder.ts", "sha256": sha(os.path.join(script_dir, "preview-dependency-builder.ts"))},
+        "previewCacheFormat": {"path": "/opt/gemastik-preview/bin/preview-cache-format.ts", "sha256": sha(os.path.join(script_dir, "preview-cache-format.ts"))},
         "previewHttpRelay": {"path": "/opt/gemastik-preview/bin/preview-http-relay.ts", "sha256": sha(os.path.join(script_dir, "preview-http-relay.ts"))},
         "previewAiRelay": {"path": "/opt/gemastik-preview/bin/preview-ai-relay.ts", "sha256": sha(os.path.join(script_dir, "preview-ai-relay.ts"))},
         "systemdUnit": {"path": "/etc/systemd/system/gemastik-preview-guest.service", "sha256": sha(os.path.join(script_dir, "gemastik-preview-guest.service"))},

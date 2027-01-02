@@ -59,6 +59,8 @@ export class OciBuildCacheIntegrityError extends OciBuildCacheError {
 export type OciCacheScope =
   { kind: "shared" } | { kind: "private"; repositoryId: number; pullNumber: number };
 
+export type OciCacheStage = "dependencies" | "runtime" | "final";
+
 export interface OciCacheFileEntry {
   path: string;
   sha256: string;
@@ -69,6 +71,7 @@ export interface OciCacheEntry {
   id: string;
   scope: OciCacheScope;
   compatibilityKey: string;
+  stage?: OciCacheStage | undefined;
   manifestDigest: string;
   files: OciCacheFileEntry[];
   totalSizeBytes: number;
@@ -86,7 +89,7 @@ export interface OciCacheLease {
   createdAt: string;
 }
 
-interface OciCacheCatalog {
+export interface OciCacheCatalog {
   schemaVersion: 1;
   updatedAt: string;
   entries: OciCacheEntry[];
@@ -102,6 +105,7 @@ export interface OciBuildCacheOptions {
 export interface PublishOciExportInput {
   scope: OciCacheScope;
   compatibilityKey: string;
+  stage?: OciCacheStage | undefined;
   exportDir: string;
   expected: {
     runId: string;
@@ -125,8 +129,15 @@ export interface PublishOciResult {
 export interface MaterializeOciInput {
   scope: OciCacheScope;
   compatibilityKey: string;
+  stage?: OciCacheStage | undefined;
   runId: string;
   destinationDir: string;
+}
+
+export interface HasOciEntryInput {
+  scope: OciCacheScope;
+  compatibilityKey: string;
+  stage?: OciCacheStage | undefined;
 }
 
 export interface MaterializedOciCache {
@@ -134,6 +145,7 @@ export interface MaterializedOciCache {
   scope: OciCacheScope;
   entryId: string;
   compatibilityKey: string;
+  stage?: OciCacheStage | undefined;
   manifestDigest: string;
   leaseId: string;
   files: OciCacheFileEntry[];
@@ -169,8 +181,10 @@ export interface OciEvictionResult {
 
 export interface OciBuildCache {
   publish(input: PublishOciExportInput): PublishOciResult;
+  has(input: HasOciEntryInput): boolean;
   materialize(input: MaterializeOciInput): MaterializedOciCache | null;
   releaseLease(leaseId: string): boolean;
+  releaseRunLeases(runId: string): number;
   dropPrivateIndex(scope: Extract<OciCacheScope, { kind: "private" }>): number;
   usage(): OciCacheUsage;
   evict(options?: OciEvictionOptions): OciEvictionResult;
@@ -227,6 +241,153 @@ function validateRelativeFile(value: unknown): string {
     return normalizeRelativePath(value);
   } catch {
     throw new OciBuildCachePolicyError(`Path berkas cache build OCI tidak aman: ${value}`);
+  }
+}
+
+function validateStage(value: unknown): OciCacheStage | undefined {
+  if (value === undefined) return undefined;
+  if (value !== "dependencies" && value !== "runtime" && value !== "final") {
+    throw new OciBuildCachePolicyError("Tahap cache build OCI tidak dikenal");
+  }
+  return value;
+}
+
+function resolveStage(
+  value: unknown,
+  provenance: Record<string, unknown>,
+): OciCacheStage | undefined {
+  const explicit = validateStage(value);
+  const fromProvenance = validateStage(provenance["stage"]);
+  const cacheInput = provenance["cacheInput"];
+  const fromInput =
+    isRecord(cacheInput) && typeof cacheInput["stage"] === "string"
+      ? validateStage(cacheInput["stage"])
+      : undefined;
+  const stages = new Set(
+    [explicit, fromProvenance, fromInput].filter(
+      (entry): entry is OciCacheStage => entry !== undefined,
+    ),
+  );
+  if (stages.size > 1) {
+    throw new OciBuildCachePolicyError("Tahap cache build OCI tidak konsisten");
+  }
+  return [...stages][0];
+}
+
+export const TRUSTED_SHARED_PUBLICATION_SOURCES = [
+  "staging-controller",
+  "preview-isolated-builder",
+] as const;
+
+export type TrustedSharedPublicationSource = (typeof TRUSTED_SHARED_PUBLICATION_SOURCES)[number];
+
+export interface TrustedSharedPublicationMarker {
+  schemaVersion: 1;
+  source: TrustedSharedPublicationSource;
+  stage: "dependencies";
+  compatibilityKey: string;
+  controller: string;
+  isolation: string;
+}
+
+function isTrustedSharedPublicationSource(value: unknown): value is TrustedSharedPublicationSource {
+  return TRUSTED_SHARED_PUBLICATION_SOURCES.some((source) => source === value);
+}
+
+export function createTrustedSharedPublicationMarker(input: {
+  source: TrustedSharedPublicationSource;
+  compatibilityKey: string;
+  controller: string;
+  isolation: string;
+}): TrustedSharedPublicationMarker {
+  const compatibilityKey = validateCompatibilityKey(input.compatibilityKey);
+  if (input.controller.trim().length === 0 || input.isolation.trim().length === 0) {
+    throw new OciBuildCachePolicyError("Identitas pengendali publikasi tepercaya tidak lengkap");
+  }
+  return {
+    schemaVersion: 1,
+    source: input.source,
+    stage: "dependencies",
+    compatibilityKey,
+    controller: input.controller,
+    isolation: input.isolation,
+  };
+}
+
+function assertScopeStage(scope: OciCacheScope, stage: OciCacheStage | undefined): void {
+  if (scope.kind === "shared" && stage !== "dependencies") {
+    throw new OciBuildCachePolicyError(
+      "Cache bersama hanya boleh menyimpan tahap dependensi yang tervalidasi",
+    );
+  }
+}
+
+function validateTrustedSharedPublication(
+  provenanceInput: Record<string, unknown>,
+  compatibilityKey: string,
+  stage: OciCacheStage | undefined,
+): TrustedSharedPublicationMarker {
+  if (provenanceInput["guestMetadataUntrusted"] === true) {
+    throw new OciBuildCachePolicyError(
+      "Metadata guest yang tidak tepercaya tidak boleh diterbitkan ke cache bersama",
+    );
+  }
+  if (provenanceInput["source"] === "preview-guest-export") {
+    throw new OciBuildCachePolicyError(
+      "Ekspor cache guest preview tidak boleh diterbitkan ke cache bersama",
+    );
+  }
+  const raw = provenanceInput["trustedPublication"];
+  if (!isRecord(raw)) {
+    throw new OciBuildCachePolicyError(
+      "Publikasi cache bersama wajib berasal dari pengendali build tepercaya",
+    );
+  }
+  if (raw["schemaVersion"] !== 1) {
+    throw new OciBuildCachePolicyError("schemaVersion penanda publikasi tepercaya tidak valid");
+  }
+  const source = raw["source"];
+  if (!isTrustedSharedPublicationSource(source)) {
+    throw new OciBuildCachePolicyError("Sumber publikasi cache bersama tidak tepercaya");
+  }
+  if (raw["stage"] !== "dependencies" || stage !== "dependencies") {
+    throw new OciBuildCachePolicyError(
+      "Cache bersama hanya boleh menyimpan tahap dependensi yang tervalidasi",
+    );
+  }
+  if (raw["compatibilityKey"] !== compatibilityKey) {
+    throw new OciBuildCachePolicyError(
+      "Kunci kompatibilitas penanda publikasi tepercaya tidak cocok",
+    );
+  }
+  const controller = raw["controller"];
+  const isolation = raw["isolation"];
+  if (
+    typeof controller !== "string" ||
+    controller.trim().length === 0 ||
+    typeof isolation !== "string" ||
+    isolation.trim().length === 0
+  ) {
+    throw new OciBuildCachePolicyError("Identitas pengendali publikasi tepercaya tidak lengkap");
+  }
+  return {
+    schemaVersion: 1,
+    source,
+    stage: "dependencies",
+    compatibilityKey,
+    controller,
+    isolation,
+  };
+}
+
+function isTrustedSharedEntry(entry: OciCacheEntry): boolean {
+  if (entry.scope.kind !== "shared") return false;
+  if (entry.stage !== "dependencies") return false;
+  try {
+    validateTrustedSharedPublication(entry.provenance, entry.compatibilityKey, entry.stage);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -302,10 +463,13 @@ function parseCatalog(value: unknown): OciCacheCatalog {
       throw new OciBuildCacheError("Tag perlindungan cache build OCI tidak valid");
     }
     const files = rawEntry["files"].map(validateCatalogFile);
+    const stage = validateStage(rawEntry["stage"]);
+    const scope = parseScope(rawEntry["scope"]);
     entries.push({
       id,
-      scope: parseScope(rawEntry["scope"]),
+      scope,
       compatibilityKey: validateCompatibilityKey(rawEntry["compatibilityKey"]),
+      ...(stage !== undefined ? { stage } : {}),
       manifestDigest,
       files,
       totalSizeBytes,
@@ -399,6 +563,134 @@ function collectExportFiles(root: string, relative = ""): OciCacheFileEntry[] {
   return entries.sort((left, right) => left.path.localeCompare(right.path));
 }
 
+export interface ValidatedOciExport {
+  directory: string;
+  files: OciCacheFileEntry[];
+  manifestDigest: string;
+  totalSizeBytes: number;
+}
+
+const MAX_OCI_EXPORT_BYTES = 64 * 1024 * 1024 * 1024;
+const MAX_OCI_EXPORT_JSON_BYTES = 16 * 1024 * 1024;
+const MAX_OCI_EXPORT_FILES = 100_000;
+const BLOB_FILE_PATTERN = /^blobs\/sha256\/([0-9a-f]{64})$/;
+
+function readBoundedJsonFile(file: string, label: string): Record<string, unknown> {
+  const stat = lstatSync(file);
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    throw new OciBuildCachePolicyError(`${label} harus berkas reguler tanpa symlink`);
+  }
+  if (stat.size > MAX_OCI_EXPORT_JSON_BYTES) {
+    throw new OciBuildCachePolicyError(`${label} melebihi batas ukuran`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSyncText(file));
+  } catch {
+    throw new OciBuildCachePolicyError(`${label} bukan JSON yang valid`);
+  }
+  if (!isRecord(parsed)) {
+    throw new OciBuildCachePolicyError(`${label} wajib berupa objek JSON`);
+  }
+  return parsed;
+}
+
+function readFileSyncText(file: string): string {
+  const fd = openSync(file, "r");
+  const chunks: Buffer[] = [];
+  const buffer = Buffer.allocUnsafe(64 * 1024);
+  let total = 0;
+  try {
+    for (;;) {
+      const bytes = readSync(fd, buffer, 0, buffer.length, null);
+      if (bytes <= 0) break;
+      total += bytes;
+      if (total > MAX_OCI_EXPORT_JSON_BYTES) {
+        throw new OciBuildCachePolicyError("Berkas JSON cache build OCI terlalu besar");
+      }
+      chunks.push(Buffer.from(buffer.subarray(0, bytes)));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+export function validateOciCacheExport(exportDirInput: string): ValidatedOciExport {
+  if (
+    typeof exportDirInput !== "string" ||
+    !path.isAbsolute(exportDirInput) ||
+    /[\0\r\n]/.test(exportDirInput)
+  ) {
+    throw new OciBuildCachePolicyError("Direktori ekspor cache build OCI wajib path absolut");
+  }
+  const exportDir = path.resolve(exportDirInput);
+  if (!existsSync(exportDir)) {
+    throw new OciBuildCacheError("Direktori ekspor cache build OCI tidak ditemukan");
+  }
+  const rootStat = lstatSync(exportDir);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new OciBuildCachePolicyError("Ekspor cache build OCI harus direktori reguler");
+  }
+  const files = collectExportFiles(exportDir);
+  if (files.length === 0) {
+    throw new OciBuildCachePolicyError("Ekspor cache build OCI kosong");
+  }
+  if (files.length > MAX_OCI_EXPORT_FILES) {
+    throw new OciBuildCachePolicyError("Jumlah berkas ekspor cache build OCI melebihi batas");
+  }
+  let totalSizeBytes = 0;
+  for (const file of files) {
+    totalSizeBytes += file.sizeBytes;
+    if (totalSizeBytes > MAX_OCI_EXPORT_BYTES) {
+      throw new OciBuildCachePolicyError("Ukuran ekspor cache build OCI melebihi batas");
+    }
+  }
+  const contentErrors = validateBuildCacheContentPolicy(files);
+  if (contentErrors.length > 0) {
+    throw new OciBuildCachePolicyError(contentErrors.join("; "));
+  }
+  const names = new Set(files.map((file) => file.path));
+  for (const required of ["oci-layout", "index.json"]) {
+    if (!names.has(required)) {
+      throw new OciBuildCachePolicyError(`Ekspor cache build OCI tidak memuat ${required}`);
+    }
+  }
+  for (const file of files) {
+    if (file.path === "oci-layout" || file.path === "index.json") continue;
+    if (file.path === "manifest.json") {
+      readBoundedJsonFile(safeJoin(exportDir, "manifest.json"), "manifest.json");
+      continue;
+    }
+    const match = BLOB_FILE_PATTERN.exec(file.path);
+    if (!match?.[1]) {
+      throw new OciBuildCachePolicyError(
+        `Path ekspor cache build OCI tidak diizinkan: ${file.path}`,
+      );
+    }
+    if (file.sha256 !== match[1]) {
+      throw new OciBuildCacheIntegrityError(
+        `Isi blob cache build OCI tidak cocok dengan digest nama: ${file.path}`,
+      );
+    }
+  }
+  const layout = readBoundedJsonFile(safeJoin(exportDir, "oci-layout"), "oci-layout");
+  if (
+    typeof layout["imageLayoutVersion"] !== "string" ||
+    layout["imageLayoutVersion"].length === 0
+  ) {
+    throw new OciBuildCachePolicyError("oci-layout cache build OCI tidak valid");
+  }
+  const index = readBoundedJsonFile(safeJoin(exportDir, "index.json"), "index.json");
+  if (!isUnknownArray(index["manifests"])) {
+    throw new OciBuildCachePolicyError("index.json cache build OCI tidak memuat manifests");
+  }
+  const manifestDigest = stableDigest(
+    files.map((file) => ({ path: file.path, sha256: file.sha256, sizeBytes: file.sizeBytes })),
+  );
+  return { directory: exportDir, files, manifestDigest, totalSizeBytes };
+}
+
 function validateExpected(input: PublishOciExportInput["expected"]): void {
   if (typeof input.runId !== "string" || input.runId.trim().length === 0) {
     throw new OciBuildCachePolicyError("runId cache build OCI wajib diisi");
@@ -437,7 +729,7 @@ function blobPath(storeRoot: string, digest: string): string {
   return safeJoin(storeRoot, "blobs", "sha256", digest);
 }
 
-function ensureStoreRoot(cacheRoot: string): string {
+function ociStoreRootPath(cacheRoot: string): string {
   if (
     typeof cacheRoot !== "string" ||
     cacheRoot.trim().length === 0 ||
@@ -446,12 +738,41 @@ function ensureStoreRoot(cacheRoot: string): string {
   ) {
     throw new OciBuildCachePolicyError("cacheRoot wajib path absolut");
   }
-  const storeRoot = safeJoin(path.resolve(cacheRoot), "oci-build", `v${String(STORE_VERSION)}`);
+  return safeJoin(path.resolve(cacheRoot), "oci-build", `v${String(STORE_VERSION)}`);
+}
+
+function ensureStoreRoot(cacheRoot: string): string {
+  const storeRoot = ociStoreRootPath(cacheRoot);
   ensureDir(storeRoot, 0o700);
   for (const directory of ["blobs", "blobs/sha256", "locks", "tmp"]) {
     ensureDir(safeJoin(storeRoot, directory), 0o700);
   }
   return storeRoot;
+}
+
+export function ociBuildCacheStoreRoot(cacheRoot: string): string {
+  return ociStoreRootPath(cacheRoot);
+}
+
+export function releaseOciBuildRunLeases(cacheRoot: string, runId: string): number {
+  if (!existsSync(catalogPath(ociStoreRootPath(cacheRoot)))) return 0;
+  return openOciBuildCache({ cacheRoot }).releaseRunLeases(runId);
+}
+
+export interface OciCacheSnapshot {
+  storeRoot: string;
+  catalog: OciCacheCatalog | null;
+}
+
+export function inspectOciBuildCache(cacheRoot: string): OciCacheSnapshot {
+  const storeRoot = ociStoreRootPath(cacheRoot);
+  const file = catalogPath(storeRoot);
+  if (!existsSync(file)) return { storeRoot, catalog: null };
+  const stat = lstatSync(file);
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    throw new OciBuildCachePolicyError("Katalog cache build OCI harus berkas reguler");
+  }
+  return { storeRoot, catalog: parseCatalog(readJsonFile(file)) };
 }
 
 function catalogPath(storeRoot: string): string {
@@ -582,7 +903,7 @@ function referencedBlobMap(catalog: OciCacheCatalog): Map<string, number> {
   return references;
 }
 
-function catalogBlobUsage(
+export function catalogBlobUsage(
   catalog: OciCacheCatalog,
   blobSizes: ReadonlyMap<string, number>,
 ): {
@@ -701,6 +1022,13 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
     publish(input) {
       const scope = validateScope(input.scope);
       const compatibilityKey = validateCompatibilityKey(input.compatibilityKey);
+      const provenanceInput = isRecord(input.provenance) ? { ...input.provenance } : {};
+      const stage = resolveStage(input.stage, provenanceInput);
+      assertScopeStage(scope, stage);
+      const trustedPublication =
+        scope.kind === "shared"
+          ? validateTrustedSharedPublication(provenanceInput, compatibilityKey, stage)
+          : undefined;
       validateExpected(input.expected);
       if (
         typeof input.exportDir !== "string" ||
@@ -734,13 +1062,20 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
         files.map((file) => ({ path: file.path, sha256: file.sha256, sizeBytes: file.sizeBytes })),
       );
       const id = sha256Text(
-        JSON.stringify({ scope: scopeKey(scope), compatibilityKey, manifestDigest }),
+        JSON.stringify({
+          scope: scopeKey(scope),
+          compatibilityKey,
+          ...(stage !== undefined ? { stage } : {}),
+          manifestDigest,
+        }),
       );
       const totalSizeBytes = files.reduce((total, file) => total + file.sizeBytes, 0);
       const timestamp = now().toISOString();
       const protectedBy = [...new Set(input.protectedBy ?? [])].sort();
       const provenance: Record<string, unknown> = {
-        ...(input.provenance ?? {}),
+        ...provenanceInput,
+        ...(trustedPublication !== undefined ? { trustedPublication } : {}),
+        ...(stage !== undefined ? { stage } : {}),
         expected: { ...input.expected },
         compatibilityKey,
       };
@@ -766,6 +1101,7 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
           id,
           scope,
           compatibilityKey,
+          ...(stage !== undefined ? { stage } : {}),
           manifestDigest,
           files,
           totalSizeBytes,
@@ -780,9 +1116,36 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
       return result;
     },
 
+    has(input) {
+      const scope = validateScope(input.scope);
+      const compatibilityKey = validateCompatibilityKey(input.compatibilityKey);
+      const requestedStage = validateStage(input.stage);
+      assertScopeStage(scope, requestedStage);
+      return withReadCatalog((catalog) =>
+        catalog.entries.some((entry) => {
+          if (
+            scopeKey(entry.scope) !== scopeKey(scope) ||
+            entry.compatibilityKey !== compatibilityKey ||
+            (requestedStage !== undefined && entry.stage !== requestedStage) ||
+            (scope.kind === "shared" && !isTrustedSharedEntry(entry))
+          ) {
+            return false;
+          }
+          return entry.files.every((file) => {
+            const blob = blobPath(storeRoot, file.sha256);
+            if (!existsSync(blob)) return false;
+            const stat = lstatSync(blob);
+            return !stat.isSymbolicLink() && stat.isFile() && stat.size === file.sizeBytes;
+          });
+        }),
+      );
+    },
+
     materialize(input) {
       const scope = validateScope(input.scope);
       const compatibilityKey = validateCompatibilityKey(input.compatibilityKey);
+      const requestedStage = validateStage(input.stage);
+      assertScopeStage(scope, requestedStage);
       if (typeof input.runId !== "string" || input.runId.trim().length === 0) {
         throw new OciBuildCachePolicyError("runId materialisasi cache build OCI wajib diisi");
       }
@@ -811,7 +1174,9 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
           .filter(
             (entry) =>
               scopeKey(entry.scope) === scopeKey(scope) &&
-              entry.compatibilityKey === compatibilityKey,
+              entry.compatibilityKey === compatibilityKey &&
+              (requestedStage === undefined || entry.stage === requestedStage) &&
+              (scope.kind !== "shared" || isTrustedSharedEntry(entry)),
           )
           .sort((left, right) => right.lastAccessedAt.localeCompare(left.lastAccessedAt));
         for (const entry of candidates) {
@@ -867,6 +1232,7 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
             scope,
             entryId: entry.id,
             compatibilityKey,
+            ...(entry.stage !== undefined ? { stage: entry.stage } : {}),
             manifestDigest: entry.manifestDigest,
             leaseId,
             files: entry.files.map((file) => ({ ...file })),
@@ -883,6 +1249,15 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
         const removed = cleanupPendingDrops(catalog);
         if (removed > 0) deleteUnreferencedBlobs(storeRoot, catalog);
         return catalog.leases.length !== before;
+      });
+    },
+
+    releaseRunLeases(runId) {
+      return withCatalog((catalog) => {
+        const before = catalog.leases.length;
+        catalog.leases = catalog.leases.filter((lease) => lease.runId !== runId);
+        if (cleanupPendingDrops(catalog) > 0) deleteUnreferencedBlobs(storeRoot, catalog);
+        return before - catalog.leases.length;
       });
     },
 
@@ -973,30 +1348,54 @@ export function openOciBuildCache(options: OciBuildCacheOptions): OciBuildCache 
           leased.has(entry.id) ||
           protectedEntryIds.has(entry.id) ||
           entry.protectedBy.some((tag) => protectedTags.has(tag));
-        const isOverQuota = (): boolean => {
-          const current = catalogBlobUsage(catalog, blobSizes);
-          if (
-            evictionOptions.maxTotalBytes !== undefined &&
-            current.totalBytes > evictionOptions.maxTotalBytes
-          ) {
-            return true;
-          }
-          if (evictionOptions.maxPrivateBytes) {
-            for (const [key, maximum] of evictionOptions.maxPrivateBytes) {
-              if ((current.privateBytesByScope.get(key) ?? 0) > maximum) return true;
+        const removedEntryIds: string[] = [];
+        const evictOldest = (predicate: (entry: OciCacheEntry) => boolean): boolean => {
+          const candidate = catalog.entries
+            .filter((entry) => predicate(entry) && !materializationLeaseRequired(entry))
+            .sort((left, right) =>
+              left.lastAccessedAt === right.lastAccessedAt
+                ? left.id.localeCompare(right.id)
+                : left.lastAccessedAt.localeCompare(right.lastAccessedAt),
+            )[0];
+          if (!candidate) return false;
+          catalog.entries = catalog.entries.filter((entry) => entry.id !== candidate.id);
+          removedEntryIds.push(candidate.id);
+          return true;
+        };
+        const evictPrivateOverQuota = (): boolean => {
+          if (!evictionOptions.maxPrivateBytes) return false;
+          let progress = false;
+          for (const [key, maximum] of evictionOptions.maxPrivateBytes) {
+            for (;;) {
+              const current = catalogBlobUsage(catalog, blobSizes);
+              if ((current.privateBytesByScope.get(key) ?? 0) <= maximum) break;
+              if (
+                !evictOldest(
+                  (entry) => entry.scope.kind === "private" && scopeKey(entry.scope) === key,
+                )
+              ) {
+                break;
+              }
+              progress = true;
             }
           }
-          return false;
+          return progress;
         };
-        const removedEntryIds: string[] = [];
-        const candidates = [...catalog.entries].sort((left, right) =>
-          left.lastAccessedAt.localeCompare(right.lastAccessedAt),
-        );
-        for (const entry of candidates) {
-          if (!isOverQuota()) break;
-          if (materializationLeaseRequired(entry)) continue;
-          catalog.entries = catalog.entries.filter((candidate) => candidate.id !== entry.id);
-          removedEntryIds.push(entry.id);
+        const evictTotalOverQuota = (): boolean => {
+          if (evictionOptions.maxTotalBytes === undefined) return false;
+          let progress = false;
+          for (;;) {
+            const current = catalogBlobUsage(catalog, blobSizes);
+            if (current.totalBytes <= evictionOptions.maxTotalBytes) break;
+            if (!evictOldest(() => true)) break;
+            progress = true;
+          }
+          return progress;
+        };
+        for (let pass = 0; pass < 4; pass += 1) {
+          const privateProgress = evictPrivateOverQuota();
+          const totalProgress = evictTotalOverQuota();
+          if (!privateProgress && !totalProgress) break;
         }
         const blobs = deleteUnreferencedBlobs(storeRoot, catalog);
         const remaining = catalogBlobUsage(catalog, blobSizes);

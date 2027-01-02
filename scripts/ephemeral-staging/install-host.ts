@@ -22,6 +22,12 @@ import {
   validateTrustedControllerLayout,
   validateTrustedMirrorDependencies,
 } from "../../infra/ephemeral-staging/scripts/staging-suite.ts";
+import {
+  CACHE_ROOT_CONFIG_FILES,
+  CACHE_ROOT_SERVICE_ENV_FILE,
+  cacheRootFromExistingConfig,
+  serviceCacheRootFromEnv,
+} from "./cache-root-config.ts";
 import { resolveHostLayout } from "./host-layout.ts";
 import { loadPreviewEgressAllowlist } from "./preview-egress.ts";
 import type { HostLayout } from "./host-layout.ts";
@@ -37,9 +43,11 @@ import {
   atomicWriteJson,
   isRecord,
   isUnknownArray,
+  normalizeCacheRootPath,
   readJsonFile,
   sha256File,
   treeSize,
+  validateTrustedCacheRootFilesystem,
 } from "./util.ts";
 
 const VERSION_PATTERN = /^[A-Za-z0-9._+-]{1,128}$/;
@@ -77,6 +85,7 @@ const FIXED_COMMANDS: Readonly<Record<string, string>> = {
   "staging-finalizer": "scripts/ephemeral-staging/ssh-dispatcher.ts",
   "staging-release": "scripts/ephemeral-staging/ssh-dispatcher.ts",
   "preview-preflight": "scripts/ephemeral-staging/preview-preflight.ts",
+  "ai-host-manifest": "scripts/ephemeral-staging/ai-host-manifest.ts",
   "preview-release": "scripts/ephemeral-staging/preview-release.ts",
   "preview-release-cleanup": "scripts/ephemeral-staging/preview-release-cleanup.ts",
   "preview-supervisor": "scripts/ephemeral-staging/preview-supervisor.ts",
@@ -103,6 +112,7 @@ export interface InstallHostOptions {
   xdgRuntimeDir?: string | undefined;
   xdgConfigHome?: string | undefined;
   uid?: number | undefined;
+  cacheRoot?: string | undefined;
   nodeBinary?: string | undefined;
   activate?: boolean | undefined;
   workflowPublicKey?: string | undefined;
@@ -431,6 +441,7 @@ function recordInstalledAssets(input: {
     "preview-supervisor.env",
     "broker.env",
     "ai-plane-host.env",
+    "ai-host-manifest.json",
   ]) {
     add(
       "config",
@@ -645,8 +656,16 @@ function recordInstalledAssets(input: {
     "hapus manifest image penerima nightly saat decommission",
   );
   const managedLocations = new Set(managed.map((asset) => asset.location));
+  const currentCacheRoot = path.resolve(input.layout.cache);
   const retained = input.inventory.assets
     .filter((asset) => !managedLocations.has(asset.location))
+    .filter((asset) => {
+      if (asset.scope !== "server") return true;
+      if (asset.kind !== "cache-root" && !(asset.kind === "directory" && asset.name === "cache")) {
+        return true;
+      }
+      return path.resolve(asset.location) === currentCacheRoot;
+    })
     .map((asset): InstallationAsset => {
       if (asset.kind !== "release" || asset.status !== "active") return asset;
       return {
@@ -989,7 +1008,10 @@ export function previewConfigTemplates(
       aiRerankBaseUrl: "http://127.0.0.1:8001",
       aiMineruBaseUrl: "http://127.0.0.1:8000",
       aiAllowedModels: ["gemma4:26b", "bge-m3", "bge-m3:latest", "BAAI/bge-reranker-v2-m3"],
+      aiHostManifest: path.join(layout.config, "ai-host-manifest.json"),
       aiRequestTimeoutMs: 1800000,
+      cacheRoot: layout.cache,
+      trustedDependencyBuild: true,
     },
     "preview-supervisor.json": {
       schemaVersion: 1,
@@ -1003,6 +1025,7 @@ export function previewConfigTemplates(
         "preview-host-adapter.ts",
       ),
       intervalMs: 10000,
+      cacheRoot: layout.cache,
     },
     "preview-release.json": {
       schemaVersion: 1,
@@ -1083,6 +1106,68 @@ export function previewConfigTemplates(
   return templates;
 }
 
+function defaultHomeCacheRoot(layout: HostLayout): string {
+  return path.resolve(layout.installRoot, "cache");
+}
+
+function validateExistingCacheRootState(
+  layout: HostLayout,
+  inventory: InstallationInventory | null,
+): void {
+  const expected = path.resolve(layout.cache);
+  const defaultCache = defaultHomeCacheRoot(layout);
+  for (const name of CACHE_ROOT_CONFIG_FILES) {
+    const file = path.join(layout.config, name);
+    if (!existsSync(file)) continue;
+    const configured = cacheRootFromExistingConfig(file, readJsonFile(file));
+    if (configured === undefined) {
+      if (expected !== defaultCache) {
+        throw new Error(
+          `cacheRoot pada ${name} belum ditetapkan; migrasi root cache harus dinyatakan secara tepercaya`,
+        );
+      }
+      continue;
+    }
+    if (configured !== expected) {
+      throw new Error(
+        `cacheRoot pada ${name} (${configured}) tidak cocok dengan layout tepercaya (${expected}); perubahan root tidak tepercaya ditolak`,
+      );
+    }
+  }
+  const envFile = path.join(layout.config, CACHE_ROOT_SERVICE_ENV_FILE);
+  if (existsSync(envFile)) {
+    const configured = serviceCacheRootFromEnv(
+      readFileSync(envFile, "utf8"),
+      CACHE_ROOT_SERVICE_ENV_FILE,
+    );
+    if (configured === undefined) {
+      if (expected !== defaultCache) {
+        throw new Error(
+          `GEMASTIK_CACHE_ROOT pada ${CACHE_ROOT_SERVICE_ENV_FILE} belum ditetapkan; migrasi root cache harus dinyatakan secara tepercaya`,
+        );
+      }
+    } else if (configured !== expected) {
+      throw new Error(
+        `GEMASTIK_CACHE_ROOT pada ${CACHE_ROOT_SERVICE_ENV_FILE} (${configured}) tidak cocok dengan layout tepercaya (${expected}); perubahan root tidak tepercaya ditolak`,
+      );
+    }
+  }
+  if (inventory) {
+    for (const asset of inventory.assets) {
+      if (asset.scope !== "server") continue;
+      const isCacheRootAsset =
+        asset.kind === "cache-root" || (asset.kind === "directory" && asset.name === "cache");
+      if (!isCacheRootAsset) continue;
+      const location = normalizeCacheRootPath(asset.location, `cacheRoot inventaris ${asset.name}`);
+      if (location !== expected) {
+        throw new Error(
+          `cacheRoot inventaris (${location}) tidak cocok dengan layout tepercaya (${expected}); perubahan root tidak tepercaya ditolak`,
+        );
+      }
+    }
+  }
+}
+
 function ensurePrivateDirectories(layout: HostLayout): void {
   const directories: Array<[string, number]> = [
     [layout.installRoot, 0o700],
@@ -1151,7 +1236,12 @@ function writeConfigsIfMissing(
   const envFiles: Array<[string, string]> = [
     [
       "ai-plane-host.env",
-      `GEMASTIK_AI_IMAGE=gemastik/mineru:${version}\nGEMASTIK_INSTALLATION_ID=${installationId}\n`,
+      [
+        `GEMASTIK_AI_IMAGE=gemastik/mineru:${version}`,
+        `GEMASTIK_INSTALLATION_ID=${installationId}`,
+        `GEMASTIK_CACHE_ROOT=${JSON.stringify(layout.cache)}`,
+        "",
+      ].join("\n"),
     ],
     [
       "preview-proxy.env",
@@ -1288,10 +1378,16 @@ export function installHostRelease(options: InstallHostOptions): InstallHostResu
     xdgRuntimeDir: options.xdgRuntimeDir,
     xdgConfigHome: options.xdgConfigHome,
     uid: options.uid,
+    cacheRoot: options.cacheRoot,
   });
+  const existingInventory = loadServerInventory(layout);
+  validateExistingCacheRootState(layout, existingInventory);
+  const defaultCache = defaultHomeCacheRoot(layout);
+  if (path.resolve(layout.cache) !== defaultCache) {
+    validateTrustedCacheRootFilesystem(layout.cache, { uid: layout.uid });
+  }
   const now = options.now ?? (() => new Date());
   const currentTime = now();
-  const existingInventory = loadServerInventory(layout);
   const { installationId, inventory } = resolveInstallationIdentity(
     layout,
     existingInventory,
@@ -1431,6 +1527,7 @@ function main(): void {
     home,
     xdgRuntimeDir: args["runtime-dir"] ?? process.env["XDG_RUNTIME_DIR"],
     xdgConfigHome: args["config-home"] ?? process.env["XDG_CONFIG_HOME"],
+    cacheRoot: args["cache-root"],
     nodeBinary: args["node"] ?? "/opt/node22.24.0/bin/node",
     activate: args["activate"] === "true",
     workflowPublicKey:

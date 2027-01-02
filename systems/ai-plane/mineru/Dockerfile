@@ -1,4 +1,4 @@
-FROM vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 AS runtime
+FROM vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 AS dependencies
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -23,6 +23,8 @@ RUN groupadd --system --gid 10001 ai-plane \
  && useradd --system --uid 10001 --gid ai-plane --home-dir /tmp --shell /usr/sbin/nologin ai-plane
 ENV USER=ai-plane LOGNAME=ai-plane
 ENV PATH="/opt/mineru-packages/bin:${PATH}"
+
+FROM dependencies AS runtime
 
 COPY mineru-api.json /etc/mineru/mineru-api.json
 COPY inference_supervisor.py inference_health.py mineru_gpu_check.py /opt/gemastik/

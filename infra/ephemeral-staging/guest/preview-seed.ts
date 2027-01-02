@@ -19,7 +19,10 @@ import process from "node:process";
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const SHA_PATTERN = /^[0-9a-f]{40}$/;
 const MAX_SOURCE_BYTES = 512 * 1024 * 1024;
+const MAX_BUILD_CACHE_BYTES = 32 * 1024 ** 3;
 const EXPECTED_FILES = ["source.tar", "bootstrap.json", "preview.env"];
+const OPTIONAL_FILES = ["build-cache.tar"];
+const ALLOWED_FILES = new Set([...EXPECTED_FILES, ...OPTIONAL_FILES]);
 
 interface Manifest {
   schemaVersion: 1;
@@ -94,27 +97,35 @@ function parseManifest(seedDir: string, expectedManifestSha256: string): Manifes
     numbers[key] = value;
   }
   const rawFiles = parsed["files"];
-  if (!isUnknownArray(rawFiles) || rawFiles.length !== EXPECTED_FILES.length) {
+  if (
+    !isUnknownArray(rawFiles) ||
+    rawFiles.length < EXPECTED_FILES.length ||
+    rawFiles.length > EXPECTED_FILES.length + OPTIONAL_FILES.length
+  ) {
     fail("Daftar berkas manifest seed tidak valid");
   }
   const files: Manifest["files"] = [];
+  const seenFiles = new Set<string>();
   for (const entry of rawFiles) {
     if (!isRecord(entry)) fail("Entri berkas manifest seed tidak valid");
     const filePath = entry["path"];
     const size = entry["size"];
     const sha256 = entry["sha256"];
+    const maxSize = filePath === "build-cache.tar" ? MAX_BUILD_CACHE_BYTES : MAX_SOURCE_BYTES;
     if (
       typeof filePath !== "string" ||
-      !EXPECTED_FILES.includes(filePath) ||
+      !ALLOWED_FILES.has(filePath) ||
+      seenFiles.has(filePath) ||
       typeof size !== "number" ||
       !Number.isSafeInteger(size) ||
       size <= 0 ||
-      size > MAX_SOURCE_BYTES ||
+      size > maxSize ||
       typeof sha256 !== "string" ||
       !SHA256_PATTERN.test(sha256)
     ) {
       fail("Entri berkas manifest seed tidak valid");
     }
+    seenFiles.add(filePath);
     files.push({ path: filePath, size, sha256 });
   }
   for (const expected of EXPECTED_FILES) {
@@ -146,7 +157,7 @@ function validateTarPath(raw: string): string {
   return cleaned;
 }
 
-function validateTarArchive(file: string): void {
+function validateTarArchive(file: string, maxEntryBytes = MAX_SOURCE_BYTES): void {
   const fd = openSync(file, "r");
   const header = Buffer.alloc(512);
   let offset = 0;
@@ -166,7 +177,7 @@ function validateTarArchive(file: string): void {
       }
       const sizeText = header.subarray(124, 136).toString("utf8").replace(/\0.*$/, "").trim();
       const size = Number.parseInt(sizeText || "0", 8);
-      if (!Number.isSafeInteger(size) || size < 0 || size > MAX_SOURCE_BYTES) {
+      if (!Number.isSafeInteger(size) || size < 0 || size > maxEntryBytes) {
         fail("Ukuran entri arsip source tidak valid");
       }
       if (type === "x" || type === "g") {
@@ -189,7 +200,7 @@ function verifyFile(
   seedDir: string,
   entry: { path: string; size: number; sha256: string },
 ): string {
-  if (!EXPECTED_FILES.includes(entry.path)) {
+  if (!ALLOWED_FILES.has(entry.path)) {
     fail("Berkas seed di luar daftar yang diizinkan");
   }
   const file = path.join(seedDir, entry.path);
@@ -249,6 +260,25 @@ function main(): void {
     },
   );
   mkdirSync(runtimeRoot, { recursive: true, mode: 0o700 });
+  const cacheArchivePath = files.get("build-cache.tar");
+  if (cacheArchivePath) {
+    validateTarArchive(cacheArchivePath, MAX_BUILD_CACHE_BYTES);
+    const cacheRoot = path.join(runtimeRoot, "cache-input");
+    rmSync(cacheRoot, { recursive: true, force: true });
+    mkdirSync(cacheRoot, { recursive: true, mode: 0o700 });
+    try {
+      execFileSync(
+        "tar",
+        ["--no-same-owner", "--no-same-permissions", "-xf", cacheArchivePath, "-C", cacheRoot],
+        {
+          stdio: ["ignore", "ignore", "pipe"],
+          timeout: 300_000,
+        },
+      );
+    } catch {
+      fail("Arsip cache build preview gagal diekstrak");
+    }
+  }
   copyFileSync(envPath, path.join(runtimeRoot, "preview.env"));
   chmodSync(path.join(runtimeRoot, "preview.env"), 0o600);
   if (!existsSync(trustedWrapper)) fail("Wrapper compose tepercaya tidak ditemukan");

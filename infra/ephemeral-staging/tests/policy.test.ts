@@ -719,7 +719,7 @@ void test("isolasi compose menolak socket, mount liar, cache writable, dan nama 
   assert.equal(
     validateBindMount(
       {
-        source: "/home/faishal/.gemastik/cache/models/x",
+        source: "/mnt/model-storage/gemastik-1004/cache/models/x",
         target: "/models",
         readOnly: true,
       },
@@ -731,7 +731,7 @@ void test("isolasi compose menolak socket, mount liar, cache writable, dan nama 
     () =>
       validateBindMount(
         {
-          source: "/home/faishal/.gemastik/cache/models/x",
+          source: "/mnt/model-storage/gemastik-1004/cache/models/x",
           target: "/models",
           readOnly: false,
         },
@@ -778,7 +778,7 @@ void test("isolasi compose menolak socket, mount liar, cache writable, dan nama 
         container_name: "gemastik-100-1-api",
         volumes: [
           "/home/faishal/.gemastik/runs/100-1/config/a:/app/a:ro",
-          "/home/faishal/.gemastik/cache/models:/models:ro",
+          "/mnt/model-storage/gemastik-1004/cache/models:/models:ro",
         ],
       },
     },

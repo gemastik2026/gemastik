@@ -20,6 +20,7 @@ import { sha256File } from "./util.ts";
 
 const execFileAsync = promisify(execFile);
 const MAX_SEED_CONTENT_BYTES = 512 * 1024 * 1024;
+const MAX_BUILD_CACHE_SEED_BYTES = 32 * 1024 ** 3;
 const MIN_SEED_DISK_BYTES = 128 * 1024 * 1024;
 const SEED_LABEL = "GEMPREVIEW";
 
@@ -51,6 +52,7 @@ export interface PreviewSeedInput {
   baseSha: string | null;
   archivePath: string;
   workspaceDir: string;
+  buildCacheTarPath?: string | undefined;
   tokenFactory?: (() => string) | undefined;
 }
 
@@ -254,12 +256,24 @@ export function writePreviewSeedContent(input: PreviewSeedInput): PreviewSeedCon
     ) + "\n",
     { encoding: "utf8", mode: 0o600 },
   );
-  const files: PreviewSeedManifestFile[] = ["source.tar", "bootstrap.json", "preview.env"].map(
-    (relative) => {
-      const file = path.join(contentDir, relative);
-      return { path: relative, size: statSync(file).size, sha256: sha256File(file) };
-    },
-  );
+  const seedFileNames = ["source.tar", "bootstrap.json", "preview.env"];
+  if (input.buildCacheTarPath !== undefined) {
+    if (!existsSync(input.buildCacheTarPath) || !statSync(input.buildCacheTarPath).isFile()) {
+      fail("Arsip cache build preview tidak ditemukan");
+    }
+    const cacheTarSize = statSync(input.buildCacheTarPath).size;
+    if (cacheTarSize <= 0 || cacheTarSize > MAX_BUILD_CACHE_SEED_BYTES) {
+      fail("Ukuran arsip cache build preview di luar batas");
+    }
+    const cacheTarTarget = path.join(contentDir, "build-cache.tar");
+    copyFileSync(input.buildCacheTarPath, cacheTarTarget);
+    chmodSync(cacheTarTarget, 0o600);
+    seedFileNames.push("build-cache.tar");
+  }
+  const files: PreviewSeedManifestFile[] = seedFileNames.map((relative) => {
+    const file = path.join(contentDir, relative);
+    return { path: relative, size: statSync(file).size, sha256: sha256File(file) };
+  });
   const manifest: PreviewSeedManifest = {
     schemaVersion: 1,
     repository: input.repository,
